@@ -9,7 +9,7 @@ describe("контакты", () => {
     const items = getMessengers();
     // WhatsApp — отдельный контакт, Telegram и MAX — чат-боты компании.
     expect(items.map((i) => i.key)).toEqual(["whatsapp", "telegram", "max"]);
-    expect(items[0]!.href).toBe("https://wa.me/79363133202");
+    expect(items[0]!.href).toBe("https://wa.me/79369369189");
     expect(items[1]!.href).toBe("https://t.me/IntSoftHoldingBot?start=site");
     expect(items[2]!.href).toBe("https://max.ru/id9734021152_bot");
     expect(renderToStaticMarkup(<MessengerLinks placement="footer" items={[]} />)).toBe("");
@@ -33,7 +33,7 @@ describe("контакты", () => {
 
   it("в компактном варианте у значков есть подписи для экранных дикторов", () => {
     const html = renderToStaticMarkup(
-      <MessengerLinks placement="footer" variant="compact" items={[{ key: "whatsapp", label: "WhatsApp", href: "https://wa.me/79363133202" }]} />,
+      <MessengerLinks placement="footer" variant="compact" items={[{ key: "whatsapp", label: "WhatsApp", href: "https://wa.me/79369369189" }]} />,
     );
     expect(html).toContain('aria-label="Написать в WhatsApp"');
   });

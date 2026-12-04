@@ -38,7 +38,7 @@ export type Contacts = {
   workingHours: string | null;
   /**
    * Мессенджеры — ссылки для кнопок. Пока значение null, кнопка не показывается.
-   * Примеры: WhatsApp — "https://wa.me/79363133202", Telegram — "https://t.me/имя_аккаунта",
+   * Примеры: WhatsApp — "https://wa.me/79369369189", Telegram — "https://t.me/имя_аккаунта",
    * MAX — ссылка на профиль "https://max.ru/имя" (копируется в приложении MAX).
    */
   messengers: Record<"whatsapp" | "telegram" | "max", MessengerConfig>;
@@ -92,7 +92,7 @@ export const company: Company = {
     officeAddress: null,
     workingHours: "Ежедневно с 10:00 до 20:00 по московскому времени",
     messengers: {
-      whatsapp: { href: "https://wa.me/79363133202" },
+      whatsapp: { href: "https://wa.me/79369369189" },
       // Telegram-бот компании (@IntSoftHoldingBot). Метка start=site — обращение пришло с сайта
       // (видна в карточке клиента в админке как источник).
       telegram: { href: "https://t.me/IntSoftHoldingBot?start=site" },
