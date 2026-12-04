@@ -42,7 +42,9 @@ describe("автоответы веб-чата", () => {
     }
     const start = next("Сколько стоит оценка?");
     expect(start.draft?.step).toBe("task");
-    const details = next("Квартира", start.draft);
+    const object = next("Квартира", start.draft);
+    expect(object.draft).toMatchObject({ step: "task", need: "unclear" });
+    const details = next("Для наследства", object.draft);
     expect(details.draft?.step).toBe("contact");
     const contact = next("Иван, +7 (999) 123-45-67", details.draft);
     expect(contact.draft).toMatchObject({ name: "Иван", phone: "+7 (999) 123-45-67", service: "ocenka", step: "confirm" });
@@ -88,6 +90,26 @@ describe("уточнение задачи перед рекомендацией"
     expect(resolved.draft).toMatchObject({ service, step: "contact" });
     expect(resolved.text).toContain(`](/uslugi/${path})`);
     expect(resolved.text).toContain("Напишите телефон");
+  });
+
+  it.each([
+    ["У нас на балансе промышленное оборудование", "Нужна рыночная стоимость для залога"],
+    ["У меня доля в компании и возник спор с партнёром", "Нужно определить рыночную стоимость доли"],
+    ["У семьи есть участок за городом", "Нужна оценка для нотариуса"],
+  ])("уточняет цель вне специальных сценариев: %s", async (initial, detail) => {
+    const turn = await next(initial);
+    expect(turn.draft).toMatchObject({ step: "task", service: "", need: "unclear" });
+    expect(turn.text).toContain("какой результат вам нужен");
+    expect(turn.text).not.toContain("Напишите телефон");
+    const resolved = await next(detail, turn.draft);
+    expect(resolved.draft).toMatchObject({ step: "contact", service: "ocenka" });
+    expect(resolved.text).toContain("оценка рыночной стоимости");
+  });
+
+  it("отвечает на справочный вопрос об отчёте без запроса контакта", async () => {
+    const result = await next("Можно получить отчёт об оценке квартиры в электронном формате?");
+    expect(result.text).toContain("в электронном виде");
+    expect(result.draft).toBeUndefined();
   });
 
   it("отличает назначенную экспертизу от назначенного заседания", async () => {

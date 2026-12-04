@@ -7,6 +7,7 @@ type NeedGuidance = {
   answer: string;
   clarify?: boolean;
   signal: string;
+  marketValue?: boolean;
 };
 
 const situations: { context: NeedContext; pattern: RegExp; question: string; signal: string }[] = [
@@ -26,13 +27,13 @@ const situations: { context: NeedContext; pattern: RegExp; question: string; sig
 const uncertainty = /не знаю|не понимаю|не уверен|не определил|что (?:мне|нам) (?:конкретно )?нужн|с чего начать|не могу выбрать|что выбрать|что подойд[её]т/u;
 const damage = /оцен(?:ить|к[ауеи]).{0,25}(?:ущерб|повреждени|убытк)|(?:размер|сумм[ауеы]|смет[ауеы]).{0,18}(?:ущерб|убытк|ремонт|восстановлен)|стоимост.{0,20}(?:ущерб|ремонт|восстановлен)|компенсаци|денежн/u;
 const cause = /(?:причин|винов|откуда|обстоятельств)|характер.{0,12}поврежден|зафиксир.{0,16}(?:дефект|поврежден)|качеств.{0,15}(?:ремонт|работ)|дефект.{0,15}ремонт/u;
-const market = /рыночн.{0,12}стоимост|наследств|ипотек|для банк|продаж|купл[ия]|сделк|раздел.{0,12}имуществ/u;
+const market = /рыночн.{0,12}стоимост|наследств|нотариус|ипотек|для банк|для залог|продаж|купл[ия]|сделк|раздел.{0,12}имуществ/u;
 const clearlyOrdered = /суд.{0,14}назначил[аи]?.{0,22}экспертиз|экспертиз.{0,20}назначен.{0,10}судом|по определению суда/u;
 const confirmsCourtOrder = /^(?:суд (?:уже )?назначил[аи]?|(?:есть|имеется) определение(?: суда)?|определение (?:есть|на руках|получено))[.! ]*$/u;
 const formalCourt = /судебн.{0,13}экспертиз|для суда|в суд|через суд/u;
 const negatedNeed = /не (?:оценк|оценить|экспертиз|нужн[ао]? (?:оценк|экспертиз|выяснять|определять)|денежн|для страховой|причин)/u;
 
-export function understandWebNeed(text: string, previous?: NeedContext): NeedGuidance | undefined {
+export function understandWebNeed(text: string, previous?: NeedContext, askForGoal = false): NeedGuidance | undefined {
   const current = situations.find(({ pattern }) => pattern.test(text));
   const earlier = situations.find(({ context }) => context === previous);
   const scenario = current?.context === "damage" ? earlier ?? current : current ?? earlier;
@@ -40,7 +41,7 @@ export function understandWebNeed(text: string, previous?: NeedContext): NeedGui
   const signal = scenario?.signal ?? "услуга пока не определена";
   const court = (clearlyOrdered.test(text) || (previous && confirmsCourtOrder.test(text))) && !/нет|не назнач|без определ/u.test(text);
   const ambiguousExpertise = /экспертиз/u.test(text) && !/судебн|внесудеб|строительно-техническ/u.test(text);
-  if (!text || (!scenario && previous !== "unclear" && !court && !ambiguousExpertise && !uncertainty.test(text))) return undefined;
+  if (!text || (!scenario && previous !== "unclear" && !court && !ambiguousExpertise && !askForGoal && !uncertainty.test(text))) return undefined;
 
   const reason = cause.test(text);
   const valuation = market.test(text);
@@ -67,7 +68,7 @@ export function understandWebNeed(text: string, previous?: NeedContext): NeedGui
     return offer("ekspertnye-issledovaniya", "Если нужно разобраться в причинах и повреждениях, вам пригодится экспертное исследование. Возможность провести его по вашей ситуации специалисты уточнят по материалам.");
   }
   if (valuation) {
-    return offer("ocenka", "Для этой задачи подходит оценка рыночной стоимости. Результат оформляется отчётом об оценке.");
+    return { ...offer("ocenka", "Для этой задачи подходит оценка рыночной стоимости. Результат оформляется отчётом об оценке."), marketValue: true };
   }
   if (/не назначал|не назначил|нет определени|без определени/u.test(text)) {
     return clarify("Если экспертиза пока не назначена, уточните, какие материалы вы хотите подготовить для суда: денежную оценку ущерба или заключение о причинах и повреждениях?");

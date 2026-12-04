@@ -20,6 +20,11 @@ const subjects = [
   { pattern: /квартир/u, slug: "ocenka-kvartiry" },
 ];
 
+const propertyReference = /недвижимост|помещени|земельн|участок|участк|здани|оборудован|спецтехник|имуществ|актив|(?:^|\s)дом(?:а|е|ом)?(?:\s|[.,!?]|$)/u;
+const servicePriceQuestion = /сколько (?:стоит|будет стоить)|стоимост[ьи].{0,12}(?:услуг[аи]|оценки|экспертизы)|сроки (?:работы|оценки|экспертизы)|цен[ауы].{0,12}услуг/u;
+const priceAnswer = "Стоимость и сроки можно определить после знакомства с задачей и материалами.";
+const factualQuestion = /что такое|чем отлича|какие документ|какие материал|в каком формат|электронн.{0,14}(?:формат|вид|подпис)|выезжа[её]те|как проходит осмотр/u;
+
 const topics = {
   contact: /контакт|позвон|телефон|связаться|электронн.{0,10}почт|мессендж|ватсап|вотсап|whatsapp|telegram|телеграм|адрес офис/u,
   greeting: /^(?:здравствуйте|привет|добр(?:ый день|ое утро|ый вечер))[!. ]*$/u,
@@ -46,24 +51,30 @@ export type WebQuestion = {
   signal?: string;
 };
 
-export function understandWebQuestion(text: string, source?: string | null, previous?: { service: string; page: string; need?: NeedContext }): WebQuestion {
+export function understandWebQuestion(text: string, source?: string | null, previous?: { service: string; page: string; need?: NeedContext; described?: boolean }): WebQuestion {
   const lower = text.toLowerCase();
-  const guidance = understandWebNeed(lower, previous?.need);
+  const subject = subjects.find(({ pattern }) => pattern.test(lower));
+  const page = servicePages.find(({ slug }) => slug === subject?.slug);
+  const wantsRequest = topics.request.test(lower);
+  const informational = factualQuestion.test(lower) || (topics.contact.test(lower) && !wantsRequest);
+  // Сам объект и ссылка, с которой начался чат, ещё не указывают, какой результат нужен.
+  const askForGoal = !informational && !previous?.described && Boolean(page || propertyReference.test(lower));
+  const guidance = understandWebNeed(lower, previous?.need, askForGoal);
   if (guidance) {
     const service = services.find(({ slug }) => slug === guidance.service);
-    const page = servicePages.find(({ slug }) => slug === guidance.page);
-    const link = page ? `[${page.shortTitle}](/uslugi/${page.slug})`
+    const marketPage = guidance.marketValue && page?.formService === guidance.service ? page : undefined;
+    const matchedPage = marketPage ?? servicePages.find(({ slug }) => slug === guidance.page);
+    const link = matchedPage ? `[${matchedPage.shortTitle}](/uslugi/${matchedPage.slug})`
       : service ? `[${service.title}](/uslugi/${service.slug})` : "";
     const leadAction = guidance.clarify ? "clarify" : "recommend";
+    const answer = servicePriceQuestion.test(lower) ? `${priceAnswer} ${guidance.answer}` : guidance.answer;
     return {
-      service: guidance.service, page: page?.slug ?? "", link,
+      service: guidance.service, page: matchedPage?.slug ?? "", link,
       relevant: true, wantsRequest: false, hasDetails: !guidance.clarify, isQuestion: true,
-      fallback: guidance.answer, choices: { [leadAction]: guidance.answer },
+      fallback: answer, choices: { [leadAction]: answer },
       clarification: guidance.clarify ? guidance.context : undefined, signal: guidance.signal,
     };
   }
-  const subject = subjects.find(({ pattern }) => pattern.test(lower));
-  const page = servicePages.find(({ slug }) => slug === subject?.slug);
   const directService = /судебн|определени.{0,12}суда/u.test(lower) ? "sudebnaya-ekspertiza"
     : /исследован|внесудеб/u.test(lower) ? "ekspertnye-issledovaniya"
       : /оценк|оценить|оценоч/u.test(lower) ? "ocenka" : "";
@@ -73,8 +84,7 @@ export function understandWebQuestion(text: string, source?: string | null, prev
   const relevantPage = [page, sourcePage].find((candidate) => candidate && candidate.formService === service?.slug);
   const choices: Record<string, string> = {};
   const isQuestion = /\?|^(?:как|где|что|какие|можно|есть ли|расскажите|подскажите|делаете|проводите)(?:\s|$)/u.test(lower);
-  const wantsRequest = topics.request.test(lower);
-  const hasDetails = Boolean(page || ((explicitService || previous?.service) && topics.specific.test(lower)));
+  const hasDetails = !informational && Boolean(page || ((explicitService || previous?.service) && topics.specific.test(lower)));
   let link = relevantPage ? `[${relevantPage.shortTitle}](/uslugi/${relevantPage.slug})`
     : service ? `[${service.title}](/uslugi/${service.slug})` : serviceLink;
   let fallback = "";
@@ -82,7 +92,7 @@ export function understandWebQuestion(text: string, source?: string | null, prev
     return { service: "", page: "", link, relevant: false, wantsRequest: false, hasDetails: false, isQuestion: false, fallback, choices };
   }
   if (topics.price.test(lower)) {
-    fallback = "Стоимость и сроки можно определить после знакомства с задачей и материалами. Я помогу передать ваш вопрос специалистам в заявке.";
+    fallback = `${priceAnswer} Я помогу передать ваш вопрос специалистам в заявке.`;
     if (!service && !page) link = processLink;
   } else if (topics.contact.test(lower) && !wantsRequest) {
     fallback = contactDetails;
@@ -93,6 +103,8 @@ export function understandWebQuestion(text: string, source?: string | null, prev
   } else if (topics.inspection.test(lower)) {
     choices.inspection = "Если по задаче нужен осмотр, «Интегро» может выехать в любой регион России.";
     if (!service) link = processLink;
+  } else if (/(?:какие|какой перечень).{0,12}(?:документ|материал)/u.test(lower) && relevantPage) {
+    choices.documents = `Обычно пригодятся следующие материалы: ${relevantPage.documents.items.slice(0, 3).join("; ")}. Список уточняется по задаче.`;
   } else if (topics.report.test(lower) && isQuestion && !hasDetails) {
     choices.report = "По итогам оценки оформляется отчёт об оценке. Судебный эксперт готовит заключение по определению суда. Для внесудебного исследования оформляется заключение специалиста.";
     if (!service) link = helperLink;
@@ -113,13 +125,13 @@ export function understandWebQuestion(text: string, source?: string | null, prev
   } else {
     link = "";
   }
-  if (Object.keys(choices).length && service) {
+  if (!informational && Object.keys(choices).length && service) {
     choices.result = service.result.text;
   }
   return {
     service: service?.slug ?? "", page: relevantPage?.slug ?? "",
-    relevant: Boolean(explicitService || topics.price.test(lower) || topics.report.test(lower) || topics.inspection.test(lower) || hasDetails),
-    wantsRequest, hasDetails, isQuestion, link, fallback, choices,
+    relevant: !informational && Boolean(explicitService || topics.price.test(lower) || topics.report.test(lower) || topics.inspection.test(lower) || hasDetails),
+    wantsRequest: !informational && wantsRequest, hasDetails, isQuestion, link, fallback, choices,
   };
 }
 
