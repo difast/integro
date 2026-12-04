@@ -161,8 +161,16 @@ Open Graph и разметка Article.
 ограничения — [MAX_INTEGRATION.md](MAX_INTEGRATION.md) и [TELEGRAM_INTEGRATION.md](TELEGRAM_INTEGRATION.md).
 
 Онлайн-чат на сайте (консультант «Анастасия») — третий канал той же системы (`src/lib/webchat/`, виджет
-`src/components/webchat/`, раздел админки «Веб-чат»). Переменных окружения не требует; устройство, защита и
-обновление сообщений — [ADMIN_OPERATIONS.md](ADMIN_OPERATIONS.md), раздел 4б.
+`src/components/webchat/`, раздел админки «Веб-чат»). Чтобы включить автоответы в Timeweb, добавьте серверную
+переменную `GIGACHAT_AUTH_KEY` с ключом авторизации. По умолчанию используется `GIGACHAT_API_PERS`.
+Для ключа организации задайте соответствующий `GIGACHAT_SCOPE`. Если среда Node.js не доверяет корневому
+сертификату НУЦ Минцифры, добавьте его в формате PEM в `GIGACHAT_CA_CERT`.
+[Получение ключа](https://developers.sber.ru/docs/ru/gigachat/api/reference/rest/gigachat-api) ·
+[Подключение сертификата](https://developers.sber.ru/docs/ru/gigachat/certificates).
+
+GigaChat получает только распознанные темы вопроса и варианты ответов по Сайту. В режиме автоответов ответы
+сотрудника отключены. Если готового ответа нет или GigaChat недоступен, виджет предлагает оставить заявку.
+Устройство, защита и обновление сообщений — [ADMIN_OPERATIONS.md](ADMIN_OPERATIONS.md), раздел 4б.
 
 ## Форма заявки
 

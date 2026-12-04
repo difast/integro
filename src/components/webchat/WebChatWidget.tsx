@@ -7,9 +7,7 @@ import { AlertCircle, ArrowDown, Check, Clock, Loader2, MessageCircle, RotateCw,
 import { useCookieNoticeAccepted } from "@/components/layout/CookieNotice";
 
 /**
- * Онлайн-чат на сайте. Отображаемое имя консультанта — «Анастасия» (единое для всех сотрудников;
- * фактический автор ответа хранится в данных CRM). Ответы пишут только сотрудники из админки;
- * автоматическое здесь только приветствие, и оно не сохраняется в базе.
+ * Онлайн-чат на сайте. Сервер сообщает, отвечает ли «Анастасия» автоматически.
  *
  * Связь с сервером — опрос (polling): каждые 3 с при открытом чате, каждые 25 с при закрытом (для счётчика
  * непрочитанных), пауза в скрытой вкладке, при ошибках — растущий интервал. После восстановления связи
@@ -20,6 +18,7 @@ type ServerMessage = { id: string; from: "visitor" | "consultant"; text: string;
 type LocalMessage = ServerMessage & { localKey?: string; state?: "sending" | "failed" };
 type Updates = {
   dialog: boolean;
+  automated?: boolean;
   messages?: ServerMessage[];
   hasMore?: boolean;
   serverTime?: string;
@@ -35,6 +34,8 @@ const MAX_LENGTH = 2000;
 const DRAFT_KEY = "integro-webchat-draft";
 const GREETING =
   "Здравствуйте! Меня зовут Анастасия, я онлайн-консультант компании «Интегро». Помогу сориентироваться по услугам оценки и экспертизы. Расскажите, пожалуйста, какой у вас вопрос.";
+const AUTO_GREETING =
+  "Здравствуйте! Я Анастасия, виртуальный консультант «Интегро». Расскажу об услугах по материалам сайта и помогу найти форму заявки или контакты. Пожалуйста, не указывайте в чате персональные данные.";
 
 const timeFormat = new Intl.DateTimeFormat("ru-RU", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Moscow" });
 const dateTimeFormat = new Intl.DateTimeFormat("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Moscow" });
@@ -63,6 +64,7 @@ export function WebChatWidget({ workingHours, policyHref }: { workingHours: stri
   const [ready, setReady] = useState(false);
   const [open, setOpen] = useState(false);
   const [hasDialog, setHasDialog] = useState<boolean | null>(null);
+  const [automated, setAutomated] = useState(false);
   const [messages, setMessages] = useState<LocalMessage[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [typing, setTyping] = useState(false);
@@ -116,6 +118,7 @@ export function WebChatWidget({ workingHours, policyHref }: { workingHours: stri
   const apply = useCallback(
     (data: Updates, mode: "replace" | "append" | "prepend") => {
       setHasDialog(data.dialog);
+      setAutomated(Boolean(data.automated));
       if (!data.dialog) return;
       const incoming = data.messages ?? [];
       if (mode === "prepend") {
@@ -401,6 +404,8 @@ export function WebChatWidget({ workingHours, policyHref }: { workingHours: stri
           <p aria-live="polite" className="shrink-0 border-b border-line bg-mist/60 px-4 py-1.5 text-[0.75rem] text-muted" data-testid="webchat-status">
             {offline ? (
               <span className="text-danger">Нет связи с сервером. Повторяем попытку…</span>
+            ) : automated ? (
+              "Виртуальный консультант · GigaChat"
             ) : typing ? (
               <span className="text-ink">Анастасия печатает…</span>
             ) : dialogStatus === "closed" ? (
@@ -433,7 +438,7 @@ export function WebChatWidget({ workingHours, policyHref }: { workingHours: stri
               {/* Приветствие — часть интерфейса, в переписке на сервере его нет. */}
               {!hasMore ? (
                 <li className="flex justify-start" data-testid="webchat-greeting">
-                  <div className="max-w-[85%] rounded-[14px] rounded-bl-[4px] bg-mist px-3.5 py-2.5 text-[0.9375rem] leading-snug text-ink">{GREETING}</div>
+                  <div className="max-w-[85%] rounded-[14px] rounded-bl-[4px] bg-mist px-3.5 py-2.5 text-[0.9375rem] leading-snug text-ink">{automated ? AUTO_GREETING : GREETING}</div>
                 </li>
               ) : null}
               {messages.map((m) => (
@@ -495,6 +500,12 @@ export function WebChatWidget({ workingHours, policyHref }: { workingHours: stri
             }}
             className="shrink-0 border-t border-line bg-white px-3 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]"
           >
+            {automated ? (
+              <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-[0.8125rem]">
+                <Link href="/kontakty#zayavka" onClick={() => setOpen(false)} className="text-link">Оставить заявку</Link>
+                <Link href="/kontakty" onClick={() => setOpen(false)} className="text-link">Контакты</Link>
+              </div>
+            ) : null}
             {notice ? (
               <p role="alert" className="mb-2 text-[0.8125rem] text-danger">
                 {notice}

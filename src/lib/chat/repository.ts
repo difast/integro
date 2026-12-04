@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { botFollowUps } from "@/config/chat-bot";
 import { query, withTransaction } from "@/lib/db";
 import { isUuid } from "@/lib/requests/repository";
+import { isGigaChatConfigured } from "@/lib/webchat/gigachat";
 import { buildChatWhere, CHAT_PAGE_SIZE, type ChatFilters } from "./filters";
 import { sendOutboxMessage, type SendOutcome } from "./processor";
 import type { AttachmentMeta, BotButton, Channel } from "./types";
@@ -377,10 +378,10 @@ export type OperatorSendResult = SendOutcome & { messageId: string | null; dupli
 export async function sendOperatorReply(clientId: string, text: string, idempotencyKey: string): Promise<OperatorSendResult> {
   const inserted = await query<{ id: string }>(
     `INSERT INTO chat_messages (client_id, direction, author, kind, text, idempotency_key, status)
-     SELECT id, 'out', 'operator', 'text', $2, $3, 'pending' FROM chat_clients WHERE id = $1
+     SELECT id, 'out', 'operator', 'text', $2, $3, 'pending' FROM chat_clients WHERE id = $1 AND (NOT $4 OR channel <> 'web')
      ON CONFLICT (idempotency_key) DO NOTHING
      RETURNING id`,
-    [clientId, text, isUuid(idempotencyKey) ? idempotencyKey : randomUUID()],
+    [clientId, text, isUuid(idempotencyKey) ? idempotencyKey : randomUUID(), isGigaChatConfigured()],
   );
   if (!inserted[0]) {
     const existing = await query<{ id: string; status: string; error: string | null }>(
@@ -410,8 +411,9 @@ export async function retryChatMessage(clientId: string, messageId: string, allo
   const rows = await query<{ id: string }>(
     `UPDATE chat_messages SET status = 'pending', error = NULL
      WHERE id = $1 AND client_id = $2 AND direction = 'out' AND (status = 'failed' OR (status = 'unknown' AND $3))
+       AND (NOT $4 OR NOT EXISTS (SELECT 1 FROM chat_clients WHERE id = $2 AND channel = 'web'))
      RETURNING id`,
-    [messageId, clientId, allowUnknown],
+    [messageId, clientId, allowUnknown, isGigaChatConfigured()],
   );
   if (!rows[0]) return { status: "skipped" };
   return sendOutboxMessage(messageId);

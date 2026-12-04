@@ -5,6 +5,8 @@ import { query, withTransaction } from "@/lib/db";
 import { deliverPendingNotifications } from "@/lib/notifications/delivery";
 import { notify, throttledKey } from "@/lib/notifications/service";
 import { isUuid } from "@/lib/requests/repository";
+import { answerWebChat } from "./answers";
+import { isGigaChatConfigured } from "./gigachat";
 
 /**
  * Онлайн-чат на сайте: сторона посетителя.
@@ -59,7 +61,7 @@ const toVisitorMessage = (r: MessageRow): VisitorMessage => ({
 const VISIBLE = "(m.direction = 'in' OR (m.direction = 'out' AND m.status = 'sent'))";
 
 export type PostResult =
-  | { ok: true; message: VisitorMessage; duplicate: boolean; token: string | null }
+  | { ok: true; message: VisitorMessage; duplicate: boolean; token: string | null; botClientId?: string }
   | { ok: false; reason: "consent" | "conflict" };
 
 /**
@@ -77,6 +79,7 @@ export async function postVisitorMessage(input: {
   const session = await findSession(input.token);
   if (!session && !input.consent) return { ok: false, reason: "consent" };
   if (!isUuid(input.key)) return { ok: false, reason: "conflict" };
+  const automated = isGigaChatConfigured();
 
   const result = await withTransaction(async (db) => {
     let clientId = session?.clientId ?? null;
@@ -105,12 +108,14 @@ export async function postVisitorMessage(input: {
     const message = rows[0];
     const { rows: before } = await db.query<{ needs_reply: boolean }>(
       `UPDATE chat_clients c SET last_message_at = now(), last_message_preview = $2, last_message_direction = 'in',
-         status = 'open', needs_reply = true, last_seen_at = now(), visitor_active_at = now(),
+         status = 'open', needs_reply = NOT $4::boolean, mode = CASE WHEN $4 THEN 'bot' ELSE c.mode END,
+         last_seen_at = now(), visitor_active_at = now(),
          web_session_expires_at = now() + make_interval(days => $3), updated_at = now()
        FROM (SELECT needs_reply FROM chat_clients WHERE id = $1) old
        WHERE c.id = $1 RETURNING old.needs_reply`,
-      [clientId, preview(input.text), WEBCHAT_SESSION_DAYS],
+      [clientId, preview(input.text), WEBCHAT_SESSION_DAYS, automated],
     );
+    if (automated) return { message: toVisitorMessage(message), duplicate: false, token, clientId, needsNotify: false };
     const link = `/admin/obrashcheniya/${clientId}`;
     const short = preview(input.text).slice(0, 120);
     await notify(
@@ -125,7 +130,22 @@ export async function postVisitorMessage(input: {
 
   if ("conflict" in result) return { ok: false, reason: "conflict" };
   if (result.needsNotify) await deliverPendingNotifications();
-  return { ok: true, message: result.message, duplicate: result.duplicate, token: result.token };
+  return { ok: true, message: result.message, duplicate: result.duplicate, token: result.token, botClientId: automated ? result.clientId : undefined };
+}
+
+/** Один видимый автоответ на сохранённое входящее сообщение, в том числе после повтора запроса. */
+export async function replyToVisitor(clientId: string, message: VisitorMessage): Promise<void> {
+  const key = createHash("sha256").update(`webchat:gigachat:${clientId}:${message.id}`).digest("hex").slice(0, 32);
+  const replyKey = `${key.slice(0, 8)}-${key.slice(8, 12)}-8${key.slice(13, 16)}-8${key.slice(17, 20)}-${key.slice(20)}`;
+  if ((await query("SELECT id FROM chat_messages WHERE idempotency_key = $1", [replyKey])).length) return;
+  const answer = await answerWebChat(message.text);
+  await query(
+    `INSERT INTO chat_messages (client_id, direction, author, kind, text, idempotency_key, status, sent_at)
+     SELECT id, 'out', 'bot', 'text', $2, $3, 'sent', now() FROM chat_clients
+     WHERE id = $1 AND channel = 'web' AND status = 'open' AND mode = 'bot'
+     ON CONFLICT (idempotency_key) DO NOTHING`,
+    [clientId, answer, replyKey],
+  );
 }
 
 async function createDialog(db: PoolClient, tokenHash: string, consentRevision: string, source: string | null): Promise<string> {
@@ -215,7 +235,7 @@ export async function markVisitorRead(session: WebSession): Promise<void> {
 
 /** Сигнал «оператор набирает ответ» — только для веб-чата, живёт TYPING_SECONDS. */
 export async function setOperatorTyping(clientId: string, typing: boolean): Promise<boolean> {
-  if (!isUuid(clientId)) return false;
+  if (!isUuid(clientId) || isGigaChatConfigured()) return false;
   const rows = await query<{ id: string }>(
     `UPDATE chat_clients SET operator_typing_until = CASE WHEN $2 THEN now() + make_interval(secs => $3) ELSE NULL END
      WHERE id = $1 AND channel = 'web' RETURNING id`,

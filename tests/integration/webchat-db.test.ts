@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 /** Онлайн-чат на сайте с базой PostgreSQL (TEST_DATABASE_URL): сессии, дубли, видимость, ответы оператора, уведомления. */
 const url = process.env.TEST_DATABASE_URL;
@@ -65,6 +65,23 @@ suite("веб-чат и база", () => {
 
     const other = await newDialog("Другой посетитель");
     expect(await post(other.token, "Попытка", key)).toEqual({ ok: false, reason: "conflict" });
+  });
+
+  it("в автоматическом режиме сохраняется один видимый ответ и сотрудник не получает уведомление", async () => {
+    vi.stubEnv("GIGACHAT_AUTH_KEY", "test-not-used");
+    try {
+      const { session, message } = await newDialog("Сколько стоит оценка?");
+      await Promise.all([web.replyToVisitor(session.clientId, message), web.replyToVisitor(session.clientId, message)]);
+      const updates = await web.getVisitorUpdates(session, { after: null, since: null, before: null });
+      expect(updates.messages.map((m) => m.from)).toEqual(["visitor", "consultant"]);
+      expect(updates.messages[1]?.text).toContain("оставить заявку");
+      expect(await db.query("SELECT type FROM notifications")).toHaveLength(0);
+      expect(await db.query("SELECT mode, needs_reply FROM chat_clients WHERE id = $1", [session.clientId]))
+        .toEqual([{ mode: "bot", needs_reply: false }]);
+      expect((await chat.sendOperatorReply(session.clientId, "Ручной ответ", randomUUID())).messageId).toBeNull();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("посетитель видит только свой диалог; ответы — только подтверждённые; заметки — никогда", async () => {

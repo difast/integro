@@ -21,6 +21,7 @@ import {
 import { channelLabels, chatDisplayName } from "@/lib/chat/types";
 import { formatMoscowDateTime } from "@/lib/requests/csv";
 import { isVisitorOnline } from "@/lib/webchat/presence";
+import { isGigaChatConfigured } from "@/lib/webchat/gigachat";
 import { listRequestsByChatClient, type RequestListItem } from "@/lib/requests/repository";
 import { AutoRefresh } from "@/components/admin/chat/AutoRefresh";
 import { ChannelBadge, DialogBadges } from "@/components/admin/chat/badges";
@@ -247,7 +248,9 @@ export default async function AdminChatDialogPage({ params, searchParams }: Prop
   const name = chatDisplayName(client) || (web ? `Посетитель сайта № ${client.externalUserId}` : "Без имени");
   const visitorOnline = web && isVisitorOnline(client.visitorActiveAt);
   const enabled = getAdapter(client.channel).isEnabled();
-  const disabledReason = !enabled
+  const disabledReason = web && isGigaChatConfigured()
+    ? "В веб-чате отвечает виртуальный консультант «Анастасия»."
+    : !enabled
     ? `${label} не настроен на сервере — отправка недоступна. См. «Настройки каналов».`
     : client.botBlocked
       ? `Клиент остановил или заблокировал бота. ${label} не доставит сообщение, пока клиент снова не напишет боту.`

@@ -1,6 +1,7 @@
 import { getClientIp } from "@/lib/client-ip";
 import { describeDbError } from "@/lib/db";
 import { isRateLimited } from "@/lib/rate-limit";
+import { isGigaChatConfigured } from "@/lib/webchat/gigachat";
 import { json, readSessionToken } from "@/lib/webchat/http";
 import { findSession, getVisitorUpdates } from "@/lib/webchat/service";
 
@@ -22,13 +23,14 @@ export async function GET(request: Request) {
   const since = sinceRaw && !Number.isNaN(Date.parse(sinceRaw)) ? new Date(sinceRaw).toISOString() : null;
   try {
     const session = await findSession(await readSessionToken());
-    if (!session) return json({ dialog: false });
+    const automated = isGigaChatConfigured();
+    if (!session) return json({ dialog: false, automated });
     const updates = await getVisitorUpdates(session, {
       after: after && ID_RE.test(after) ? after : null,
       before: before && ID_RE.test(before) ? before : null,
       since,
     });
-    return json({ dialog: true, ...updates });
+    return json({ dialog: true, automated, ...updates });
   } catch (error) {
     console.error("[webchat] updates failed:", describeDbError(error));
     return json({ error: "unavailable" }, 503);
