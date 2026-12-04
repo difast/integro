@@ -70,15 +70,38 @@ suite("веб-чат и база", () => {
   it("в автоматическом режиме сохраняется один видимый ответ и сотрудник не получает уведомление", async () => {
     vi.stubEnv("GIGACHAT_AUTH_KEY", "test-not-used");
     try {
-      const { session, message } = await newDialog("Сколько стоит оценка?");
-      await Promise.all([web.replyToVisitor(session.clientId, message), web.replyToVisitor(session.clientId, message)]);
+      const { session } = await newDialog("Сколько стоит оценка?");
       const updates = await web.getVisitorUpdates(session, { after: null, since: null, before: null });
       expect(updates.messages.map((m) => m.from)).toEqual(["visitor", "consultant"]);
-      expect(updates.messages[1]?.text).toContain("оставить заявку");
+      expect(updates.messages[1]?.text).toContain("Что нужно оценить");
       expect(await db.query("SELECT type FROM notifications")).toHaveLength(0);
       expect(await db.query("SELECT mode, needs_reply FROM chat_clients WHERE id = $1", [session.clientId]))
         .toEqual([{ mode: "bot", needs_reply: false }]);
       expect((await chat.sendOperatorReply(session.clientId, "Ручной ответ", randomUUID())).messageId).toBeNull();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("подтверждённая заявка попадает в CRM один раз и связана с диалогом", async () => {
+    vi.stubEnv("GIGACHAT_AUTH_KEY", "test-not-used");
+    try {
+      const { token, session } = await newDialog("Сколько стоит оценка квартиры для наследства?");
+      const captured = await post(token, "Мария, maria@example.test");
+      expect(captured).toMatchObject({ ok: true, canSubmit: true });
+      expect(await db.query("SELECT id FROM requests")).toHaveLength(0);
+
+      // Один и тот же диалог подтверждён из двух вкладок.
+      await Promise.all([post(token, "Отправить заявку"), post(token, "Отправить заявку")]);
+      const requests = await db.query("SELECT name, email, message, service, channel, chat_client_id FROM requests");
+      expect(requests).toEqual([{
+        name: "Мария", email: "maria@example.test", message: "Сколько стоит оценка квартиры для наследства?",
+        service: "ocenka", channel: "web", chat_client_id: session.clientId,
+      }]);
+      const updates = await web.getVisitorUpdates(session, { after: null, since: null, before: null });
+      expect(updates.canSubmit).toBe(false);
+      expect(updates.messages.filter((message) => /Заявка № .* отправлена/.test(message.text))).toHaveLength(1);
+      expect(await db.query("SELECT type, channel FROM notifications")).toEqual([{ type: "request_bot", channel: "web" }]);
     } finally {
       vi.unstubAllEnvs();
     }

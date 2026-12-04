@@ -1,12 +1,15 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import type { PoolClient } from "pg";
+import { services } from "@/config/services";
 import { query, withTransaction } from "@/lib/db";
 import { deliverPendingNotifications } from "@/lib/notifications/delivery";
 import { notify, throttledKey } from "@/lib/notifications/service";
-import { isUuid } from "@/lib/requests/repository";
-import { answerWebChat } from "./answers";
+import { requestNumberOf } from "@/lib/requests/number";
+import { createRequest, isUuid } from "@/lib/requests/repository";
+import { answerWebQuestion, understandWebQuestion } from "./answers";
 import { isGigaChatConfigured } from "./gigachat";
+import { advanceWebLead, readLeadMessage, type WebLead } from "./lead";
 
 /**
  * Онлайн-чат на сайте: сторона посетителя.
@@ -27,17 +30,17 @@ export const newSessionToken = () => randomBytes(32).toString("base64url");
 export const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
 
-export type WebSession = { clientId: string; status: "open" | "closed"; consented: boolean };
+export type WebSession = { clientId: string; status: "open" | "closed"; consented: boolean; lead?: WebLead };
 
 export async function findSession(token: string | undefined | null): Promise<WebSession | null> {
   if (!token || !TOKEN_RE.test(token)) return null;
-  const rows = await query<{ id: string; status: "open" | "closed"; consent_at: Date | null }>(
-    `SELECT id, status, consent_at FROM chat_clients
+  const rows = await query<{ id: string; status: "open" | "closed"; consent_at: Date | null; flow_state: { webLead?: WebLead } }>(
+    `SELECT id, status, consent_at, flow_state FROM chat_clients
      WHERE channel = 'web' AND web_session_hash = $1 AND web_session_expires_at > now()`,
     [hashToken(token)],
   );
   const row = rows[0];
-  return row ? { clientId: row.id, status: row.status, consented: row.consent_at !== null } : null;
+  return row ? { clientId: row.id, status: row.status, consented: row.consent_at !== null, lead: row.flow_state.webLead } : null;
 }
 
 export type VisitorMessage = {
@@ -61,7 +64,7 @@ const toVisitorMessage = (r: MessageRow): VisitorMessage => ({
 const VISIBLE = "(m.direction = 'in' OR (m.direction = 'out' AND m.status = 'sent'))";
 
 export type PostResult =
-  | { ok: true; message: VisitorMessage; duplicate: boolean; token: string | null; botClientId?: string }
+  | { ok: true; message: VisitorMessage; duplicate: boolean; token: string | null; reply?: VisitorMessage; canSubmit?: boolean }
   | { ok: false; reason: "consent" | "conflict" };
 
 /**
@@ -81,6 +84,10 @@ export async function postVisitorMessage(input: {
   if (!isUuid(input.key)) return { ok: false, reason: "conflict" };
   const automated = isGigaChatConfigured();
 
+  const leadInput = readLeadMessage(input.text);
+  const question = understandWebQuestion(leadInput.detail, input.source, session?.lead);
+  const answer = automated ? await answerWebQuestion(question) : "";
+
   const result = await withTransaction(async (db) => {
     let clientId = session?.clientId ?? null;
     let token: string | null = null;
@@ -88,6 +95,14 @@ export async function postVisitorMessage(input: {
       token = newSessionToken();
       clientId = await createDialog(db, hashToken(token), input.consentRevision, input.source);
     }
+    // Сообщения одного диалога меняют черновик последовательно, даже из разных вкладок.
+    const { rows: clients } = await db.query<{
+      source: string | null;
+      consent_revision: string | null;
+      flow_state: { webLead?: WebLead };
+    }>("SELECT source, consent_revision, flow_state FROM chat_clients WHERE id = $1 FOR UPDATE", [clientId]);
+    const client = clients[0];
+    if (!client) return { conflict: true as const };
     const { rows } = await db.query<MessageRow & { client_id: string }>(
       `INSERT INTO chat_messages (client_id, direction, author, kind, text, idempotency_key, status)
        VALUES ($1, 'in', 'client', 'text', $2, $3, 'received')
@@ -103,7 +118,7 @@ export async function postVisitorMessage(input: {
       const found = existing.rows[0];
       // Ключ принадлежит другому диалогу — не раскрываем ни сам факт, ни содержимое.
       if (!found || found.client_id !== clientId || found.direction !== "in") return { conflict: true as const };
-      return { message: toVisitorMessage(found), duplicate: true, token, clientId, needsNotify: false, messageId: String(found.id) };
+      return { message: toVisitorMessage(found), duplicate: true, token, needsNotify: false, canSubmit: automated && client.flow_state.webLead?.step === "confirm" };
     }
     const message = rows[0];
     const { rows: before } = await db.query<{ needs_reply: boolean }>(
@@ -115,7 +130,54 @@ export async function postVisitorMessage(input: {
        WHERE c.id = $1 RETURNING old.needs_reply`,
       [clientId, preview(input.text), WEBCHAT_SESSION_DAYS, automated],
     );
-    if (automated) return { message: toVisitorMessage(message), duplicate: false, token, clientId, needsNotify: false };
+    if (automated) {
+      const previous = client.flow_state.webLead;
+      const inferred = question.service ? question : { ...question, service: previous?.service ?? "" };
+      const lead = advanceWebLead(previous, input.text, leadInput, inferred, answer);
+      let replyText = lead.text;
+      let needsNotify = false;
+      if (lead.submit) {
+        const draft = lead.submit;
+        const service = services.find(({ slug }) => slug === draft.service);
+        const saved = await createRequest({
+          submissionKey: input.key,
+          name: draft.name || "Посетитель сайта",
+          phone: draft.phone,
+          email: draft.email,
+          service: service?.slug ?? "",
+          serviceTitle: service?.title ?? "Не выбрано",
+          message: draft.message,
+          sourcePage: client.source,
+          context: "Веб-чат · Анастасия",
+          consentRevision: client.consent_revision ?? input.consentRevision,
+          channel: "web",
+          chatClientId: clientId,
+        }, db);
+        const number = requestNumberOf(saved.id);
+        replyText = `Заявка № ${number} отправлена. «Интегро» свяжется с вами по указанному контакту.`;
+        if (saved.created) {
+          await db.query("INSERT INTO request_history (request_id, field, new_value, actor) VALUES ($1, 'created', 'web', 'bot')", [saved.id]);
+          await db.query("UPDATE chat_clients SET qualified_at = coalesce(qualified_at, now()) WHERE id = $1", [clientId]);
+          await notify({
+            type: "request_bot", channel: "web", title: `Новая заявка № ${number} · Веб-чат`,
+            body: service?.title ?? "Заявка из чата на сайте", link: `/admin/zayavki/${saved.id}`, dedupeKey: `request:${saved.id}`,
+          }, db);
+          needsNotify = true;
+        }
+      }
+      await db.query("UPDATE chat_clients SET flow_state = $2 WHERE id = $1",
+        [clientId, JSON.stringify(lead.draft ? { webLead: lead.draft } : {})]);
+      const { rows: replies } = await db.query<MessageRow>(
+        `INSERT INTO chat_messages (client_id, direction, author, kind, text, status, sent_at)
+         VALUES ($1, 'out', 'bot', 'text', $2, 'sent', now())
+         RETURNING id, direction, text, created_at, sent_at`,
+        [clientId, replyText.slice(0, 4000)],
+      );
+      return {
+        message: toVisitorMessage(message), reply: toVisitorMessage(replies[0]!), duplicate: false, token, needsNotify,
+        canSubmit: lead.draft?.step === "confirm",
+      };
+    }
     const link = `/admin/obrashcheniya/${clientId}`;
     const short = preview(input.text).slice(0, 120);
     await notify(
@@ -125,27 +187,13 @@ export async function postVisitorMessage(input: {
     if (!before[0]?.needs_reply) {
       await notify({ type: "needs_reply", channel: "web", title: "Нужен ответ · Веб-чат", body: "Посетитель сайта ждёт ответа", link, dedupeKey: `needs_reply:web:${message.id}` }, db);
     }
-    return { message: toVisitorMessage(message), duplicate: false, token, clientId, needsNotify: true, messageId: String(message.id) };
+    return { message: toVisitorMessage(message), duplicate: false, token, needsNotify: true };
   });
 
   if ("conflict" in result) return { ok: false, reason: "conflict" };
   if (result.needsNotify) await deliverPendingNotifications();
-  return { ok: true, message: result.message, duplicate: result.duplicate, token: result.token, botClientId: automated ? result.clientId : undefined };
-}
-
-/** Один видимый автоответ на сохранённое входящее сообщение, в том числе после повтора запроса. */
-export async function replyToVisitor(clientId: string, message: VisitorMessage): Promise<void> {
-  const key = createHash("sha256").update(`webchat:gigachat:${clientId}:${message.id}`).digest("hex").slice(0, 32);
-  const replyKey = `${key.slice(0, 8)}-${key.slice(8, 12)}-8${key.slice(13, 16)}-8${key.slice(17, 20)}-${key.slice(20)}`;
-  if ((await query("SELECT id FROM chat_messages WHERE idempotency_key = $1", [replyKey])).length) return;
-  const answer = await answerWebChat(message.text);
-  await query(
-    `INSERT INTO chat_messages (client_id, direction, author, kind, text, idempotency_key, status, sent_at)
-     SELECT id, 'out', 'bot', 'text', $2, $3, 'sent', now() FROM chat_clients
-     WHERE id = $1 AND channel = 'web' AND status = 'open' AND mode = 'bot'
-     ON CONFLICT (idempotency_key) DO NOTHING`,
-    [clientId, answer, replyKey],
-  );
+  return { ok: true, message: result.message, duplicate: result.duplicate, token: result.token,
+    reply: "reply" in result ? result.reply : undefined, canSubmit: "canSubmit" in result ? result.canSubmit : undefined };
 }
 
 async function createDialog(db: PoolClient, tokenHash: string, consentRevision: string, source: string | null): Promise<string> {
@@ -173,6 +221,7 @@ export type VisitorUpdates = {
   status: "open" | "closed";
   /** Число ответов консультанта, которые посетитель ещё не видел (после visitor_read_at). */
   unread: number;
+  canSubmit: boolean;
 };
 
 /**
@@ -202,10 +251,11 @@ export async function getVisitorUpdates(session: WebSession, cursor: { after: st
   }
   const [rows, meta] = await Promise.all([
     query<MessageRow>(`SELECT m.id, m.direction, m.text, m.created_at, m.sent_at FROM chat_messages m WHERE ${where} ORDER BY ${order} LIMIT ${limit}`, params),
-    query<{ now: Date; typing: boolean; status: "open" | "closed"; unread: string }>(
+    query<{ now: Date; typing: boolean; status: "open" | "closed"; unread: string; can_submit: boolean }>(
       `UPDATE chat_clients c SET visitor_active_at = now()
        WHERE c.id = $1
        RETURNING now() AS now, coalesce(c.operator_typing_until > now(), false) AS typing, c.status,
+         coalesce(c.flow_state->'webLead'->>'step' = 'confirm', false) AS can_submit,
          (SELECT count(*) FROM chat_messages m WHERE m.client_id = c.id AND m.direction = 'out' AND m.status = 'sent'
             AND m.sent_at > coalesce(c.visitor_read_at, '-infinity'::timestamptz)) AS unread`,
       [session.clientId],
@@ -223,6 +273,7 @@ export async function getVisitorUpdates(session: WebSession, cursor: { after: st
     typing: m.typing,
     status: m.status,
     unread: Number(m.unread),
+    canSubmit: m.can_submit,
   };
 }
 

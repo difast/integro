@@ -1,53 +1,123 @@
 import "server-only";
 import { company } from "@/config/company";
+import { servicePages } from "@/config/service-pages";
 import { services } from "@/config/services";
 import { selectGigaChatAnswer } from "./gigachat";
 
-const requestAnswer = "Для этого вопроса лучше оставить заявку. Нажмите «Оставить заявку» и кратко опишите задачу в форме.";
 const { phone, email } = company.contacts;
 const contactDetails = [phone && `Телефон: ${phone}.`, email && `Почта: ${email}.`].filter(Boolean).join(" ");
-const answers = new Map<string, string>([
-  ["request", requestAnswer],
-  ["application", "Нажмите «Оставить заявку». В форме опишите задачу, укажите, как к вам обращаться, и оставьте телефон или электронную почту. Если нужно, приложите материалы."],
-  ["contacts", `${contactDetails} Все способы связи есть на странице «Контакты».`.trim()],
-  ["services", `Направления работы «Интегро» — ${services.map((service) => service.shortTitle.toLowerCase()).join(", ")}.`],
-  ...services.map((service): [string, string] => [service.slug, service.summary]),
-  ["report", "По результатам оценки готовится отчёт об оценке. Заключение эксперта готовится по определению суда в рамках судебного дела."],
-  ["inspection", "Необходимость осмотра зависит от задачи и характера объекта. Компания выезжает на осмотр в любой регион России."],
-  ["electronic", "Отчёт об оценке может быть оформлен в электронном виде и подписан электронной подписью."],
-  ["objects", "Интегро оценивает недвижимость, транспорт, машины и оборудование, бизнес и доли, имущественные права и ущерб имуществу."],
-  ["greeting", "Здравствуйте! Могу рассказать об услугах «Интегро» и подсказать, как оставить заявку или связаться с компанией."],
-]);
+const contactLink = "[Контакты «Интегро»](/kontakty)";
+const processLink = "[Порядок работы и ответы на вопросы](/poryadok-raboty#voprosy)";
+const serviceLink = "[Услуги «Интегро»](/uslugi)";
+const helperLink = "[Какой документ нужен](/kakoy-dokument-nuzhen)";
 
-// Наружу отправляются только фиксированные темы. Свободный текст, история и данные сессии остаются на сайте.
-const signals: [RegExp, string][] = [
-  [/^(привет|здравствуй|добр)/, "приветствие"],
-  [/^(контакт|позвон|телефон|связ|почт|мессендж|ватсап|вотсап|whatsapp|telegram|телеграм|max|адрес)/, "контакты"],
-  [/^(заявк|обращен|подать|отправ|заказ)/, "заявка"],
-  [/^(услуг|направлен|занима)/, "услуги"],
-  [/^(оценк|оценить|оценоч)/, "оценка"],
-  [/^(суд|ходатай|назнач)/, "судебная"],
-  [/^экспертиз/, "экспертиза"],
-  [/^(исследован|внесудеб|специалист)/, "экспертное исследование"],
-  [/^(отч[её]т|заключен|документ|разниц|отлич)/, "результат работы"],
-  [/^(осмотр|выезд|регион|город)/, "осмотр и география"],
-  [/^(электрон|формат|подпис)/, "электронный отчёт"],
-  [/^(объект|квартир|недвиж|бизнес|дол[яиюей]|транспорт|авто|машин|оборуд|ущерб|залив)/, "объекты оценки"],
+const subjects = [
+  { pattern: /строительн|дефект|трещин|качеств.{0,12}ремонт/u, slug: "stroitelno-tehnicheskaya-ekspertiza" },
+  { pattern: /залив|залил|затоп|протеч/u, slug: "ocenka-ushcherba-ot-zaliva" },
+  { pattern: /автомобил|машин[ауы]|дтп|транспорт/u, slug: "ocenka-avtomobilya" },
+  { pattern: /бизнес|дол[яиюей]|акци/u, slug: "ocenka-biznesa" },
+  { pattern: /квартир/u, slug: "ocenka-kvartiry" },
 ];
-const individualCase = /\d|\b[\w.+-]+@[\w.-]+|(?<!\p{L})(?:мо[йяеи]|мне|у меня|у нас|наш\p{L}*|если|после|сколько|когда|цен\p{L}*|стоимост\p{L}*|сто[ия]\p{L}*|тариф\p{L}*|срок\p{L}*|срочн\p{L}*|договор\p{L}*|гарант\p{L}*|жалоб\p{L}*|иск(?:а|у|ом|е|и|ов)?|выигра\p{L}*)(?!\p{L})/iu;
 
-export async function answerWebChat(text: string): Promise<string> {
-  if (text.length > 220 || individualCase.test(text)) return requestAnswer;
-  const words = text.toLowerCase().match(/[а-яёa-z]+/g) ?? [];
-  const topics = [...new Set(signals.filter(([pattern]) => words.some((word) => pattern.test(word))).map(([, topic]) => topic))];
-  if (!topics.length) return requestAnswer;
+const topics = {
+  contact: /контакт|позвон|телефон|связаться|электронн.{0,10}почт|мессендж|ватсап|вотсап|whatsapp|telegram|телеграм|адрес офис/u,
+  greeting: /^(?:здравствуйте|привет|добр(?:ый день|ое утро|ый вечер))[!. ]*$/u,
+  price: /цен[ауы]|сколько|стоимост|стоит|срок|как долго|за какое время|тариф|прайс|когда будет/u,
+  request: /заявк|перезвон|позвоните мне|свяжитесь|оставлю контакт|заказать|хочу|нуж[нед]|интересует|обратиться/u,
+  report: /отч[её]т|заключен|документ|разниц|отлич/u,
+  inspection: /осмотр|выезд|регио[нн]|приезжаете/u,
+  electronic: /электронн.{0,14}(?:вид|формат|отч[её]т|подпис)|формат.{0,10}отч[её]т/u,
+  services: /услуг|направлен|занимаетесь|что вы делаете/u,
+  specific: /у меня|у нас|после|в мо[её]м|в нашем|если|через суд|сво[юей]|наследств|ипотек|оспор/u,
+};
 
-  try {
-    const options = [...answers].map(([code, answer]) => `${code}: ${answer}`).join("\n");
-    const code = await selectGigaChatAnswer(options, topics.join(", "));
-    return (code && answers.get(code)) || requestAnswer;
-  } catch {
-    console.warn("[webchat] GigaChat unavailable");
-    return `Автоматический ответ сейчас недоступен. ${requestAnswer}`;
+export type WebQuestion = {
+  service: string;
+  page: string;
+  link: string;
+  relevant: boolean;
+  wantsRequest: boolean;
+  isQuestion: boolean;
+  hasDetails: boolean;
+  fallback: string;
+  choices: Record<string, string>;
+};
+
+export function understandWebQuestion(text: string, source?: string | null, previous?: { service: string; page: string }): WebQuestion {
+  const lower = text.toLowerCase();
+  const subject = subjects.find(({ pattern }) => pattern.test(lower));
+  const page = servicePages.find(({ slug }) => slug === subject?.slug);
+  const directService = /судебн|определени.{0,12}суда/u.test(lower) ? "sudebnaya-ekspertiza"
+    : /исследован|внесудеб/u.test(lower) ? "ekspertnye-issledovaniya"
+      : /оценк|оценить|оценоч/u.test(lower) ? "ocenka" : "";
+  const explicitService = directService || page?.formService || (/экспертиз/u.test(lower) ? "sudebnaya-ekspertiza" : "");
+  const sourcePage = servicePages.find(({ slug }) => slug === previous?.page || source === `/uslugi/${slug}`);
+  const service = services.find(({ slug }) => slug === (explicitService || previous?.service || sourcePage?.formService || source?.split("/")[2]));
+  const relevantPage = [page, sourcePage].find((candidate) => candidate && candidate.formService === service?.slug);
+  const choices: Record<string, string> = {};
+  const isQuestion = /\?|^(?:как|где|что|какие|можно|есть ли|расскажите|подскажите|делаете|проводите)(?:\s|$)/u.test(lower);
+  const wantsRequest = topics.request.test(lower);
+  const hasDetails = Boolean(page || topics.specific.test(lower));
+  let link = relevantPage ? `[${relevantPage.shortTitle}](/uslugi/${relevantPage.slug})`
+    : service ? `[${service.title}](/uslugi/${service.slug})` : serviceLink;
+  let fallback = "";
+  if (!text) {
+    return { service: "", page: "", link, relevant: false, wantsRequest: false, hasDetails: false, isQuestion: false, fallback, choices };
   }
+  if (topics.price.test(lower)) {
+    fallback = "Стоимость и сроки можно определить после знакомства с задачей и материалами. Я помогу передать ваш вопрос специалистам в заявке.";
+    if (!service && !page) link = processLink;
+  } else if (topics.contact.test(lower) && !wantsRequest) {
+    fallback = contactDetails;
+    link = contactLink;
+  } else if (topics.electronic.test(lower)) {
+    choices.electronic = "Отчёт об оценке можно получить в электронном виде с электронной подписью.";
+    if (!service) link = processLink;
+  } else if (topics.inspection.test(lower)) {
+    choices.inspection = "Если по задаче нужен осмотр, «Интегро» может выехать в любой регион России.";
+    if (!service) link = processLink;
+  } else if (topics.report.test(lower) && isQuestion && !hasDetails) {
+    choices.report = "По итогам оценки оформляется отчёт об оценке. Судебный эксперт готовит заключение по определению суда. Для внесудебного исследования оформляется заключение специалиста.";
+    if (!service) link = helperLink;
+  } else if (hasDetails && !page) {
+    fallback = "Чтобы понять, какой документ подойдёт в вашей ситуации, специалистам понадобятся детали. Я могу собрать их в заявку прямо здесь.";
+    if (!service) link = helperLink;
+  } else if (explicitService && service) {
+    choices.service = relevantPage ? `${relevantPage.shortTitle}. ${relevantPage.summary} На странице услуги указано, какие материалы пригодятся.` : service.summary;
+  } else if (topics.services.test(lower)) {
+    choices.services = `«Интегро» занимается оценкой, судебной экспертизой и внесудебными экспертными исследованиями. Расскажите, для чего вам нужен результат, и я помогу сориентироваться.`;
+    link = serviceLink;
+  } else if (topics.greeting.test(lower)) {
+    fallback = "Здравствуйте! Расскажите, с чем вы обратились. Помогу разобраться и при необходимости оформлю заявку прямо в чате.";
+    link = "";
+  } else if (isQuestion && !wantsRequest) {
+    fallback = "Подскажите, вопрос связан с оценкой или экспертизой? Если расскажете о ситуации, смогу сориентировать вас по услугам.";
+    link = serviceLink;
+  } else {
+    link = "";
+  }
+  if (Object.keys(choices).length && service) {
+    choices.result = service.result.text;
+  }
+  return {
+    service: service?.slug ?? "", page: relevantPage?.slug ?? "",
+    relevant: Boolean(explicitService || topics.price.test(lower) || topics.report.test(lower) || topics.inspection.test(lower) || hasDetails),
+    wantsRequest, hasDetails, isQuestion, link, fallback, choices,
+  };
+}
+
+export async function answerWebQuestion(question: WebQuestion): Promise<string> {
+  const entries = Object.entries(question.choices);
+  let answer = question.fallback || entries[0]?.[1] || "";
+  if (entries.length) {
+    try {
+      const options = entries.map(([code, value]) => `${code}: ${value}`).join("\n");
+      // GigaChat получает только готовые сведения сайта и коды тем, без текста переписки.
+      const code = await selectGigaChatAnswer(options, `Темы вопроса: ${Object.keys(question.choices).join(", ")}. Основной вариант: ${entries[0]![0]}.`);
+      if (code && Object.hasOwn(question.choices, code)) answer = question.choices[code]!;
+    } catch {
+      console.warn("[webchat] GigaChat unavailable");
+    }
+  }
+  return [answer, question.link].filter(Boolean).join("\n\n");
 }

@@ -1,11 +1,10 @@
-import { after } from "next/server";
 import { company } from "@/config/company";
 import { getClientIp } from "@/lib/client-ip";
 import { describeDbError } from "@/lib/db";
 import { markError, markOk } from "@/lib/ops/monitor";
 import { isRateLimited } from "@/lib/rate-limit";
 import { isAcceptableWrite, json, readSessionToken, writeSessionToken } from "@/lib/webchat/http";
-import { postVisitorMessage, replyToVisitor, WEBCHAT_MESSAGE_MAX } from "@/lib/webchat/service";
+import { postVisitorMessage, WEBCHAT_MESSAGE_MAX } from "@/lib/webchat/service";
 
 export const dynamic = "force-dynamic";
 
@@ -43,18 +42,8 @@ export async function POST(request: Request) {
     // Новый диалог — новая cookie; в существующем срок cookie продлевается вместе со сроком сессии в базе.
     const sessionToken = result.token ?? token;
     if (sessionToken) await writeSessionToken(sessionToken);
-    const botClientId = result.botClientId;
-    if (botClientId) {
-      after(async () => {
-        try {
-          await replyToVisitor(botClientId, result.message);
-        } catch (error) {
-          console.error("[webchat] automatic reply failed:", describeDbError(error));
-        }
-      });
-    }
     await markOk("web", "visitor_message");
-    return json({ message: result.message, duplicate: result.duplicate });
+    return json({ message: result.message, duplicate: result.duplicate, reply: result.reply, canSubmit: result.canSubmit });
   } catch (error) {
     const text = describeDbError(error);
     console.error("[webchat] message failed:", text);

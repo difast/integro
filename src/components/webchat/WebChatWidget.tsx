@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AlertCircle, ArrowDown, Check, Clock, Loader2, MessageCircle, RotateCw, Send, X } from "lucide-react";
 import { useCookieNoticeAccepted } from "@/components/layout/CookieNotice";
+import { webLeadConfirm } from "@/lib/webchat/lead";
 
 /**
  * Онлайн-чат на сайте. Сервер сообщает, отвечает ли «Анастасия» автоматически.
@@ -19,6 +20,7 @@ type LocalMessage = ServerMessage & { localKey?: string; state?: "sending" | "fa
 type Updates = {
   dialog: boolean;
   automated?: boolean;
+  canSubmit?: boolean;
   messages?: ServerMessage[];
   hasMore?: boolean;
   serverTime?: string;
@@ -35,7 +37,17 @@ const DRAFT_KEY = "integro-webchat-draft";
 const GREETING =
   "Здравствуйте! Меня зовут Анастасия, я онлайн-консультант компании «Интегро». Помогу сориентироваться по услугам оценки и экспертизы. Расскажите, пожалуйста, какой у вас вопрос.";
 const AUTO_GREETING =
-  "Здравствуйте! Я Анастасия, виртуальный консультант «Интегро». Расскажу об услугах по материалам сайта и помогу найти форму заявки или контакты. Пожалуйста, не указывайте в чате персональные данные.";
+  "Здравствуйте! Я Анастасия, виртуальный консультант «Интегро». Расскажите, с чем вы обратились. Я отвечу на вопросы, помогу разобраться с услугой и при необходимости оформлю заявку прямо в чате.";
+
+function renderConsultantLinks(text: string, follow: () => void) {
+  const parts = text.split(/(?:^|(?<=\n))\[([^\]\n]+)\](\((?:\/uslugi(?:\/[a-z-]+)?|\/kontakty|\/poryadok-raboty#voprosy|\/kakoy-dokument-nuzhen)\))(?=\n|$)/g);
+  return parts.map((part, index) => {
+    if (index % 3 === 1) {
+      return <Link key={index} href={parts[index + 1]!.slice(1, -1)} onClick={follow} className="text-link">{part}</Link>;
+    }
+    return index % 3 === 0 ? part : null;
+  });
+}
 
 const timeFormat = new Intl.DateTimeFormat("ru-RU", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Moscow" });
 const dateTimeFormat = new Intl.DateTimeFormat("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Moscow" });
@@ -65,6 +77,7 @@ export function WebChatWidget({ workingHours, policyHref }: { workingHours: stri
   const [open, setOpen] = useState(false);
   const [hasDialog, setHasDialog] = useState<boolean | null>(null);
   const [automated, setAutomated] = useState(false);
+  const [canSubmit, setCanSubmit] = useState(false);
   const [messages, setMessages] = useState<LocalMessage[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [typing, setTyping] = useState(false);
@@ -126,6 +139,7 @@ export function WebChatWidget({ workingHours, policyHref }: { workingHours: stri
         setHasMore(Boolean(data.hasMore));
         return;
       }
+      setCanSubmit(Boolean(data.canSubmit));
       if (mode === "replace") setHasMore(Boolean(data.hasMore));
       setMessages((list) => merge(mode === "replace" ? list.filter((m) => m.state) : list, incoming));
       const last = incoming.at(-1);
@@ -258,14 +272,17 @@ export function WebChatWidget({ workingHours, policyHref }: { workingHours: stri
           continue;
         }
         if (response.ok) {
-          const data = (await response.json()) as { message: ServerMessage };
+          const data = (await response.json()) as { message: ServerMessage; reply?: ServerMessage; canSubmit?: boolean };
           queue.current.shift();
           setHasDialog(true);
+          setCanSubmit(Boolean(data.canSubmit));
+          const incoming = data.reply ? [data.message, data.reply] : [data.message];
           setMessages((list) => {
             const rest = list.filter((m) => m.localKey !== item.localKey);
-            return merge(rest, [data.message]);
+            return merge(rest, incoming);
           });
-          if (!cursor.current.after || Number(data.message.id) > Number(cursor.current.after)) cursor.current.after = data.message.id;
+          const latest = data.reply ?? data.message;
+          if (!cursor.current.after || Number(latest.id) > Number(cursor.current.after)) cursor.current.after = latest.id;
           setDialogStatus("open");
           requestAnimationFrame(() => scrollToBottom(true));
           continue;
@@ -291,8 +308,8 @@ export function WebChatWidget({ workingHours, policyHref }: { workingHours: stri
     }
   }, [scrollToBottom]);
 
-  const send = () => {
-    const value = text.replace(/\r\n?/g, "\n").trim();
+  const send = (preset?: string) => {
+    const value = (preset ?? text).replace(/\r\n?/g, "\n").trim();
     if (!value) return;
     if (value.length > MAX_LENGTH) {
       setNotice(`Сообщение длиннее ${MAX_LENGTH} символов — сократите его или разделите на части.`);
@@ -305,8 +322,10 @@ export function WebChatWidget({ workingHours, policyHref }: { workingHours: stri
     const key = crypto.randomUUID();
     const item: LocalMessage = { id: `local-${key}`, localKey: key, from: "visitor", text: value, createdAt: new Date().toISOString(), state: "sending" };
     setMessages((list) => [...list, item]);
-    setText("");
-    saveDraft("");
+    if (!preset) {
+      setText("");
+      saveDraft("");
+    }
     setNotice(null);
     queue.current.push(item);
     requestAnimationFrame(() => scrollToBottom(true));
@@ -448,7 +467,7 @@ export function WebChatWidget({ workingHours, policyHref }: { workingHours: stri
                       m.from === "visitor" ? "rounded-br-[4px] bg-dark text-white" : "rounded-bl-[4px] bg-mist text-ink"
                     } ${m.state === "failed" ? "opacity-70" : ""}`}
                   >
-                    {m.text}
+                    {m.from === "consultant" ? renderConsultantLinks(m.text, () => setOpen(false)) : m.text}
                   </div>
                   <span className="mt-0.5 inline-flex items-center gap-1 px-1 text-[0.6875rem] text-muted">
                     {m.state === "sending" ? (
@@ -502,7 +521,13 @@ export function WebChatWidget({ workingHours, policyHref }: { workingHours: stri
           >
             {automated ? (
               <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-[0.8125rem]">
-                <Link href="/kontakty#zayavka" onClick={() => setOpen(false)} className="text-link">Оставить заявку</Link>
+                {canSubmit ? (
+                  <button type="button" onClick={() => send(webLeadConfirm)} disabled={messages.some((message) => message.state === "sending")} className="text-link disabled:opacity-50">
+                    {webLeadConfirm}
+                  </button>
+                ) : (
+                  <Link href="/kontakty#zayavka" onClick={() => setOpen(false)} className="text-link">Форма заявки</Link>
+                )}
                 <Link href="/kontakty" onClick={() => setOpen(false)} className="text-link">Контакты</Link>
               </div>
             ) : null}
