@@ -31,13 +31,15 @@ type Updates = {
 
 const OPEN_INTERVAL = 3_000;
 const CLOSED_INTERVAL = 25_000;
+const AUTO_OPEN_DELAY = 5_000;
 const MAX_BACKOFF = 30_000;
 const MAX_LENGTH = 2000;
 const DRAFT_KEY = "integro-webchat-draft";
+const OPENED_KEY = "integro-webchat-opened";
 const GREETING =
   "Здравствуйте! Меня зовут Анастасия, я онлайн-консультант компании «Интегро». Помогу сориентироваться по услугам оценки и экспертизы. Расскажите, пожалуйста, какой у вас вопрос.";
 const AUTO_GREETING =
-  "Здравствуйте! Я Анастасия, виртуальный консультант «Интегро». Расскажите, с чем вы обратились. Я отвечу на вопросы, помогу разобраться с услугой и при необходимости оформлю заявку прямо в чате.";
+  "Здравствуйте! Я Анастасия, виртуальный консультант «Интегро». С какой задачей вы обратились и какой результат хотите получить? Помогу подобрать услугу и при необходимости оформлю заявку прямо в чате.";
 
 function renderConsultantLinks(text: string, follow: () => void) {
   const parts = text.split(/(?:^|(?<=\n))\[([^\]\n]+)\](\((?:\/uslugi(?:\/[a-z-]+)?|\/kontakty|\/poryadok-raboty#voprosy|\/kakoy-dokument-nuzhen)\))(?=\n|$)/g);
@@ -72,6 +74,7 @@ async function postJson(url: string, body: unknown): Promise<Response> {
 
 export function WebChatWidget({ workingHours, policyHref }: { workingHours: string | null; policyHref: string }) {
   const pathname = usePathname();
+  const isAdmin = pathname?.startsWith("/admin");
   const cookieAccepted = useCookieNoticeAccepted();
   const [ready, setReady] = useState(false);
   const [open, setOpen] = useState(false);
@@ -95,12 +98,40 @@ export function WebChatWidget({ workingHours, policyHref }: { workingHours: stri
   const failures = useRef(0);
   const timer = useRef<number | null>(null);
   const openRef = useRef(open);
+  const openedThisVisit = useRef(false);
+  const focusOnOpen = useRef(false);
   const sending = useRef(false);
   const queue = useRef<LocalMessage[]>([]);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
+
+  const openChat = useCallback((manual: boolean) => {
+    openedThisVisit.current = true;
+    focusOnOpen.current = manual;
+    try {
+      sessionStorage.setItem(OPENED_KEY, "1");
+    } catch {
+      // Без доступа к хранилищу флаг всё равно действует до ухода со страницы.
+    }
+    setOpen(true);
+    setUnread(0);
+    setLoading(!loaded.current);
+  }, []);
+
+  useEffect(() => {
+    if (!automated || isAdmin || openedThisVisit.current) return;
+    try {
+      if (sessionStorage.getItem(OPENED_KEY)) return;
+    } catch {
+      // Хранилище недоступно, используем флаг до ухода со страницы.
+    }
+    const autoOpen = window.setTimeout(() => {
+      if (!openedThisVisit.current) openChat(false);
+    }, Math.max(0, AUTO_OPEN_DELAY - performance.now()));
+    return () => window.clearTimeout(autoOpen);
+  }, [automated, isAdmin, openChat]);
 
   const hasDialogRef = useRef(hasDialog);
   useEffect(() => {
@@ -213,7 +244,7 @@ export function WebChatWidget({ workingHours, policyHref }: { workingHours: stri
       requestAnimationFrame(() => scrollToBottom());
     });
     if (hasDialogRef.current) void postJson("/api/webchat/read", {}).catch(() => undefined);
-    if (window.matchMedia("(pointer: fine)").matches) inputRef.current?.focus();
+    if (focusOnOpen.current && window.matchMedia("(pointer: fine)").matches) inputRef.current?.focus();
   }, [open, poll, scrollToBottom]);
 
   // Мобильная клавиатура: окно занимает видимую область экрана, поле ввода не уходит под клавиатуру.
@@ -361,7 +392,7 @@ export function WebChatWidget({ workingHours, policyHref }: { workingHours: stri
     }
   };
 
-  if (pathname?.startsWith("/admin")) return null;
+  if (isAdmin) return null;
   // Пока в том же углу показано уведомление о cookie, кнопка чата не выводится, чтобы не перекрывать его.
   const launcherVisible = ready && cookieAccepted;
 
@@ -370,11 +401,7 @@ export function WebChatWidget({ workingHours, policyHref }: { workingHours: stri
       {!open ? (
         <button
           type="button"
-          onClick={() => {
-            setOpen(true);
-            setUnread(0);
-            setLoading(!loaded.current);
-          }}
+          onClick={() => openChat(true)}
           aria-label={unread ? `Онлайн-консультант, новых сообщений: ${unread}` : "Открыть онлайн-чат с консультантом"}
           className={`fixed right-4 bottom-4 z-30 inline-flex h-14 items-center gap-2 rounded-full bg-dark pr-5 pl-4 text-[0.9375rem] font-medium text-white shadow-[0_12px_32px_-12px_rgba(38,55,70,0.6)] transition-[opacity,transform,background-color] duration-300 ease-out hover:bg-dark-800 sm:right-5 sm:bottom-5 ${
             launcherVisible ? "translate-y-0 opacity-100" : "pointer-events-none invisible translate-y-3 opacity-0"
