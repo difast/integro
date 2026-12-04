@@ -1,5 +1,6 @@
 import { isValidPhone, limits, validateRequest } from "@/lib/request-form";
 import type { WebQuestion } from "./answers";
+import type { NeedContext } from "./needs";
 
 export const webLeadConfirm = "Отправить заявку";
 
@@ -10,6 +11,7 @@ export type WebLead = {
   message: string;
   service: string;
   page: string;
+  need?: NeedContext;
   described: boolean;
   step: "task" | "contact" | "confirm";
 };
@@ -67,22 +69,26 @@ export function advanceWebLead(
     !question.wantsRequest && !question.relevant;
   const meaningfulDetail = question.hasDetails && detail.length < 10 ? `Задача: ${detail}` : detail;
   const detailToSave = !nameOnly && meaningfulDetail.length >= 10 && !filler.test(detail) && !confirmation.test(raw) ? meaningfulDetail : "";
+  const waitingForGoal = question.clarification ?? (question.hasDetails ? undefined : previous?.need);
   const draft: WebLead = {
     name: input.name || (nameOnly ? detail : "") || previous?.name || "",
     email: email || previous?.email || "",
     phone: input.phone || previous?.phone || "",
     message: [previous?.message, detailToSave].filter(Boolean).join("\n").slice(0, limits.message),
-    service: question.service || previous?.service || "",
-    page: question.page || previous?.page || "",
-    described: Boolean(previous?.described || (detailToSave && (question.hasDetails || (previous?.step === "task" && !question.isQuestion) || hasContact))),
+    service: waitingForGoal ? "" : question.service || previous?.service || "",
+    page: waitingForGoal ? "" : question.page || previous?.page || "",
+    need: waitingForGoal,
+    described: !waitingForGoal && Boolean(previous?.described || (detailToSave && (question.hasDetails || (previous?.step === "task" && !question.isQuestion) || hasContact))),
     step: "task",
   };
+  if (question.clarification) return { draft, text: answer };
   if (draft.described) draft.step = draft.email || draft.phone ? "confirm" : "contact";
   const errors = validateRequest({ ...draft, name: draft.name || "Посетитель сайта" }, true);
   if (errors.email || errors.phone) draft.step = draft.described ? "contact" : "task";
   if (errors.message) draft.step = "task";
 
-  const note = draft.step === "task" ? taskNotes[draft.service] ?? defaultTaskNote : draft.step === "contact" ? contactNote
+  const note = waitingForGoal ? "Прежде чем оформить заявку, уточните, какой результат вам нужен."
+    : draft.step === "task" ? taskNotes[draft.service] ?? defaultTaskNote : draft.step === "contact" ? contactNote
     : `Проверьте заявку перед отправкой.\nЗадача: ${draft.message}\nКонтакт: ${[draft.name, draft.phone, draft.email].filter(Boolean).join(", ")}\n\nЧтобы передать заявку в «Интегро», нажмите «${webLeadConfirm}» или напишите «Да». Если нужно, пришлите уточнение.`;
   return { draft, text: [answer, note].filter(Boolean).join("\n\n") };
 }

@@ -51,3 +51,53 @@ describe("автоответы веб-чата", () => {
     expect(next("Отменить заявку", contact.draft).draft).toBeUndefined();
   });
 });
+
+describe("уточнение задачи перед рекомендацией", () => {
+  async function next(text: string, previous?: Parameters<typeof advanceWebLead>[0]) {
+    const input = readLeadMessage(text);
+    const question = understandWebQuestion(input.detail, null, previous);
+    return advanceWebLead(previous, text, input, question, await answerWebQuestion(question));
+  }
+
+  it("при пожаре сначала выясняет цель, затем предлагает оценку ущерба и спрашивает контакт", async () => {
+    select.mockResolvedValue("service");
+    const initial = await next("У меня пострадала квартира после пожара, я не знаю что конкретно мне нужно");
+    expect(initial).toMatchObject({ draft: { need: "fire", service: "", step: "task" } });
+    expect(initial.text).toContain("причину пожара");
+    expect(initial.text).not.toMatch(/ocenka-kvartiry|телефон|email/);
+    const savedContact = await next("Иван, ivan@example.test", initial.draft);
+    expect(savedContact.draft).toMatchObject({ step: "task", need: "fire", email: "ivan@example.test" });
+    const resolved = await next("Для страховой", savedContact.draft);
+    expect(resolved).toMatchObject({ draft: { service: "ocenka", step: "confirm" } });
+    expect(resolved.text).toContain("подходит оценка ущерба");
+    expect(resolved.text).toContain("](/uslugi/ocenka)");
+    expect(resolved.text).not.toContain("ocenka-kvartiry");
+  });
+
+  it.each([
+    ["Квартира пострадала при пожаре", "Страховая просит выяснить причину", "ekspertnye-issledovaniya", "ekspertnye-issledovaniya"],
+    ["Квартиру затопило, с чего начать?", "Нужна сумма ущерба", "ocenka", "ocenka-ushcherba-ot-zaliva"],
+    ["После ремонта появились трещины", "Хочу выяснить причину", "ekspertnye-issledovaniya", "stroitelno-tehnicheskaya-ekspertiza"],
+    ["Машина пострадала в ДТП", "Нужна рыночная стоимость", "ocenka", "ocenka"],
+    ["Нужна экспертиза квартиры, что выбрать?", "Суд уже назначил экспертизу", "sudebnaya-ekspertiza", "sudebnaya-ekspertiza"],
+  ])("учитывает ответ на уточнение: %s", async (initial, detail, service, path) => {
+    const turn = await next(initial);
+    expect(turn.draft?.step).toBe("task");
+    expect(turn.text).not.toContain("Напишите телефон");
+    const resolved = await next(detail, turn.draft);
+    expect(resolved.draft).toMatchObject({ service, step: "contact" });
+    expect(resolved.text).toContain(`](/uslugi/${path})`);
+    expect(resolved.text).toContain("Напишите телефон");
+  });
+
+  it("отличает назначенную экспертизу от назначенного заседания", async () => {
+    const turn = await next("Квартира пострадала при пожаре");
+    const hearing = await next("Суд назначил заседание по делу", turn.draft);
+    expect(hearing.draft).toMatchObject({ step: "task", service: "" });
+    expect(hearing.text).not.toContain("](/uslugi/sudebnaya-ekspertiza)");
+  });
+
+  it("не пытается оформить заявку по несвязанной теме", async () => {
+    expect((await next("У меня сломался холодильник")).draft).toBeUndefined();
+  });
+});

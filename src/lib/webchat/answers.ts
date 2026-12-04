@@ -3,6 +3,7 @@ import { company } from "@/config/company";
 import { servicePages } from "@/config/service-pages";
 import { services } from "@/config/services";
 import { selectGigaChatAnswer } from "./gigachat";
+import { understandWebNeed, type NeedContext } from "./needs";
 
 const { phone, email } = company.contacts;
 const contactDetails = [phone && `Телефон: ${phone}.`, email && `Почта: ${email}.`].filter(Boolean).join(" ");
@@ -41,10 +42,26 @@ export type WebQuestion = {
   hasDetails: boolean;
   fallback: string;
   choices: Record<string, string>;
+  clarification?: NeedContext;
+  signal?: string;
 };
 
-export function understandWebQuestion(text: string, source?: string | null, previous?: { service: string; page: string }): WebQuestion {
+export function understandWebQuestion(text: string, source?: string | null, previous?: { service: string; page: string; need?: NeedContext }): WebQuestion {
   const lower = text.toLowerCase();
+  const guidance = understandWebNeed(lower, previous?.need);
+  if (guidance) {
+    const service = services.find(({ slug }) => slug === guidance.service);
+    const page = servicePages.find(({ slug }) => slug === guidance.page);
+    const link = page ? `[${page.shortTitle}](/uslugi/${page.slug})`
+      : service ? `[${service.title}](/uslugi/${service.slug})` : "";
+    const leadAction = guidance.clarify ? "clarify" : "recommend";
+    return {
+      service: guidance.service, page: page?.slug ?? "", link,
+      relevant: true, wantsRequest: false, hasDetails: !guidance.clarify, isQuestion: true,
+      fallback: guidance.answer, choices: { [leadAction]: guidance.answer },
+      clarification: guidance.clarify ? guidance.context : undefined, signal: guidance.signal,
+    };
+  }
   const subject = subjects.find(({ pattern }) => pattern.test(lower));
   const page = servicePages.find(({ slug }) => slug === subject?.slug);
   const directService = /судебн|определени.{0,12}суда/u.test(lower) ? "sudebnaya-ekspertiza"
@@ -57,7 +74,7 @@ export function understandWebQuestion(text: string, source?: string | null, prev
   const choices: Record<string, string> = {};
   const isQuestion = /\?|^(?:как|где|что|какие|можно|есть ли|расскажите|подскажите|делаете|проводите)(?:\s|$)/u.test(lower);
   const wantsRequest = topics.request.test(lower);
-  const hasDetails = Boolean(page || topics.specific.test(lower));
+  const hasDetails = Boolean(page || ((explicitService || previous?.service) && topics.specific.test(lower)));
   let link = relevantPage ? `[${relevantPage.shortTitle}](/uslugi/${relevantPage.slug})`
     : service ? `[${service.title}](/uslugi/${service.slug})` : serviceLink;
   let fallback = "";
@@ -113,7 +130,13 @@ export async function answerWebQuestion(question: WebQuestion): Promise<string> 
     try {
       const options = entries.map(([code, value]) => `${code}: ${value}`).join("\n");
       // GigaChat получает только готовые сведения сайта и коды тем, без текста переписки.
-      const code = await selectGigaChatAnswer(options, `Темы вопроса: ${Object.keys(question.choices).join(", ")}. Основной вариант: ${entries[0]![0]}.`);
+      const context = [
+        question.signal && `Ситуация: ${question.signal}.`,
+        question.service && `Подходящее направление подтверждено по описанию задачи: ${question.service}.`,
+        question.clarification ? "Цель клиента ещё не ясна. Сначала запросите уточнение." : "",
+        `Допустимые варианты: ${Object.keys(question.choices).join(", ")}. Основной вариант: ${entries[0]![0]}.`,
+      ].filter(Boolean).join("\n");
+      const code = await selectGigaChatAnswer(options, context);
       if (code && Object.hasOwn(question.choices, code)) answer = question.choices[code]!;
     } catch {
       console.warn("[webchat] GigaChat unavailable");

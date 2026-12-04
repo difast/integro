@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@/lib/webchat/gigachat", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/webchat/gigachat")>(),
+  selectGigaChatAnswer: vi.fn().mockResolvedValue(undefined),
+}));
+
 /** Онлайн-чат на сайте с базой PostgreSQL (TEST_DATABASE_URL): сессии, дубли, видимость, ответы оператора, уведомления. */
 const url = process.env.TEST_DATABASE_URL;
 const suite = url ? describe : describe.skip;
@@ -102,6 +107,28 @@ suite("веб-чат и база", () => {
       expect(updates.canSubmit).toBe(false);
       expect(updates.messages.filter((message) => /Заявка № .* отправлена/.test(message.text))).toHaveLength(1);
       expect(await db.query("SELECT type, channel FROM notifications")).toEqual([{ type: "request_bot", channel: "web" }]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("уточнение после пожара сохраняется между сообщениями и приводит к заявке по ущербу", async () => {
+    vi.stubEnv("GIGACHAT_AUTH_KEY", "test-not-used");
+    try {
+      const { token, session } = await newDialog("У меня пострадала квартира после пожара, я не знаю что конкретно мне нужно");
+      const initial = await web.getVisitorUpdates(session, { after: null, since: null, before: null });
+      expect(initial.messages[1]?.text).toContain("выяснить причину пожара");
+      expect(initial.messages[1]?.text).not.toMatch(/ocenka-kvartiry|Напишите телефон/);
+
+      const clarified = await post(token, "Для страховой");
+      expect(clarified.ok && clarified.reply?.text).toContain("подходит оценка ущерба");
+      expect(clarified.ok && clarified.reply?.text).toContain("Напишите телефон");
+      await post(token, "Мария, maria@example.test");
+      await post(token, "Отправить заявку");
+      expect(await db.query("SELECT service, message FROM requests")).toEqual([{
+        service: "ocenka",
+        message: "У меня пострадала квартира после пожара, я не знаю что конкретно мне нужно\nДля страховой",
+      }]);
     } finally {
       vi.unstubAllEnvs();
     }
