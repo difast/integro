@@ -5,9 +5,9 @@ import { company } from "@/config/company";
 
 describe("контакты", () => {
   it("телефон и мессенджеры заданы", () => {
-    expect(company.contacts.phone).toBe("+7 (936) 313-32-02");
+    expect(company.contacts.phone).toBe("+7 (495) 741-94-01");
     const items = getMessengers();
-    // WhatsApp — чат с основным номером, Telegram и MAX — чат-боты компании.
+    // WhatsApp — отдельный контакт, Telegram и MAX — чат-боты компании.
     expect(items.map((i) => i.key)).toEqual(["whatsapp", "telegram", "max"]);
     expect(items[0]!.href).toBe("https://wa.me/79363133202");
     expect(items[1]!.href).toBe("https://t.me/IntSoftHoldingBot?start=site");

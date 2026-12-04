@@ -21,7 +21,7 @@ export function WhatsAppPanel({ summary }: { summary: MessengerClickSummary }) {
   return (
     <div className="mt-6 space-y-4">
       <p className="rounded-[var(--radius-card)] bg-white px-5 py-4 text-[0.9375rem] text-ink">
-        WhatsApp подключён как обычный аккаунт компании{company.contacts.phone ? ` (${company.contacts.phone})` : ""}, без бота:
+        WhatsApp подключён как обычный аккаунт компании, без бота:
         переписка ведётся в приложении WhatsApp и в админку не попадает. Здесь — сколько раз посетители нажали кнопку
         WhatsApp на сайте. Нажатие не означает, что человек написал.
         {link ? (

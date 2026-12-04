@@ -87,7 +87,7 @@ export const company: Company = {
   tagline: "Оценка и судебная экспертиза",
   siteUrl: "https://intsoftholding.ru",
   contacts: {
-    phone: "+7 (936) 313-32-02",
+    phone: "+7 (495) 741-94-01",
     email: "info@intsoftholding.ru",
     officeAddress: null,
     workingHours: "Ежедневно с 10:00 до 20:00 по московскому времени",
