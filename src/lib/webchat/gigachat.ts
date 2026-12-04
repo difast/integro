@@ -91,7 +91,7 @@ export async function selectGigaChatAnswer(options: string, topics: string): Pro
       completionUrl,
       { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
       JSON.stringify({
-        model: "GigaChat-2",
+        model: process.env.GIGACHAT_MODEL?.trim() || "GigaChat-2",
         temperature: 0.1,
         max_tokens: 20,
         messages: [
