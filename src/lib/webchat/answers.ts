@@ -3,7 +3,8 @@ import { company } from "@/config/company";
 import { servicePages } from "@/config/service-pages";
 import { services } from "@/config/services";
 import { selectGigaChatAnswer } from "./gigachat";
-import { understandWebNeed, type NeedContext } from "./needs";
+import { understandWebNeed, type NeedContext, type NeedGuidance } from "./needs";
+import type { ContextualQuestion } from "./context";
 
 const { phone, email } = company.contacts;
 const contactDetails = [phone && `Телефон: ${phone}.`, email && `Почта: ${email}.`].filter(Boolean).join(" ");
@@ -45,11 +46,31 @@ export type WebQuestion = {
   wantsRequest: boolean;
   isQuestion: boolean;
   hasDetails: boolean;
+  informational?: boolean;
   fallback: string;
   choices: Record<string, string>;
   clarification?: NeedContext;
+  clarificationQuestion?: ContextualQuestion;
+  goalSummary?: string;
   signal?: string;
 };
+
+export function questionForGuidance(guidance: NeedGuidance, pageSlug?: string, asksPrice = false): WebQuestion {
+  const page = servicePages.find(({ slug }) => slug === pageSlug);
+  const service = services.find(({ slug }) => slug === guidance.service);
+  const marketPage = guidance.marketValue && page?.formService === guidance.service ? page : undefined;
+  const matchedPage = marketPage ?? servicePages.find(({ slug }) => slug === guidance.page);
+  const link = matchedPage ? `[${matchedPage.shortTitle}](/uslugi/${matchedPage.slug})`
+    : service ? `[${service.title}](/uslugi/${service.slug})` : "";
+  const leadAction = guidance.clarify ? "clarify" : "recommend";
+  const answer = asksPrice ? `${priceAnswer} ${guidance.answer}` : guidance.answer;
+  return {
+    service: guidance.service, page: matchedPage?.slug ?? "", link,
+    relevant: true, wantsRequest: false, hasDetails: !guidance.clarify, isQuestion: true,
+    fallback: answer, choices: { [leadAction]: answer },
+    clarification: guidance.clarify ? guidance.context : undefined, signal: guidance.signal,
+  };
+}
 
 export function understandWebQuestion(text: string, source?: string | null, previous?: { service: string; page: string; need?: NeedContext; described?: boolean }): WebQuestion {
   const lower = text.toLowerCase();
@@ -60,21 +81,7 @@ export function understandWebQuestion(text: string, source?: string | null, prev
   // Сам объект и ссылка, с которой начался чат, ещё не указывают, какой результат нужен.
   const askForGoal = !informational && !previous?.described && Boolean(page || propertyReference.test(lower));
   const guidance = understandWebNeed(lower, previous?.need, askForGoal);
-  if (guidance) {
-    const service = services.find(({ slug }) => slug === guidance.service);
-    const marketPage = guidance.marketValue && page?.formService === guidance.service ? page : undefined;
-    const matchedPage = marketPage ?? servicePages.find(({ slug }) => slug === guidance.page);
-    const link = matchedPage ? `[${matchedPage.shortTitle}](/uslugi/${matchedPage.slug})`
-      : service ? `[${service.title}](/uslugi/${service.slug})` : "";
-    const leadAction = guidance.clarify ? "clarify" : "recommend";
-    const answer = servicePriceQuestion.test(lower) ? `${priceAnswer} ${guidance.answer}` : guidance.answer;
-    return {
-      service: guidance.service, page: matchedPage?.slug ?? "", link,
-      relevant: true, wantsRequest: false, hasDetails: !guidance.clarify, isQuestion: true,
-      fallback: answer, choices: { [leadAction]: answer },
-      clarification: guidance.clarify ? guidance.context : undefined, signal: guidance.signal,
-    };
-  }
+  if (guidance) return questionForGuidance(guidance, page?.slug, servicePriceQuestion.test(lower));
   const directService = /судебн|определени.{0,12}суда/u.test(lower) ? "sudebnaya-ekspertiza"
     : /исследован|внесудеб/u.test(lower) ? "ekspertnye-issledovaniya"
       : /оценк|оценить|оценоч/u.test(lower) ? "ocenka" : "";
@@ -131,8 +138,12 @@ export function understandWebQuestion(text: string, source?: string | null, prev
   return {
     service: service?.slug ?? "", page: relevantPage?.slug ?? "",
     relevant: !informational && Boolean(explicitService || topics.price.test(lower) || topics.report.test(lower) || topics.inspection.test(lower) || hasDetails),
-    wantsRequest: !informational && wantsRequest, hasDetails, isQuestion, link, fallback, choices,
+    wantsRequest: !informational && wantsRequest, informational, hasDetails, isQuestion, link, fallback, choices,
   };
+}
+
+export function localWebAnswer(question: WebQuestion, selected = question.fallback || Object.values(question.choices)[0] || ""): string {
+  return [selected, question.link].filter(Boolean).join("\n\n");
 }
 
 export async function answerWebQuestion(question: WebQuestion): Promise<string> {
@@ -154,5 +165,5 @@ export async function answerWebQuestion(question: WebQuestion): Promise<string> 
       console.warn("[webchat] GigaChat unavailable");
     }
   }
-  return [answer, question.link].filter(Boolean).join("\n\n");
+  return localWebAnswer(question, answer);
 }

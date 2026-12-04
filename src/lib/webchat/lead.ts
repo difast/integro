@@ -1,6 +1,7 @@
 import { isValidPhone, limits, validateRequest } from "@/lib/request-form";
 import type { WebQuestion } from "./answers";
 import type { NeedContext } from "./needs";
+import type { ContextualQuestion } from "./context";
 
 export const webLeadConfirm = "Отправить заявку";
 
@@ -12,13 +13,15 @@ export type WebLead = {
   service: string;
   page: string;
   need?: NeedContext;
+  firstMessageId?: string;
+  clarificationQuestion?: ContextualQuestion;
   described: boolean;
   step: "task" | "contact" | "confirm";
 };
 
 const emailPattern = /[\p{L}\d.!#$%&'*+/=?^_`{|}~-]+@[\p{L}\d-]+(?:\.[\p{L}\d-]+)+/iu;
 const phonePattern = /(?<![\p{L}\d])\+?\d(?:[\d ().-]*\d)?(?![\p{L}\d])/gu;
-const namePattern = /^[\p{Lu}][\p{L}'’-]*(?: +[\p{L}][\p{L}'’-]*){0,2}$/u;
+const namePattern = /^[\p{Lu}][\p{L}'’-]*(?: +[\p{Lu}][\p{L}'’-]*){0,2}$/u;
 const nameWithLabel = /(?:меня зовут|имя\s*:|зовите меня)\s+([\p{L}'’-]+(?: +[\p{L}'’-]+){0,2})(?=[\s]*[,.;!\n]|$)/iu;
 const filler = /^(?:да|нет|не надо|спасибо|понятно|хорошо|ок|привет|здравствуйте|добрый день)[.! ]*$/iu;
 
@@ -74,11 +77,14 @@ export function advanceWebLead(
     name: input.name || (nameOnly ? detail : "") || previous?.name || "",
     email: email || previous?.email || "",
     phone: input.phone || previous?.phone || "",
-    message: [previous?.message, detailToSave].filter(Boolean).join("\n").slice(0, limits.message),
+    message: [previous?.message, detailToSave, question.goalSummary && `Цель обращения: ${question.goalSummary}.`].filter(Boolean).join("\n").slice(0, limits.message),
     service: waitingForGoal ? "" : question.service || previous?.service || "",
     page: waitingForGoal ? "" : question.page || previous?.page || "",
     need: waitingForGoal,
-    described: !waitingForGoal && Boolean(previous?.described || (detailToSave && (question.hasDetails || (previous?.step === "task" && !question.isQuestion) || hasContact))),
+    firstMessageId: previous?.firstMessageId,
+    clarificationQuestion: question.clarification ? question.clarificationQuestion : waitingForGoal ? previous?.clarificationQuestion : undefined,
+    described: !waitingForGoal && Boolean(previous?.described || question.goalSummary ||
+      (detailToSave && (question.hasDetails || (previous?.step === "task" && !question.isQuestion) || hasContact))),
     step: "task",
   };
   if (question.clarification) return { draft, text: answer };

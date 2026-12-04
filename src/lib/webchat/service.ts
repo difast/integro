@@ -7,7 +7,8 @@ import { deliverPendingNotifications } from "@/lib/notifications/delivery";
 import { notify, throttledKey } from "@/lib/notifications/service";
 import { requestNumberOf } from "@/lib/requests/number";
 import { createRequest, isUuid } from "@/lib/requests/repository";
-import { answerWebQuestion, understandWebQuestion } from "./answers";
+import { localWebAnswer, understandWebQuestion } from "./answers";
+import { planWebChatReply, shouldConsiderWebChatContext } from "./guidance";
 import { isGigaChatConfigured } from "./gigachat";
 import { advanceWebLead, readLeadMessage, type WebLead } from "./lead";
 
@@ -85,8 +86,26 @@ export async function postVisitorMessage(input: {
   const automated = isGigaChatConfigured();
 
   const leadInput = readLeadMessage(input.text);
-  const question = understandWebQuestion(leadInput.detail, input.source, session?.lead);
-  const answer = automated ? await answerWebQuestion(question) : "";
+  const initialQuestion = understandWebQuestion(leadInput.detail, input.source, session?.lead);
+  const contextual = automated && shouldConsiderWebChatContext(initialQuestion, leadInput.detail, session?.lead);
+  let history: string[] = [];
+  if (contextual && session?.lead) {
+    if (session.lead.firstMessageId) {
+      const rows = await query<{ text: string }>(
+        `SELECT text FROM chat_messages
+         WHERE client_id = $1 AND id >= $2 AND direction = 'in'
+         ORDER BY id DESC LIMIT 4`,
+        [session.clientId, session.lead.firstMessageId],
+      );
+      history = rows.reverse().map(({ text }) => text);
+    } else {
+      // Диалоги, начатые до этой версии, восстанавливают контекст из своего черновика.
+      history = session.lead.message.split("\n").slice(-4);
+    }
+  }
+  const plan = automated ? await planWebChatReply({
+    question: initialQuestion, detail: leadInput.detail, previous: session?.lead, history,
+  }) : null;
 
   const result = await withTransaction(async (db) => {
     let clientId = session?.clientId ?? null;
@@ -130,10 +149,14 @@ export async function postVisitorMessage(input: {
        WHERE c.id = $1 RETURNING old.needs_reply`,
       [clientId, preview(input.text), WEBCHAT_SESSION_DAYS, automated],
     );
-    if (automated) {
+    if (plan) {
       const previous = client.flow_state.webLead;
+      // Пока модель отвечала, другая вкладка могла изменить черновик.
+      const contextChanged = contextual && JSON.stringify(previous) !== JSON.stringify(session?.lead);
+      const question = contextChanged ? understandWebQuestion(leadInput.detail, input.source, previous) : plan.question;
       const inferred = question.service ? question : { ...question, service: previous?.service ?? "" };
-      const lead = advanceWebLead(previous, input.text, leadInput, inferred, answer);
+      const lead = advanceWebLead(previous, input.text, leadInput, inferred, contextChanged ? localWebAnswer(question) : plan.answer);
+      if (lead.draft && !previous) lead.draft.firstMessageId = String(message.id);
       let replyText = lead.text;
       let needsNotify = false;
       if (lead.submit) {

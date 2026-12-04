@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { answerWebQuestion, understandWebQuestion } from "@/lib/webchat/answers";
+import { planWebChatReply } from "@/lib/webchat/guidance";
 import { selectGigaChatAnswer } from "@/lib/webchat/gigachat";
 import { advanceWebLead, readLeadMessage } from "@/lib/webchat/lead";
 
@@ -121,5 +122,47 @@ describe("уточнение задачи перед рекомендацией"
 
   it("не пытается оформить заявку по несвязанной теме", async () => {
     expect((await next("У меня сломался холодильник")).draft).toBeUndefined();
+  });
+});
+
+describe("контекст нескольких сообщений", () => {
+  it("помогает выбрать оценку оборудования по позднему уточнению и отправляет только метки", async () => {
+    select.mockReset().mockResolvedValue("market_value");
+    const previous = { need: "unclear" as const, step: "task" as const, service: "", page: "", name: "", phone: "", email: "", message: "", described: false };
+    const detail = "Банк запросил справку. maria@example.test";
+    const question = understandWebQuestion(readLeadMessage(detail).detail, null, previous);
+    const result = await planWebChatReply({
+      question, detail, previous,
+      history: ["У нас на балансе оборудование. Мария Иванова, +7 (999) 123-45-67, улица Мира, дом 158"],
+    });
+    expect(result.question).toMatchObject({ service: "ocenka", goalSummary: "Оценка рыночной стоимости", hasDetails: true });
+    const context = select.mock.calls[0]?.[1];
+    expect(context).toContain("оборудование или техника");
+    expect(context).toContain("Текущая реплика клиента:");
+    expect(context).not.toMatch(/Мария|Иванова|123-45-67|улица Мира|158|@example/);
+  });
+
+  it("отбрасывает направление, для которого в сообщениях нет подтверждения", async () => {
+    select.mockReset().mockResolvedValue("court_order");
+    const detail = "Квартира пострадала при пожаре";
+    const question = understandWebQuestion(detail);
+    const result = await planWebChatReply({ question, detail, history: [] });
+    expect(result.question.clarification).toBe("fire");
+    expect(result.answer).not.toContain("](/uslugi/sudebnaya-ekspertiza)");
+  });
+
+  it("понимает номер варианта из предыдущего вопроса и сохраняет цель в заявке", async () => {
+    select.mockReset().mockResolvedValue("ask_damage_or_cause");
+    const detail = "Квартира пострадала при пожаре";
+    const first = await planWebChatReply({ question: understandWebQuestion(detail), detail, history: [] });
+    const { draft } = advanceWebLead(undefined, detail, readLeadMessage(detail), first.question, first.answer);
+    expect(draft?.clarificationQuestion).toBe("ask_damage_or_cause");
+    const next = await planWebChatReply({
+      question: understandWebQuestion("2", null, draft), detail: "2", previous: draft, history: [detail],
+    });
+    expect(next.question.service).toBe("ekspertnye-issledovaniya");
+    const updated = advanceWebLead(draft, "2", readLeadMessage("2"), next.question, next.answer);
+    expect(updated.draft?.step).toBe("contact");
+    expect(updated.draft?.message).toContain("Цель обращения: Экспертное исследование причин или дефектов.");
   });
 });

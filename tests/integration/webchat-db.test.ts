@@ -134,6 +134,24 @@ suite("веб-чат и база", () => {
     }
   });
 
+  it("передаёт признаки предыдущих реплик текущей заявки, не их текст", async () => {
+    vi.stubEnv("GIGACHAT_AUTH_KEY", "test-not-used");
+    const select = vi.mocked((await import("@/lib/webchat/gigachat")).selectGigaChatAnswer);
+    select.mockClear().mockResolvedValueOnce("ask_result").mockResolvedValueOnce("market_value");
+    try {
+      const { token } = await newDialog("У нас на балансе оборудование. Мария Иванова, ул. Мира, дом 158");
+      const result = await post(token, "Банк запросил справку");
+      expect(result.ok && result.reply?.text).toContain("подходит оценка рыночной стоимости");
+      const context = select.mock.calls[1]?.[1];
+      expect(context).toContain("Предыдущая реплика клиента 1:");
+      expect(context).toContain("оборудование или техника");
+      expect(context).toContain("Текущая реплика клиента:");
+      expect(context).not.toMatch(/Мария|Иванова|ул. Мира|158/);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("посетитель видит только свой диалог; ответы — только подтверждённые; заметки — никогда", async () => {
     const a = await newDialog("Сообщение A");
     const b = await newDialog("Сообщение B");

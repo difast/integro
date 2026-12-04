@@ -1,6 +1,8 @@
 export type NeedContext = "fire" | "flood" | "collision" | "repair" | "damage" | "unclear";
 
-type NeedGuidance = {
+export type NeedGoal = "market_value" | "damage_amount" | "research" | "court_order";
+
+export type NeedGuidance = {
   context: NeedContext;
   service: string;
   page?: string;
@@ -31,7 +33,26 @@ const market = /рыночн.{0,12}стоимост|наследств|нота�
 const clearlyOrdered = /суд.{0,14}назначил[аи]?.{0,22}экспертиз|экспертиз.{0,20}назначен.{0,10}судом|по определению суда/u;
 const confirmsCourtOrder = /^(?:суд (?:уже )?назначил[аи]?|(?:есть|имеется) определение(?: суда)?|определение (?:есть|на руках|получено))[.! ]*$/u;
 const formalCourt = /судебн.{0,13}экспертиз|для суда|в суд|через суд/u;
-const negatedNeed = /не (?:оценк|оценить|экспертиз|нужн[ао]? (?:оценк|экспертиз|выяснять|определять)|денежн|для страховой|причин)/u;
+const negatedNeed = /не (?:оценк|оценить|экспертиз|нужн[ао]? (?:оценк|экспертиз|выяснять|определять)|денежн|для (?:страховой|банка|суда)|причин)/u;
+
+export function recommendWebNeed(goal: NeedGoal, context: NeedContext = "unclear"): NeedGuidance {
+  const signal = situations.find((situation) => situation.context === context)?.signal ?? "задача клиента уточнена";
+  const offer = (service: string, answer: string, page?: string): NeedGuidance => ({ context, service, page, answer, signal });
+  switch (goal) {
+    case "court_order":
+      return offer("sudebnaya-ekspertiza", "Если суд уже назначил экспертизу, ориентир — вопросы, указанные в определении суда. Подойдёт направление судебной экспертизы.");
+    case "damage_amount":
+      return offer("ocenka", "В вашей ситуации подходит оценка ущерба. Она помогает обосновать размер потерь или расходы на восстановление.",
+        context === "flood" ? "ocenka-ushcherba-ot-zaliva" : undefined);
+    case "research":
+      if (context === "repair" || context === "flood") {
+        return offer("ekspertnye-issledovaniya", context === "flood" ? "Для выяснения причин протечки и характера повреждений подходит строительно-техническое исследование." : "Для проверки качества ремонта и фиксации дефектов подходит строительно-техническое исследование.", "stroitelno-tehnicheskaya-ekspertiza");
+      }
+      return offer("ekspertnye-issledovaniya", "Если нужно разобраться в причинах и повреждениях, вам пригодится экспертное исследование. Возможность провести его по вашей ситуации специалисты уточнят по материалам.");
+    case "market_value":
+      return { ...offer("ocenka", "Для этой задачи подходит оценка рыночной стоимости. Результат оформляется отчётом об оценке."), marketValue: true };
+  }
+}
 
 export function understandWebNeed(text: string, previous?: NeedContext, askForGoal = false): NeedGuidance | undefined {
   const current = situations.find(({ pattern }) => pattern.test(text));
@@ -49,27 +70,13 @@ export function understandWebNeed(text: string, previous?: NeedContext, askForGo
     (!reason && !valuation && /страхов/u.test(text));
   const goals = Number(amount) + Number(reason) + Number(valuation);
   const clarify = (answer: string): NeedGuidance => ({ context, service: "", answer, clarify: true, signal });
-  const offer = (service: string, answer: string, page?: string): NeedGuidance => ({ context, service, page, answer, signal });
-
-  if (court) {
-    return offer("sudebnaya-ekspertiza", "Если суд уже назначил экспертизу, ориентир — вопросы, указанные в определении суда. Подойдёт направление судебной экспертизы.");
-  }
+  if (court) return recommendWebNeed("court_order", context);
   if (goals > 1 || negatedNeed.test(text)) {
     return clarify("В вашем сообщении есть несколько возможных задач. Что нужно получить в первую очередь: денежную оценку, заключение о причинах и повреждениях или экспертизу, уже назначенную судом?");
   }
-  if (amount) {
-    return offer("ocenka", "В вашей ситуации подходит оценка ущерба. Она помогает обосновать размер потерь или расходы на восстановление.",
-      context === "flood" ? "ocenka-ushcherba-ot-zaliva" : undefined);
-  }
-  if (reason) {
-    if (context === "repair" || context === "flood") {
-      return offer("ekspertnye-issledovaniya", context === "flood" ? "Для выяснения причин протечки и характера повреждений подходит строительно-техническое исследование." : "Для проверки качества ремонта и фиксации дефектов подходит строительно-техническое исследование.", "stroitelno-tehnicheskaya-ekspertiza");
-    }
-    return offer("ekspertnye-issledovaniya", "Если нужно разобраться в причинах и повреждениях, вам пригодится экспертное исследование. Возможность провести его по вашей ситуации специалисты уточнят по материалам.");
-  }
-  if (valuation) {
-    return { ...offer("ocenka", "Для этой задачи подходит оценка рыночной стоимости. Результат оформляется отчётом об оценке."), marketValue: true };
-  }
+  if (amount) return recommendWebNeed("damage_amount", context);
+  if (reason) return recommendWebNeed("research", context);
+  if (valuation) return recommendWebNeed("market_value", context);
   if (/не назначал|не назначил|нет определени|без определени/u.test(text)) {
     return clarify("Если экспертиза пока не назначена, уточните, какие материалы вы хотите подготовить для суда: денежную оценку ущерба или заключение о причинах и повреждениях?");
   }
