@@ -49,25 +49,31 @@ test("посетитель пишет, оператор отвечает: «пе
   await visitor.getByTestId("webchat-launcher").click();
   await expect(visitor.getByTestId("webchat-greeting")).toContainText("Меня зовут Анастасия");
   await expect(visitor.getByTestId("webchat-panel")).toContainText("Онлайн-консультант компании «Интегро»");
+  const desktopPanel = (await visitor.getByTestId("webchat-panel").boundingBox())!;
+  expect(desktopPanel.width).toBeLessThan(380);
+  expect(desktopPanel.height).toBeLessThan(600);
   await visitor.getByRole("button", { name: "Свернуть чат" }).click();
   await expect(visitor.getByTestId("webchat-panel")).toHaveCount(0);
   await visitor.getByTestId("webchat-launcher").click();
   expect((await db.query("SELECT id FROM chat_clients WHERE channel = 'web'")).rows).toHaveLength(0);
 
-  // Без согласия не отправляется.
+  const consentNotice = visitor.locator("#webchat-consent-notice");
+  await expect(consentNotice).toContainText("Отправляя первое сообщение");
+  await expect(consentNotice.getByRole("link")).toHaveAttribute("href", /politika-obrabotki-personalnyh-dannyh/);
+  await expect(visitor.getByTestId("webchat-panel").getByRole("checkbox")).toHaveCount(0);
   await visitor.getByLabel("Сообщение консультанту").fill("Нужна оценка квартиры");
-  await visitor.keyboard.press("Enter");
-  await expect(visitor.getByTestId("webchat-panel").getByRole("alert")).toContainText("согласие");
-  await visitor.getByLabel(/Согласен/).check();
   // Shift+Enter — перенос строки, Enter — отправка.
   await visitor.getByLabel("Сообщение консультанту").press("Shift+Enter");
   await visitor.getByLabel("Сообщение консультанту").pressSequentially("для наследства");
   await visitor.keyboard.press("Enter");
   await expect(visitor.getByTestId("webchat-message-visitor")).toContainText("Нужна оценка квартиры\nдля наследства");
   await expect(visitor.getByTestId("webchat-message-visitor").getByLabel("доставлено")).toBeVisible();
-  const { rows } = await db.query("SELECT c.id, m.text FROM chat_clients c JOIN chat_messages m ON m.client_id = c.id WHERE c.channel = 'web'");
+  await expect(consentNotice).toHaveCount(0);
+  const { rows } = await db.query("SELECT c.id, c.consent_at, c.consent_revision, m.text FROM chat_clients c JOIN chat_messages m ON m.client_id = c.id WHERE c.channel = 'web'");
   expect(rows).toHaveLength(1);
   expect(rows[0].text).toBe("Нужна оценка квартиры\nдля наследства");
+  expect(rows[0].consent_at).toBeInstanceOf(Date);
+  expect(rows[0].consent_revision).toBeTruthy();
   const clientId = rows[0].id as string;
 
   // Оператор видит новый диалог в разделе «Веб-чат» без ручного обновления.
@@ -118,7 +124,6 @@ test("сбой сети: сообщение не теряется, повтор 
   const { page } = await visitorPage(browser, baseURL!);
   await page.goto("/uslugi/ocenka");
   await page.getByTestId("webchat-launcher").click();
-  await page.getByLabel(/Согласен/).check();
   await page.route("**/api/webchat/messages", (route) => route.abort());
   await page.getByLabel("Сообщение консультанту").fill("Сообщение при обрыве связи");
   await page.keyboard.press("Enter");
@@ -148,7 +153,6 @@ test("потеря связи при получении: предупрежде�
   const { page } = await visitorPage(browser, baseURL!);
   await page.goto("/");
   await page.getByTestId("webchat-launcher").click();
-  await page.getByLabel(/Согласен/).check();
   await page.getByLabel("Сообщение консультанту").fill("Проверка связи");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("webchat-message-visitor").getByLabel("доставлено")).toBeVisible();
@@ -175,10 +179,10 @@ test("доступ: чужая переписка недоступна, API за
   // Новый браузер без cookie — диалога нет.
   const { context } = await visitorPage(browser, baseURL!);
   const fresh = await context.request.get("/api/webchat");
-  expect(await fresh.json()).toEqual({ dialog: false });
+  expect(await fresh.json()).toEqual({ dialog: false, automated: false });
   // Подделанная cookie не даёт доступа.
   const forged = await request.get("/api/webchat", { headers: { cookie: `__Host-integro-chat=${"A".repeat(43)}; integro-chat=${"A".repeat(43)}` } });
-  expect(await forged.json()).toEqual({ dialog: false });
+  expect(await forged.json()).toEqual({ dialog: false, automated: false });
   // Запросы без заголовка Origin этого сайта (межсайтовые) отклоняются.
   const cross = await request.post("/api/webchat/messages", {
     headers: { "content-type": "application/json", origin: "https://evil.example" },
@@ -199,14 +203,16 @@ test("доступ: чужая переписка недоступна, API за
 
 test.describe("телефон", () => {
   test.use({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true });
-  test("окно на весь экран, поле ввода видно, без горизонтальной прокрутки, длинные сообщения переносятся", async ({ page, context }) => {
+  test("компактное окно, поле ввода видно, без горизонтальной прокрутки, длинные сообщения переносятся", async ({ page, context }) => {
     await context.addInitScript(() => localStorage.setItem("integro-cookie-notice", "accepted-v1"));
     await page.goto("/");
     await page.getByTestId("webchat-launcher").tap();
     await expect(page.getByLabel("Сообщение консультанту")).toBeInViewport();
-    await page.getByLabel(/Согласен/).check();
+    const panel = (await page.getByTestId("webchat-panel").boundingBox())!;
+    expect(panel.height).toBeLessThanOrEqual(420);
+    expect(panel.width).toBeLessThan(360);
     await page.getByLabel("Сообщение консультанту").fill(`Длинное_слово_${"x".repeat(200)} и обычный текст`);
-    await page.getByRole("button", { name: "Отправить сообщение" }).tap();
+    await page.getByRole("button", { name: "Отправить сообщение с согласием" }).tap();
     await expect(page.getByTestId("webchat-message-visitor").getByLabel("доставлено")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
     const box = (await page.getByTestId("webchat-message-visitor").locator("div").first().boundingBox())!;

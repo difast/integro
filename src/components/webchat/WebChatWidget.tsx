@@ -16,7 +16,7 @@ import { webLeadConfirm } from "@/lib/webchat/lead";
  */
 
 type ServerMessage = { id: string; from: "visitor" | "consultant"; text: string; createdAt: string };
-type LocalMessage = ServerMessage & { localKey?: string; state?: "sending" | "failed" };
+type LocalMessage = ServerMessage & { localKey?: string; state?: "sending" | "failed"; consent?: boolean };
 type Updates = {
   dialog: boolean;
   automated?: boolean;
@@ -88,10 +88,10 @@ export function WebChatWidget({ workingHours, policyHref }: { workingHours: stri
   const [unread, setUnread] = useState(0);
   const [offline, setOffline] = useState(false);
   const [text, setText] = useState("");
-  const [consent, setConsent] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [newBelow, setNewBelow] = useState(false);
+  const showConsentNotice = hasDialog !== true;
 
   const cursor = useRef<{ after: string | null; since: string | null }>({ after: null, since: null });
   const loaded = useRef(false);
@@ -247,19 +247,15 @@ export function WebChatWidget({ workingHours, policyHref }: { workingHours: stri
     if (focusOnOpen.current && window.matchMedia("(pointer: fine)").matches) inputRef.current?.focus();
   }, [open, poll, scrollToBottom]);
 
-  // Мобильная клавиатура: окно занимает видимую область экрана, поле ввода не уходит под клавиатуру.
+  // Положение и доступная высота окна учитывают мобильную клавиатуру.
   useLayoutEffect(() => {
     const vv = window.visualViewport;
     const panel = panelRef.current;
     if (!open || !vv || !panel) return;
     const fit = () => {
-      if (window.matchMedia("(min-width: 640px)").matches) {
-        panel.style.removeProperty("height");
-        panel.style.removeProperty("top");
-        return;
-      }
-      panel.style.height = `${vv.height}px`;
-      panel.style.top = `${vv.offsetTop}px`;
+      const covered = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+      panel.style.setProperty("--webchat-visible-height", `${vv.height}px`);
+      panel.style.setProperty("--webchat-bottom-offset", `${covered}px`);
       if (atBottom.current) scrollToBottom();
     };
     fit();
@@ -297,7 +293,7 @@ export function WebChatWidget({ workingHours, policyHref }: { workingHours: stri
         const item = queue.current[0]!;
         let response: Response;
         try {
-          response = await postJson("/api/webchat/messages", { text: item.text, key: item.localKey, consent: true, source: window.location.pathname });
+          response = await postJson("/api/webchat/messages", { text: item.text, key: item.localKey, consent: item.consent === true, source: window.location.pathname });
         } catch {
           markFailed(item, "Нет связи с сервером. Сообщение не отправлено.");
           continue;
@@ -319,13 +315,14 @@ export function WebChatWidget({ workingHours, policyHref }: { workingHours: stri
           continue;
         }
         const error = await response.json().catch(() => ({}) as { error?: string });
+        if (error.error === "consent") setHasDialog(false);
         const reason =
           response.status === 429
             ? "Слишком много сообщений подряд. Подождите немного и повторите."
             : error.error === "too_long"
               ? `Сообщение длиннее ${MAX_LENGTH} символов.`
               : error.error === "consent"
-                ? "Нужно согласие на обработку персональных данных."
+                ? "Сеанс чата завершился. Ознакомьтесь с уведомлением и отправьте сообщение снова."
                 : "Сервер временно недоступен. Сообщение не отправлено.";
         markFailed(item, reason);
       }
@@ -346,12 +343,11 @@ export function WebChatWidget({ workingHours, policyHref }: { workingHours: stri
       setNotice(`Сообщение длиннее ${MAX_LENGTH} символов — сократите его или разделите на части.`);
       return;
     }
-    if (!hasDialog && !consent) {
-      setNotice("Отметьте согласие на обработку персональных данных, чтобы отправить сообщение.");
-      return;
-    }
     const key = crypto.randomUUID();
-    const item: LocalMessage = { id: `local-${key}`, localKey: key, from: "visitor", text: value, createdAt: new Date().toISOString(), state: "sending" };
+    const item: LocalMessage = {
+      id: `local-${key}`, localKey: key, from: "visitor", text: value,
+      createdAt: new Date().toISOString(), state: "sending", consent: showConsentNotice,
+    };
     setMessages((list) => [...list, item]);
     if (!preset) {
       setText("");
@@ -365,9 +361,10 @@ export function WebChatWidget({ workingHours, policyHref }: { workingHours: stri
 
   // Повтор — с тем же ключом: если первая попытка всё-таки сохранилась, дубля не будет.
   const retry = (item: LocalMessage) => {
-    setMessages((list) => list.map((m) => (m.localKey === item.localKey ? { ...m, state: "sending" } : m)));
+    const retryItem: LocalMessage = { ...item, state: "sending", consent: item.consent || showConsentNotice };
+    setMessages((list) => list.map((m) => (m.localKey === item.localKey ? retryItem : m)));
     setNotice(null);
-    queue.current.push({ ...item, state: "sending" });
+    queue.current.push(retryItem);
     void flush();
   };
   const discard = (item: LocalMessage) => {
@@ -424,7 +421,7 @@ export function WebChatWidget({ workingHours, policyHref }: { workingHours: stri
           role="dialog"
           aria-modal="false"
           aria-labelledby="webchat-title"
-          className="webchat-panel fixed inset-x-0 top-0 z-50 flex h-[100dvh] flex-col overflow-hidden bg-white sm:inset-auto sm:right-5 sm:bottom-5 sm:h-[min(600px,calc(100dvh-2.5rem))] sm:w-[380px] sm:rounded-[var(--radius-card)] sm:border sm:border-line sm:shadow-[0_24px_60px_-24px_rgba(38,55,70,0.5)]"
+          className="fixed inset-x-3 bottom-[calc(0.75rem+var(--webchat-bottom-offset,0px))] z-50 flex h-[min(420px,64dvh,calc(var(--webchat-visible-height,100dvh)-1.5rem))] flex-col overflow-hidden rounded-[var(--radius-card)] border border-line bg-white shadow-[0_24px_60px_-24px_rgba(38,55,70,0.5)] sm:left-auto sm:right-5 sm:bottom-[calc(1.25rem+var(--webchat-bottom-offset,0px))] sm:h-[min(480px,calc(var(--webchat-visible-height,100dvh)-2.5rem))] sm:w-[344px]"
           data-testid="webchat-panel"
         >
           <header className="flex shrink-0 items-center gap-3 bg-dark px-4 py-3 text-white">
@@ -563,16 +560,11 @@ export function WebChatWidget({ workingHours, policyHref }: { workingHours: stri
                 {notice}
               </p>
             ) : null}
-            {hasDialog === false || (hasDialog === null && !messages.length) ? (
-              <label className="mb-2 flex items-start gap-2 text-[0.75rem] leading-snug text-muted">
-                <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>
-                  Согласен(на) на обработку персональных данных из переписки на условиях{" "}
-                  <Link href={policyHref} target="_blank" className="text-link">
-                    политики
-                  </Link>
-                </span>
-              </label>
+            {showConsentNotice ? (
+              <p id="webchat-consent-notice" className="mb-2 text-[0.75rem] leading-snug text-muted">
+                Отправляя первое сообщение, вы даёте согласие на обработку данных из чата по{" "}
+                <Link href={policyHref} target="_blank" className="text-link">политике обработки персональных данных</Link>.
+              </p>
             ) : null}
             <div className="flex items-end gap-2">
               <label htmlFor="webchat-input" className="sr-only">
@@ -580,6 +572,7 @@ export function WebChatWidget({ workingHours, policyHref }: { workingHours: stri
               </label>
               <textarea
                 id="webchat-input"
+                aria-describedby={showConsentNotice ? "webchat-consent-notice" : undefined}
                 ref={inputRef}
                 rows={1}
                 value={text}
@@ -603,7 +596,7 @@ export function WebChatWidget({ workingHours, policyHref }: { workingHours: stri
               />
               <button
                 type="submit"
-                aria-label="Отправить сообщение"
+                aria-label={showConsentNotice ? "Отправить сообщение с согласием" : "Отправить сообщение"}
                 disabled={!text.trim()}
                 className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-control)] bg-dark text-white hover:bg-dark-800 disabled:opacity-40"
               >
