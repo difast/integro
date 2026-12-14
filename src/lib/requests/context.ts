@@ -39,7 +39,7 @@ export function describeRequestContext(sourcePage: string | null): string | null
 
   // Страница услуги: из параметра usluga (переход на «Контакты») или из адреса страницы, где открыто окно.
   const pathSlug = /^\/uslugi\/([a-z0-9-]+)$/.exec(path)?.[1];
-  const fromParam = getServicePage(params.get("usluga") ?? "")?.shortTitle ?? null;
+  const fromParam = serviceTitle(params.get("usluga"));
   const fromPath = serviceTitle(pathSlug);
   const title = fromParam ?? fromPath;
   if (title) parts.push(`Страница услуги: ${title}`);

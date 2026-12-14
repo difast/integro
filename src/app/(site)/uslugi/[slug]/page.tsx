@@ -22,7 +22,7 @@ type Props = { params: Promise<{ slug: string }> };
 
 export const dynamicParams = false;
 
-// Базовые направления и отдельные страницы по видам оценки и экспертизы.
+// Базовые направления и отдельные страницы по видам экспертизы.
 export function generateStaticParams() {
   return [...services.map((service) => ({ slug: service.slug })), ...servicePages.map((page) => ({ slug: page.slug }))];
 }
@@ -181,7 +181,7 @@ export default async function ServicePage({ params }: Props) {
           <SectionHead
             id="subpages-title"
             eyebrow="Подробнее"
-            title={slug === "ocenka" ? "Оценка по видам объектов" : "Подробно о частых задачах"}
+            title="Подробно о частых задачах"
           />
           <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {subPages.map((page) => (

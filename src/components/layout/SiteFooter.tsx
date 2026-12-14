@@ -36,7 +36,7 @@ export function SiteFooter() {
         <div className="sm:col-span-2 lg:col-span-4">
           <Logo inverted />
           <p className="mt-6 max-w-xs text-[0.9375rem] leading-relaxed">
-            Оценка имущества, судебная экспертиза и экспертные исследования.
+            Судебная экспертиза и экспертные исследования.
           </p>
           <div className="mt-8 space-y-2 text-[0.9375rem]">
             {phone ? (

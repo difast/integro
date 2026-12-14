@@ -9,7 +9,7 @@ const ID = "value";
 const points = [
   {title: "Ясность", text: "понятный ответ на ваш вопрос"},
   {title: "Аргументированные выводы", text: "методы, расчёты и источники"},
-  {title: "Документ", text: "для сделки, переговоров или суда"},
+  {title: "Документ", text: "для претензии, переговоров или суда"},
 ];
 
 /** Ценность для клиента: ясность, аргументы, документ. */
@@ -17,7 +17,7 @@ export function* value(root: Node): ThreadGenerator {
   const group = createRef<Node>();
   const rows = points.map(() => createRef<Node>());
   const rules = points.map(() => createRef<Line>());
-  const doc = sheet({title: "Отчёт\nоб оценке", subtitle: "Итоговый документ", width: 420, height: 540, x: 560, y: -20, rotation: 3, rows: 7});
+  const doc = sheet({title: "Заключение\nспециалиста", subtitle: "Итоговый документ", width: 420, height: 540, x: 560, y: -20, rotation: 3, rows: 7});
 
   root.add(
     <Node ref={group}>

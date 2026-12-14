@@ -6,9 +6,9 @@ import {sheet} from "../lib/ui";
 
 const ID = "stakes";
 
-const words = ["Сделка", "Спор", "Суд"];
+const words = ["Претензия", "Спор", "Суд"];
 
-/** Сделка, спор, суд — три ситуации сходятся в один обоснованный документ. */
+/** Претензия, спор, суд — три ситуации сходятся в один обоснованный документ. */
 export function* stakes(root: Node): ThreadGenerator {
   const group = createRef<Node>();
   const items = words.map(() => createRef<Node>());

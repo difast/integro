@@ -19,13 +19,12 @@ function run(steps: BotInput[], context = ctx(), initial: unknown = {}) {
 }
 
 describe("чат-бот MAX: сценарий", () => {
-  it("первый запуск: приветствие от имени компании, описание и меню из пяти пунктов", () => {
+  it("первый запуск: приветствие от имени компании, описание и меню из четырёх пунктов", () => {
     const result = runScenario({}, { type: "start" }, ctx());
     expect(result.replies).toHaveLength(1);
     expect(result.replies[0]!.text).toContain("ООО «Интегро»");
-    expect(result.replies[0]!.text).toContain("оценкой имущества");
+    expect(result.replies[0]!.text).toContain("строительные споры");
     expect(result.replies[0]!.buttons!.flat().map((b) => b.text)).toEqual([
-      "Оценка имущества",
       "Судебная экспертиза",
       "Экспертные исследования",
       "Оставить заявку",
@@ -33,18 +32,12 @@ describe("чат-бот MAX: сценарий", () => {
     ]);
   });
 
-  it("разделы: оценка (объекты и цели), судебная экспертиза, исследования", () => {
-    const ocenka = runScenario({ step: "menu" }, { type: "callback", payload: "sec:ocenka" }, ctx());
-    for (const item of ["недвижимое имущество", "транспортные средства и спецтехника", "машины и оборудование", "бизнес, доли и акции", "права требования", "ущерб"]) {
-      expect(ocenka.replies[0]!.text).toContain(item);
-    }
-    expect(payloads(ocenka.replies[0]!.buttons)).toContain("sec:ocenka:goals");
-    const goals = runScenario({ step: "menu" }, { type: "callback", payload: "sec:ocenka:goals" }, ctx());
-    for (const item of ["купли-продажи", "наследство", "залога", "разделе имущества", "судебных спорах", "корпоративных процедурах"]) {
-      expect(goals.replies[0]!.text).toContain(item);
-    }
+  it("старые кнопки ведут в меню, новые — в два действующих раздела", () => {
+    const retired = runScenario({ step: "menu" }, { type: "callback", payload: "sec:ocenka" }, ctx());
+    expect(retired.replies[0]!.text).toBe(botTexts.menu);
+    expect(payloads(retired.replies[0]!.buttons)).not.toContain("sec:ocenka");
     const sudeb = runScenario({ step: "menu" }, { type: "callback", payload: "sec:sudeb" }, ctx());
-    for (const item of ["оценочная (стоимостная)", "строительно-техническая", "землеустроительная", "автотехническая", "товароведческая"]) {
+    for (const item of ["оценочная (стоимостная)", "строительно-техническая", "товароведческая"]) {
       expect(sudeb.replies[0]!.text).toContain(item);
     }
     const issled = runScenario({ step: "menu" }, { type: "callback", payload: "sec:issled" }, ctx());
@@ -181,7 +174,7 @@ describe("чат-бот MAX: сценарий", () => {
   it("ключевые слова ведут в разделы", () => {
     expect(runScenario({ step: "menu" }, { type: "text", text: "нужна рецензия на отчёт" }, ctx()).replies[0]!.text).toBe(botTexts.issled);
     expect(runScenario({ step: "menu" }, { type: "text", text: "судебная экспертиза" }, ctx()).replies[0]!.text).toBe(botTexts.sudeb);
-    expect(runScenario({ step: "menu" }, { type: "text", text: "оценка дома" }, ctx()).replies[0]!.text).toBe(botTexts.ocenka);
+    expect(runScenario({ step: "menu" }, { type: "text", text: "оценка дома" }, ctx()).replies[0]!.text).toBe(botTexts.unknown);
   });
 
   it("связаться со специалистом: отметка «нужен ответ», подтверждение пересылки — один раз", () => {

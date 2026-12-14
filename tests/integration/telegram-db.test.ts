@@ -90,7 +90,6 @@ suite("Telegram-бот и база", () => {
     expect(params.chat_id).toBe(chat.id);
     expect(params.text).toContain("ООО «Интегро»");
     expect((params.reply_markup as { inline_keyboard: { callback_data: string }[][] }).inline_keyboard.flat().map((b) => b.callback_data)).toEqual([
-      "sec:ocenka",
       "sec:sudeb",
       "sec:issled",
       "apply",
@@ -130,10 +129,10 @@ suite("Telegram-бот и база", () => {
   it("нажатие кнопки: answerCallbackQuery и снятие клавиатуры с нажатого сообщения", async () => {
     await deliver(text("/start"));
     calls = [];
-    await deliver(press("sec:ocenka", 77));
+    await deliver(press("sec:sudeb", 77));
     expect(calls.find((c) => c.method === "answerCallbackQuery")?.params).toMatchObject({ callback_query_id: expect.stringMatching(/^cbq/) });
     expect(calls.find((c) => c.method === "editMessageReplyMarkup")?.params).toEqual({ chat_id: chat.id, message_id: 77, reply_markup: { inline_keyboard: [] } });
-    expect(String(sends()[0]!.params.text)).toContain("недвижимое имущество");
+    expect(String(sends()[0]!.params.text)).toContain("товароведческая");
   });
 
   it("заявка: request_contact, снятие клавиатуры, подтверждение, запись в requests с каналом telegram", async () => {
@@ -169,8 +168,8 @@ suite("Telegram-бот и база", () => {
     await deliver(press("apply"));
     await deliver(press("consent:yes"));
     await deliver(text("Мария"));
-    await deliver(press("dir:ocenka"));
-    await deliver(text("Оценка квартиры для нотариуса"));
+    await deliver(press("dir:issled"));
+    await deliver(text("Проверка дефектов ремонта квартиры"));
     calls = [];
     await deliver(contact("+7 999 000-00-00", 1));
     expect((await client()).phone).toBe("");

@@ -138,7 +138,7 @@ export function RussiaMapInteractive({ regions, children }: { regions: { id: str
                 {selected.name}
               </p>
               <p className="mt-2 text-[0.9375rem] leading-relaxed text-muted">
-                Из этого региона можно обратиться за оценкой, судебной экспертизой или экспертным исследованием. Опишите
+                Из этого региона можно обратиться за судебной экспертизой или экспертным исследованием. Опишите
                 задачу — специалист ответит и уточнит порядок работы.
               </p>
               <RequestTrigger href={`/kontakty?region=${selected.id}#zayavka`} className={buttonClass("primary", "mt-4 min-h-11 px-5")}>

@@ -52,11 +52,11 @@ async function login(page: Page, password = E2E_ADMIN_PASSWORD) {
 }
 
 async function fillRequestForm(page: Page, baseURL: string, name: string) {
-  await page.goto(`${baseURL}/kontakty?usluga=ocenka`);
+  await page.goto(`${baseURL}/kontakty?usluga=ekspertnye-issledovaniya`);
   await page.getByLabel("Как к вам обращаться").fill(name);
   await page.getByLabel("Телефон").fill("+7 999 765-43-21");
   await page.getByLabel("Электронная почта").fill("client@example.ru");
-  await page.getByLabel("Опишите задачу").fill("Нужна оценка квартиры для нотариуса");
+  await page.getByLabel("Опишите задачу").fill("Нужно обосновать расходы на ремонт квартиры");
   await page.getByLabel(/Даю согласие/).check();
   // Сервер отклоняет формы, заполненные быстрее 3 секунд.
   await page.waitForTimeout(3_200);
@@ -115,7 +115,7 @@ test("заявка с сайта сохраняется один раз и по�
   await expect(page.getByText("Заявка отправлена")).toBeVisible();
 
   const { rows } = await db.query("SELECT name, service, source_page, status FROM requests WHERE name = $1", [name]);
-  expect(rows).toEqual([{ name, service: "ocenka", source_page: "/kontakty?usluga=ocenka", status: "new" }]);
+  expect(rows).toEqual([{ name, service: "ekspertnye-issledovaniya", source_page: "/kontakty?usluga=ekspertnye-issledovaniya", status: "new" }]);
 
   await login(page);
   await expect(page.getByRole("row", { name: new RegExp(name) })).toContainText("Оценочная деятельность");

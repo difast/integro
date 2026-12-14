@@ -122,7 +122,7 @@ test("посетитель пишет, оператор отвечает: «пе
 
 test("сбой сети: сообщение не теряется, повтор не создаёт дубль", async ({ browser, baseURL }) => {
   const { page } = await visitorPage(browser, baseURL!);
-  await page.goto("/uslugi/ocenka");
+  await page.goto("/uslugi/ekspertnye-issledovaniya");
   await page.getByTestId("webchat-launcher").click();
   await page.route("**/api/webchat/messages", (route) => route.abort());
   await page.getByLabel("Сообщение консультанту").fill("Сообщение при обрыве связи");

@@ -29,7 +29,7 @@ test("помощник: результат, переход к заявке и к
   await expect(page.getByText("Вопрос 1 из 4")).toBeVisible();
   await expect(page.getByRole("button", { name: "Далее" })).toBeDisabled();
 
-  await answer(page, "Узнать рыночную или иную стоимость объекта");
+  await answer(page, "Обосновать стоимость недвижимости или строительных работ");
   await answer(page, "Судебного дела пока нет");
   // Назад и смена ответа
   await page.getByRole("button", { name: "Назад" }).click();
@@ -40,22 +40,22 @@ test("помощник: результат, переход к заявке и к
   await expect(page.getByLabel("Ущерб от залива или другого повреждения")).toHaveCount(0);
   await answer(page, "Квартира или другая недвижимость");
 
-  await expect(page.getByRole("heading", { level: 2, name: /Вероятно, подойдёт: отчёт об оценке/ })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: /Вероятно, подойдёт: заключение специалиста/ })).toBeVisible();
   await expect(page.getByText("не юридическое заключение")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Оценка квартиры" })).toHaveAttribute("href", "/uslugi/ocenka-kvartiry");
+  await expect(page.getByRole("link", { name: "Экспертные исследования" })).toHaveAttribute("href", "/uslugi/ekspertnye-issledovaniya");
 
   // «Перейти к заявке» открывает всплывающую форму с предвыбранным направлением.
   await page.getByRole("link", { name: "Перейти к заявке" }).click();
   const dialog = page.getByRole("dialog", { name: "Оставить заявку" });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByLabel("Направление")).toHaveValue("ocenka");
+  await expect(dialog.getByLabel("Направление")).toHaveValue("ekspertnye-issledovaniya");
   await expect(dialog.getByLabel("Опишите задачу")).toHaveValue("");
   await expect(page).toHaveURL(/\/kakoy-dokument-nuzhen$/);
 
   const name = `Помощник ${Date.now()}`;
   await dialog.getByLabel("Как к вам обращаться").fill(name);
   await dialog.getByLabel("Эл. почта").fill("helper@example.ru");
-  await dialog.getByLabel("Опишите задачу").fill("Оценка квартиры для нотариуса");
+  await dialog.getByLabel("Опишите задачу").fill("Обоснование стоимости строительных работ");
   await dialog.getByRole("checkbox").check();
   await page.waitForTimeout(3_200);
   await dialog.getByRole("button", { name: "Отправить заявку" }).click();
@@ -63,10 +63,10 @@ test("помощник: результат, переход к заявке и к
 
   const { rows } = await db.query("SELECT service, message, context, source_page FROM requests WHERE name = $1", [name]);
   expect(rows).toHaveLength(1);
-  expect(rows[0].service).toBe("ocenka");
-  expect(rows[0].message).toBe("Оценка квартиры для нотариуса");
+  expect(rows[0].service).toBe("ekspertnye-issledovaniya");
+  expect(rows[0].message).toBe("Обоснование стоимости строительных работ");
   expect(rows[0].context).toBe(
-    "Всплывающая форма; Помощник «Какой документ мне нужен?»: отчёт об оценке (квартира или другая недвижимость); Страница услуги: Оценка квартиры",
+    "Всплывающая форма; Помощник «Какой документ мне нужен?»: заключение специалиста (квартира или другая недвижимость); Страница услуги: Экспертные исследования",
   );
   expect(rows[0].source_page).toMatch(/^\/kakoy-dokument-nuzhen\?/);
 });
@@ -77,7 +77,7 @@ test("всплывающая форма: помещается в экран, з�
     { width: 1280, height: 720 },
   ]) {
     await page.setViewportSize(size);
-    await page.goto("/uslugi/ocenka-biznesa");
+    await page.goto("/uslugi/stroitelno-tehnicheskaya-ekspertiza");
     const posts: string[] = [];
     const onRequest = (request: { method: () => string; url: () => string }) => {
       if (request.method() === "POST") posts.push(request.url());
@@ -88,7 +88,7 @@ test("всплывающая форма: помещается в экран, з�
     const dialog = page.getByRole("dialog", { name: "Оставить заявку" });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByLabel("Как к вам обращаться")).toBeFocused();
-    await expect(dialog.getByLabel("Направление")).toHaveValue("ocenka");
+    await expect(dialog.getByLabel("Направление")).toHaveValue("sudebnaya-ekspertiza");
 
     // Даже со всеми ошибками окно помещается в экран без прокрутки.
     await dialog.getByRole("button", { name: "Отправить заявку" }).click();
@@ -121,7 +121,7 @@ test("всплывающая форма: помещается в экран, з�
 
 test("помощник: управление с клавиатуры, консультация при противоречии, пройти заново", async ({ page }) => {
   await page.goto("/kakoy-dokument-nuzhen");
-  const radio = page.getByLabel("Узнать рыночную или иную стоимость объекта");
+  const radio = page.getByLabel("Обосновать стоимость недвижимости или строительных работ");
   await radio.focus();
   await page.keyboard.press("Space");
   await expect(radio).toBeChecked();
@@ -138,7 +138,7 @@ test("помощник: управление с клавиатуры, консу
 
   await page.getByRole("button", { name: "Пройти заново" }).click();
   await expect(page.getByText("Вопрос 1 из 4")).toBeVisible();
-  await expect(page.getByLabel("Узнать рыночную или иную стоимость объекта")).not.toBeChecked();
+  await expect(page.getByLabel("Обосновать стоимость недвижимости или строительных работ")).not.toBeChecked();
 });
 
 test("форма: ошибки проверяются в браузере, без запроса на сервер и без потери данных", async ({ page }) => {
@@ -239,7 +239,7 @@ test("шаблон ходатайства: свой кодекс для кажд
 });
 
 test("SEO-страницы: один H1, уникальные title и description, canonical, ссылка на заявку", async ({ page }) => {
-  const slugs = ["ocenka-kvartiry", "ocenka-biznesa", "ocenka-ushcherba-ot-zaliva", "ocenka-avtomobilya", "stroitelno-tehnicheskaya-ekspertiza"];
+  const slugs = ["stroitelno-tehnicheskaya-ekspertiza"];
   const titles = new Set<string>();
   const descriptions = new Set<string>();
   for (const slug of slugs) {
@@ -257,10 +257,39 @@ test("SEO-страницы: один H1, уникальные title и descripti
   expect(descriptions.size).toBe(slugs.length);
 
   await page.goto("/kontakty?usluga=stroitelno-tehnicheskaya-ekspertiza");
-  await expect(page.getByLabel("Направление")).toHaveValue("ekspertnye-issledovaniya");
+  await expect(page.getByLabel("Направление")).toHaveValue("sudebnaya-ekspertiza");
 
   const sitemap = await (await page.request.get("/sitemap.xml")).text();
   for (const slug of slugs) expect(sitemap).toContain(`/uslugi/${slug}</loc>`);
+  expect(sitemap).not.toMatch(/\/uslugi\/ocenka/);
   expect(sitemap).toContain("/dlya-yuristov</loc>");
   expect(sitemap).toContain("/kakoy-dokument-nuzhen</loc>");
+});
+
+
+test("каталог и форма показывают два направления, старые адреса перенаправляются", async ({ page }) => {
+  await page.goto("/uslugi");
+  const main = page.getByRole("main");
+  await expect(main.getByRole("heading", { name: "Судебная экспертиза", exact: true })).toBeVisible();
+  await expect(main.getByRole("heading", { name: "Экспертные исследования", exact: true })).toBeVisible();
+  await expect(main.getByText("Оценочная деятельность", { exact: true })).toHaveCount(0);
+
+  const retiredServices = {
+    ocenka: "/uslugi",
+    "ocenka-kvartiry": "/uslugi/sudebnaya-ekspertiza",
+    "ocenka-biznesa": "/uslugi",
+    "ocenka-avtomobilya": "/uslugi",
+    "ocenka-ushcherba-ot-zaliva": "/uslugi/stroitelno-tehnicheskaya-ekspertiza",
+  };
+  for (const [slug, destination] of Object.entries(retiredServices)) {
+    const response = await page.request.get(`/uslugi/${slug}`, { maxRedirects: 0 });
+    expect(response.status()).toBe(308);
+    expect(response.headers().location).toBe(destination);
+  }
+
+  await page.goto("/kontakty");
+  const options = await page.getByLabel("Направление").locator("option").evaluateAll((items) =>
+    items.map((item) => (item as HTMLOptionElement).value).filter(Boolean),
+  );
+  expect(options).toEqual(["sudebnaya-ekspertiza", "ekspertnye-issledovaniya"]);
 });

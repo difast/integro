@@ -15,9 +15,9 @@ let web: typeof import("@/lib/webchat/service");
 let chat: typeof import("@/lib/chat/repository");
 
 const post = (token: string | null, text: string, key = randomUUID(), consent = true) =>
-  web.postVisitorMessage({ token, text, key, consent, consentRevision: "20.10.2026", source: "/uslugi/ocenka" });
+  web.postVisitorMessage({ token, text, key, consent, consentRevision: "20.10.2026", source: "/uslugi/ekspertnye-issledovaniya" });
 
-async function newDialog(text = "Здравствуйте, нужна оценка") {
+async function newDialog(text = "Здравствуйте, нужно экспертное исследование") {
   const result = await post(null, text);
   if (!result.ok || !result.token) throw new Error("dialog not created");
   const session = (await web.findSession(result.token))!;
@@ -46,9 +46,9 @@ suite("веб-чат и база", () => {
     expect(await db.query("SELECT id FROM chat_clients")).toHaveLength(0);
     const { token, session, message } = await newDialog();
     expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    expect(message).toMatchObject({ from: "visitor", text: "Здравствуйте, нужна оценка" });
+    expect(message).toMatchObject({ from: "visitor", text: "Здравствуйте, нужно экспертное исследование" });
     const [row] = await db.query<Record<string, unknown>>("SELECT * FROM chat_clients WHERE id = $1", [session.clientId]);
-    expect(row).toMatchObject({ channel: "web", mode: "operator", status: "open", needs_reply: true, source: "/uslugi/ocenka", consent_revision: "20.10.2026" });
+    expect(row).toMatchObject({ channel: "web", mode: "operator", status: "open", needs_reply: true, source: "/uslugi/ekspertnye-issledovaniya", consent_revision: "20.10.2026" });
     expect(row!.web_session_hash).toBe(web.hashToken(token));
     expect(JSON.stringify(row)).not.toContain(token);
     // Без cookie или с чужим/подделанным токеном сессии нет.
@@ -75,10 +75,10 @@ suite("веб-чат и база", () => {
   it("в автоматическом режиме сохраняется один видимый ответ и сотрудник не получает уведомление", async () => {
     vi.stubEnv("GIGACHAT_AUTH_KEY", "test-not-used");
     try {
-      const { session } = await newDialog("Сколько стоит оценка?");
+      const { session } = await newDialog("Сколько стоит экспертное исследование?");
       const updates = await web.getVisitorUpdates(session, { after: null, since: null, before: null });
       expect(updates.messages.map((m) => m.from)).toEqual(["visitor", "consultant"]);
-      expect(updates.messages[1]?.text).toContain("Что нужно оценить");
+      expect(updates.messages[1]?.text).toContain("Какой объект нужно исследовать");
       expect(await db.query("SELECT type FROM notifications")).toHaveLength(0);
       expect(await db.query("SELECT mode, needs_reply FROM chat_clients WHERE id = $1", [session.clientId]))
         .toEqual([{ mode: "bot", needs_reply: false }]);
@@ -91,7 +91,7 @@ suite("веб-чат и база", () => {
   it("подтверждённая заявка попадает в CRM один раз и связана с диалогом", async () => {
     vi.stubEnv("GIGACHAT_AUTH_KEY", "test-not-used");
     try {
-      const { token, session } = await newDialog("Сколько стоит оценка квартиры для наследства?");
+      const { token, session } = await newDialog("Нужен расчёт расходов на восстановление квартиры после залива");
       const captured = await post(token, "Мария, maria@example.test");
       expect(captured).toMatchObject({ ok: true, canSubmit: true });
       expect(await db.query("SELECT id FROM requests")).toHaveLength(0);
@@ -100,8 +100,8 @@ suite("веб-чат и база", () => {
       await Promise.all([post(token, "Отправить заявку"), post(token, "Отправить заявку")]);
       const requests = await db.query("SELECT name, email, message, service, channel, chat_client_id FROM requests");
       expect(requests).toEqual([{
-        name: "Мария", email: "maria@example.test", message: "Сколько стоит оценка квартиры для наследства?",
-        service: "ocenka", channel: "web", chat_client_id: session.clientId,
+        name: "Мария", email: "maria@example.test", message: "Нужен расчёт расходов на восстановление квартиры после залива",
+        service: "ekspertnye-issledovaniya", channel: "web", chat_client_id: session.clientId,
       }]);
       const updates = await web.getVisitorUpdates(session, { after: null, since: null, before: null });
       expect(updates.canSubmit).toBe(false);
@@ -121,12 +121,12 @@ suite("веб-чат и база", () => {
       expect(initial.messages[1]?.text).not.toMatch(/ocenka-kvartiry|Напишите телефон/);
 
       const clarified = await post(token, "Для страховой");
-      expect(clarified.ok && clarified.reply?.text).toContain("подходит оценка ущерба");
+      expect(clarified.ok && clarified.reply?.text).toContain("расходах на восстановление");
       expect(clarified.ok && clarified.reply?.text).toContain("Напишите телефон");
       await post(token, "Мария, maria@example.test");
       await post(token, "Отправить заявку");
       expect(await db.query("SELECT service, message FROM requests")).toEqual([{
-        service: "ocenka",
+        service: "ekspertnye-issledovaniya",
         message: "У меня пострадала квартира после пожара, я не знаю что конкретно мне нужно\nДля страховой",
       }]);
     } finally {
@@ -137,14 +137,14 @@ suite("веб-чат и база", () => {
   it("передаёт признаки предыдущих реплик текущей заявки, не их текст", async () => {
     vi.stubEnv("GIGACHAT_AUTH_KEY", "test-not-used");
     const select = vi.mocked((await import("@/lib/webchat/gigachat")).selectGigaChatAnswer);
-    select.mockClear().mockResolvedValueOnce("ask_result").mockResolvedValueOnce("market_value");
+    select.mockClear().mockResolvedValueOnce("ask_result").mockResolvedValueOnce("research");
     try {
-      const { token } = await newDialog("У нас на балансе оборудование. Мария Иванова, ул. Мира, дом 158");
-      const result = await post(token, "Банк запросил справку");
-      expect(result.ok && result.reply?.text).toContain("подходит оценка рыночной стоимости");
+      const { token } = await newDialog("Есть недвижимость. Мария Иванова, ул. Мира, дом 158");
+      const result = await post(token, "Нужно понять, почему предыдущий подрядчик так сделал");
+      expect(result.ok && result.reply?.text).toContain("пригодится экспертное исследование");
       const context = select.mock.calls[1]?.[1];
       expect(context).toContain("Предыдущая реплика клиента 1:");
-      expect(context).toContain("оборудование или техника");
+      expect(context).toContain("недвижимость или участок");
       expect(context).toContain("Текущая реплика клиента:");
       expect(context).not.toMatch(/Мария|Иванова|ул. Мира|158/);
     } finally {

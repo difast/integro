@@ -9,7 +9,7 @@ import { kindExplanations, kindTitles } from "@/lib/document-helper";
 export const metadata = pageMetadata({
   title: "Какой документ мне нужен: помощник по выбору",
   description:
-    "Ответьте на четыре вопроса и узнайте, с чего начать: отчёт об оценке, заключение специалиста или судебная экспертиза. Предварительная подсказка без регистрации и сбора данных.",
+    "Ответьте на четыре вопроса и узнайте, с чего начать: заключение специалиста, судебная экспертиза или консультация. Предварительная подсказка без регистрации и сбора данных.",
   path: "/kakoy-dokument-nuzhen",
 });
 
@@ -41,7 +41,7 @@ export default function DocumentHelperPage() {
           lead="Коротко о документах, между которыми чаще всего выбирают."
         />
         <ul className="mt-10 grid gap-4 lg:grid-cols-3">
-          {(["report", "specialist", "court"] as const).map((kind) => (
+          {(["specialist", "court"] as const).map((kind) => (
             <li key={kind} className="surface p-6 sm:p-7">
               <span aria-hidden="true" className="block h-[2px] w-8 bg-bronze" />
               <h3 className="mt-5 text-[1.1875rem]">{kindTitles[kind]}</h3>
@@ -51,8 +51,8 @@ export default function DocumentHelperPage() {
         </ul>
         <p className="mt-8 text-[0.9375rem] text-muted">
           Подробнее о различиях — в статье{" "}
-          <Link href="/stati/otchet-ob-ocenke-i-zaklyuchenie-eksperta" className="text-link">
-            «Отчёт об оценке и заключение эксперта: в чём разница»
+          <Link href="/stati/zaklyuchenie-eksperta-i-specialista" className="text-link">
+            «Заключение эксперта и заключение специалиста: в чём разница»
           </Link>
           .
         </p>

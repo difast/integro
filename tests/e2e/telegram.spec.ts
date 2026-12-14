@@ -76,8 +76,7 @@ test("Webhook Telegram: секрет обязателен, повторная д
 
 test("кнопки меню отвечают разделами; заявка из Telegram попадает в «Заявки»", async ({ request, page }) => {
   for (const [payload, expected] of [
-    ["sec:ocenka", "недвижимое имущество"],
-    ["sec:sudeb", "землеустроительная"],
+    ["sec:sudeb", "товароведческая"],
     ["sec:issled", "рецензирование"],
     ["specialist", "Передали ваш запрос специалисту"],
   ] as const) {

@@ -100,7 +100,7 @@ test("ручная заявка из WhatsApp → этап и сумма → а�
 
 test("заявка с сайта появляется в центре уведомлений; отметка о прочтении", async ({ page, baseURL }) => {
   await db.query("TRUNCATE notifications CASCADE");
-  await page.goto(`${baseURL}/kontakty?usluga=ocenka&utm_source=yandex&utm_medium=cpc`);
+  await page.goto(`${baseURL}/kontakty?usluga=ekspertnye-issledovaniya&utm_source=yandex&utm_medium=cpc`);
   await page.getByLabel("Как к вам обращаться").fill("Уведомляемый Клиент");
   await page.getByLabel("Телефон").fill("+7 999 111-22-33");
   await page.getByLabel("Опишите задачу").fill("Проверка уведомлений администратора");

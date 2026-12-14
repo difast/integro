@@ -61,7 +61,7 @@ export type Company = {
   /** Короткая характеристика деятельности (подпись к логотипу, meta) */
   tagline: string;
   /**
-   * Основной домен сайта без завершающего слеша, например "https://integro-ocenka.ru".
+   * Основной домен сайта без завершающего слеша, например "https://intsoftholding.ru".
    * Используется для canonical, sitemap.xml, robots.txt и Open Graph.
    * Может быть переопределён переменной окружения SITE_URL.
    */
@@ -84,7 +84,7 @@ export const company: Company = {
   shortName: "Интегро",
   legalName: "ООО «Интегро»",
   fullLegalName: "Общество с ограниченной ответственностью «Интегро»",
-  tagline: "Оценка и судебная экспертиза",
+  tagline: "Судебная экспертиза и экспертные исследования",
   siteUrl: "https://intsoftholding.ru",
   contacts: {
     phone: "+7 (495) 741-94-01",

@@ -14,9 +14,18 @@ const nextConfig: NextConfig = {
   images: {
     formats: ["image/avif", "image/webp"],
   },
-  // Старые адреса документов ведут на единственные действующие версии.
+  // Устаревшие адреса ведут к действующим материалам и направлениям.
   async redirects() {
     return [
+      { source: "/uslugi/ocenka", destination: "/uslugi", permanent: true },
+      { source: "/uslugi/ocenka-kvartiry", destination: "/uslugi/sudebnaya-ekspertiza", permanent: true },
+      { source: "/uslugi/ocenka-biznesa", destination: "/uslugi", permanent: true },
+      { source: "/uslugi/ocenka-avtomobilya", destination: "/uslugi", permanent: true },
+      { source: "/uslugi/ocenka-ushcherba-ot-zaliva", destination: "/uslugi/stroitelno-tehnicheskaya-ekspertiza", permanent: true },
+      { source: "/stati/dokumenty-dlya-ocenki-nedvizhimosti", destination: "/stati/chto-podgotovit-dlya-stroitelnoy-ekspertizy", permanent: true },
+      { source: "/stati/kak-prohodit-rabota-s-ocenshchikom", destination: "/poryadok-raboty", permanent: true },
+      { source: "/stati/ocenka-imushchestva-dlya-suda", destination: "/uslugi/sudebnaya-ekspertiza", permanent: true },
+      { source: "/stati/otchet-ob-ocenke-i-zaklyuchenie-eksperta", destination: "/stati/zaklyuchenie-eksperta-i-specialista", permanent: true },
       {
         source: "/politika-konfidencialnosti",
         destination: "/pravovaya-informaciya/politika-obrabotki-personalnyh-dannyh",

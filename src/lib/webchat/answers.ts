@@ -3,7 +3,7 @@ import { company } from "@/config/company";
 import { servicePages } from "@/config/service-pages";
 import { services } from "@/config/services";
 import { selectGigaChatAnswer } from "./gigachat";
-import { understandWebNeed, type NeedContext, type NeedGuidance } from "./needs";
+import { recommendWebNeed, understandWebNeed, type NeedContext, type NeedGuidance } from "./needs";
 import type { ContextualQuestion } from "./context";
 
 const { phone, email } = company.contacts;
@@ -14,14 +14,11 @@ const serviceLink = "[Услуги «Интегро»](/uslugi)";
 const helperLink = "[Какой документ нужен](/kakoy-dokument-nuzhen)";
 
 const subjects = [
-  { pattern: /строительн|дефект|трещин|качеств.{0,12}ремонт/u, slug: "stroitelno-tehnicheskaya-ekspertiza" },
-  { pattern: /залив|залил|затоп|протеч/u, slug: "ocenka-ushcherba-ot-zaliva" },
-  { pattern: /автомобил|машин[ауы]|дтп|транспорт/u, slug: "ocenka-avtomobilya" },
-  { pattern: /бизнес|дол[яиюей]|акци/u, slug: "ocenka-biznesa" },
-  { pattern: /квартир/u, slug: "ocenka-kvartiry" },
+  { pattern: /строительн|дефект|трещин|качеств.{0,12}ремонт|залил|затоп|протеч/u, slug: "stroitelno-tehnicheskaya-ekspertiza" },
 ];
-
-const propertyReference = /недвижимост|помещени|земельн|участок|участк|здани|оборудован|спецтехник|имуществ|актив|(?:^|\s)дом(?:а|е|ом)?(?:\s|[.,!?]|$)/u;
+const appraisalReport = /отч[её]т.{0,10}(?:об оценке|о рыночной стоимости)/u;
+const reviewingDocuments = /реценз|(?:провер|оспор).{0,30}(?:отч[её]т|расч[её]т|заключен)/u;
+const propertyReference = /квартир|недвижимост|помещени|земельн|участок|участк|здани|оборудован|спецтехник|имуществ|актив|(?:^|\s)дом(?:а|е|ом)?(?:\s|[.,!?]|$)/u;
 const servicePriceQuestion = /сколько (?:стоит|будет стоить)|стоимост[ьи].{0,12}(?:услуг[аи]|оценки|экспертизы)|сроки (?:работы|оценки|экспертизы)|цен[ауы].{0,12}услуг/u;
 const priceAnswer = "Стоимость и сроки можно определить после знакомства с задачей и материалами.";
 const factualQuestion = /что такое|чем отлича|какие документ|какие материал|в каком формат|электронн.{0,14}(?:формат|вид|подпис)|выезжа[её]те|как проходит осмотр/u;
@@ -58,15 +55,14 @@ export type WebQuestion = {
 export function questionForGuidance(guidance: NeedGuidance, pageSlug?: string, asksPrice = false): WebQuestion {
   const page = servicePages.find(({ slug }) => slug === pageSlug);
   const service = services.find(({ slug }) => slug === guidance.service);
-  const marketPage = guidance.marketValue && page?.formService === guidance.service ? page : undefined;
-  const matchedPage = marketPage ?? servicePages.find(({ slug }) => slug === guidance.page);
+  const matchedPage = servicePages.find(({ slug }) => slug === guidance.page) ?? (page?.formService === guidance.service ? page : undefined);
   const link = matchedPage ? `[${matchedPage.shortTitle}](/uslugi/${matchedPage.slug})`
     : service ? `[${service.title}](/uslugi/${service.slug})` : "";
   const leadAction = guidance.clarify ? "clarify" : "recommend";
   const answer = asksPrice ? `${priceAnswer} ${guidance.answer}` : guidance.answer;
   return {
     service: guidance.service, page: matchedPage?.slug ?? "", link,
-    relevant: true, wantsRequest: false, hasDetails: !guidance.clarify, isQuestion: true,
+    relevant: !guidance.outOfScope, informational: guidance.outOfScope, wantsRequest: false, hasDetails: !guidance.clarify && !guidance.outOfScope, isQuestion: true,
     fallback: answer, choices: { [leadAction]: answer },
     clarification: guidance.clarify ? guidance.context : undefined, signal: guidance.signal,
   };
@@ -80,15 +76,21 @@ export function understandWebQuestion(text: string, source?: string | null, prev
   const informational = factualQuestion.test(lower) || (topics.contact.test(lower) && !wantsRequest);
   // Сам объект и ссылка, с которой начался чат, ещё не указывают, какой результат нужен.
   const askForGoal = !informational && !previous?.described && Boolean(page || propertyReference.test(lower));
-  const guidance = understandWebNeed(lower, previous?.need, askForGoal);
+  const isReview = reviewingDocuments.test(lower);
+  if (appraisalReport.test(lower) && !isReview) {
+    return questionForGuidance(recommendWebNeed("market_value"));
+  }
+  const guidance = isReview ? undefined : understandWebNeed(lower, previous?.need, askForGoal);
   if (guidance) return questionForGuidance(guidance, page?.slug, servicePriceQuestion.test(lower));
   const directService = /судебн|определени.{0,12}суда/u.test(lower) ? "sudebnaya-ekspertiza"
-    : /исследован|внесудеб/u.test(lower) ? "ekspertnye-issledovaniya"
-      : /оценк|оценить|оценоч/u.test(lower) ? "ocenka" : "";
-  const explicitService = directService || page?.formService || (/экспертиз/u.test(lower) ? "sudebnaya-ekspertiza" : "");
+    : (isReview || /исследован|внесудеб|претензи/u.test(lower)) ? "ekspertnye-issledovaniya" : "";
+  const explicitService = directService || page?.formService || (/экспертиз|товаровед/u.test(lower) ? "sudebnaya-ekspertiza" : "");
   const sourcePage = servicePages.find(({ slug }) => slug === previous?.page || source === `/uslugi/${slug}`);
   const service = services.find(({ slug }) => slug === (explicitService || previous?.service || sourcePage?.formService || source?.split("/")[2]));
-  const relevantPage = [page, sourcePage].find((candidate) => candidate && candidate.formService === service?.slug);
+  const relevantPage = [page, sourcePage].find((candidate) => candidate && (
+    candidate.formService === service?.slug ||
+    (candidate.slug === previous?.page && service?.slug === previous.service)
+  ));
   const choices: Record<string, string> = {};
   const isQuestion = /\?|^(?:как|где|что|какие|можно|есть ли|расскажите|подскажите|делаете|проводите)(?:\s|$)/u.test(lower);
   const hasDetails = !informational && Boolean(page || ((explicitService || previous?.service) && topics.specific.test(lower)));
@@ -105,7 +107,7 @@ export function understandWebQuestion(text: string, source?: string | null, prev
     fallback = contactDetails;
     link = contactLink;
   } else if (topics.electronic.test(lower)) {
-    choices.electronic = "Отчёт об оценке можно получить в электронном виде с электронной подписью.";
+    choices.electronic = "Форма передачи заключения специалиста согласуется в договоре. Судебному эксперту порядок направления документа определяет суд.";
     if (!service) link = processLink;
   } else if (topics.inspection.test(lower)) {
     choices.inspection = "Если по задаче нужен осмотр, «Интегро» может выехать в любой регион России.";
@@ -113,7 +115,7 @@ export function understandWebQuestion(text: string, source?: string | null, prev
   } else if (/(?:какие|какой перечень).{0,12}(?:документ|материал)/u.test(lower) && relevantPage) {
     choices.documents = `Обычно пригодятся следующие материалы: ${relevantPage.documents.items.slice(0, 3).join("; ")}. Список уточняется по задаче.`;
   } else if (topics.report.test(lower) && isQuestion && !hasDetails) {
-    choices.report = "По итогам оценки оформляется отчёт об оценке. Судебный эксперт готовит заключение по определению суда. Для внесудебного исследования оформляется заключение специалиста.";
+    choices.report = "Судебный эксперт готовит заключение по определению суда. Для исследования по обращению заказчика оформляется заключение специалиста.";
     if (!service) link = helperLink;
   } else if (hasDetails && !page) {
     fallback = "Чтобы понять, какой документ подойдёт в вашей ситуации, специалистам понадобятся детали. Я могу собрать их в заявку прямо здесь.";
@@ -121,13 +123,13 @@ export function understandWebQuestion(text: string, source?: string | null, prev
   } else if (explicitService && service) {
     choices.service = relevantPage ? `${relevantPage.shortTitle}. ${relevantPage.summary} На странице услуги указано, какие материалы пригодятся.` : service.summary;
   } else if (topics.services.test(lower)) {
-    choices.services = `«Интегро» занимается оценкой, судебной экспертизой и внесудебными экспертными исследованиями. Расскажите, для чего вам нужен результат, и я помогу сориентироваться.`;
+    choices.services = `«Интегро» проводит судебные экспертизы и экспертные исследования. Основное направление — строительство и недвижимость. Расскажите, какой вопрос нужно решить.`;
     link = serviceLink;
   } else if (topics.greeting.test(lower)) {
     fallback = "Здравствуйте! Расскажите, с чем вы обратились. Помогу разобраться и при необходимости оформлю заявку прямо в чате.";
     link = "";
   } else if (isQuestion && !wantsRequest) {
-    fallback = "Подскажите, вопрос связан с оценкой или экспертизой? Если расскажете о ситуации, смогу сориентировать вас по услугам.";
+    fallback = "Подскажите, вопрос связан с судебной экспертизой или экспертным исследованием? Если расскажете о ситуации, смогу сориентировать вас по услугам.";
     link = serviceLink;
   } else {
     link = "";

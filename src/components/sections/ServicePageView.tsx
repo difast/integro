@@ -33,7 +33,7 @@ function Bullets({ items }: { items: string[] }) {
   );
 }
 
-/** Отдельная страница по виду оценки или экспертизы. */
+/** Отдельная страница по виду экспертизы. */
 export function ServicePageView({ page }: { page: ServicePage }) {
   const parent = page.parent ? services.find((service) => service.slug === page.parent) : undefined;
   const crumbs: Crumb[] = [

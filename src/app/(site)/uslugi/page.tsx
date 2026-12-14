@@ -14,7 +14,7 @@ import { SectionHead } from "@/components/ui/SectionHead";
 export const metadata = pageMetadata({
   title: "Услуги",
   description:
-    "Услуги ООО «Интегро»: оценочная деятельность с подготовкой отчёта об оценке, судебная экспертиза по определению суда и внесудебные экспертные исследования.",
+    "Услуги ООО «Интегро»: судебная экспертиза по определению суда и экспертные исследования. Основное направление — строительные споры и недвижимость.",
   path: "/uslugi",
 });
 
@@ -33,7 +33,7 @@ export default function ServicesPage() {
       <PageHeader
         title="Услуги"
         crumbs={[{ label: "Услуги" }]}
-        lead="Оценка стоимости, судебная экспертиза и экспертные исследования. Для каждого направления — свой итоговый документ и порядок работы."
+        lead="Судебная экспертиза и экспертные исследования. Основное направление — качество строительства и ремонта, дефекты и повреждения недвижимости."
       />
 
       <div className="container-page mt-10 grid gap-10 lg:mt-14 lg:grid-cols-12 lg:gap-8">
@@ -148,8 +148,8 @@ export default function ServicesPage() {
               </div>
               <p className="mt-6 text-[0.9375rem] text-muted">
                 Подробно о различиях — в статье{" "}
-                <Link href="/stati/otchet-ob-ocenke-i-zaklyuchenie-eksperta" className="text-link">
-                  «Отчёт об оценке и заключение эксперта: в чём разница»
+                <Link href="/stati/zaklyuchenie-eksperta-i-specialista" className="text-link">
+                  «Заключение эксперта и заключение специалиста: в чём разница»
                 </Link>
                 .
               </p>

@@ -34,7 +34,7 @@ describe("recommend — все ветки", () => {
 
   it.each(combos.map((a) => [`${a.purpose}/${a.caseStatus}/${a.user}/${a.object}`, a] as const))("%s", (_name, answers) => {
     const result = recommend(answers);
-    expect(["report", "specialist", "court", "consult"]).toContain(result.kind);
+    expect(["specialist", "court", "consult"]).toContain(result.kind);
     expect(result.reasons.length).toBeGreaterThan(0);
     expect(result.prepare.length).toBeGreaterThan(0);
 
@@ -59,24 +59,24 @@ describe("recommend — все ветки", () => {
 describe("recommend — ключевые сценарии", () => {
   const base = { caseStatus: "none", user: "self" } as const;
 
-  it("стоимость квартиры без суда → отчёт об оценке квартиры", () => {
+  it("стоимостный вопрос по недвижимости вне суда → заключение специалиста", () => {
     const r = recommend({ ...base, purpose: "value", object: "realty" });
-    expect(r.kind).toBe("report");
-    expect(r.service?.href).toBe("/uslugi/ocenka-kvartiry");
+    expect(r.kind).toBe("specialist");
+    expect(r.service?.href).toBe("/uslugi/ekspertnye-issledovaniya");
     expect(r.notes.join(" ")).toMatch(/не единственный/);
   });
 
-  it("ущерб от залива → отчёт, с оговоркой о причине", () => {
+  it("расходы после залива → экспертное исследование", () => {
     const r = recommend({ ...base, purpose: "damage", object: "flood" });
-    expect(r.kind).toBe("report");
-    expect(r.service?.href).toBe("/uslugi/ocenka-ushcherba-ot-zaliva");
-    expect(r.notes.join(" ")).toMatch(/причин/);
+    expect(r.kind).toBe("specialist");
+    expect(r.service?.href).toBe("/uslugi/ekspertnye-issledovaniya");
+    expect(r.reasons.join(" ")).toMatch(/стоимостные расчёты/i);
   });
 
   it("качество ремонта без суда → заключение специалиста (строительно-техническое)", () => {
     const r = recommend({ ...base, purpose: "technical", object: "construction" });
     expect(r.kind).toBe("specialist");
-    expect(r.service?.href).toBe("/uslugi/stroitelno-tehnicheskaya-ekspertiza");
+    expect(r.service?.href).toBe("/uslugi/ekspertnye-issledovaniya");
   });
 
   it("дело в суде → судебная экспертиза с оговоркой, что решает суд", () => {
@@ -102,10 +102,10 @@ describe("recommend — ключевые сценарии", () => {
     expect(recommend({ ...base, purpose: "technical", object: "business" }).kind).toBe("consult");
   });
 
-  it("ущерб автомобилю → отчёт об оценке автомобиля", () => {
+  it("вопрос о повреждении товара → экспертное исследование", () => {
     const r = recommend({ ...base, purpose: "damage", object: "car" });
-    expect(r.kind).toBe("report");
-    expect(r.service?.href).toBe("/uslugi/ocenka-avtomobilya");
+    expect(r.kind).toBe("specialist");
+    expect(r.service?.href).toBe("/uslugi/ekspertnye-issledovaniya");
   });
 });
 

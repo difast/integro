@@ -26,7 +26,7 @@ export const metadata: Metadata = {
 
 /** Быстрые переходы под первым экраном (полоса вкладок, как в референсе). */
 const quickActions = [
-  { title: "Заказать оценку", note: "Отчёт об оценке", href: "/kontakty?usluga=ocenka#zayavka" },
+  { title: "Строительно-техническая экспертиза", note: "Качество работ и дефекты", href: "/uslugi/stroitelno-tehnicheskaya-ekspertiza" },
   { title: "Судебная экспертиза", note: "По определению суда", href: "/uslugi/sudebnaya-ekspertiza" },
   { title: "Экспертные исследования", note: "Заключение специалиста", href: "/uslugi/ekspertnye-issledovaniya" },
   { title: "Какой документ нужен?", note: "Помощник: четыре вопроса", href: "/kakoy-dokument-nuzhen" },
@@ -45,20 +45,19 @@ export default function HomePage() {
         <div className="panel bg-white p-4 sm:p-6 lg:p-8">
           <div className="grid gap-8 lg:grid-cols-12 lg:gap-6">
             <div className="px-2 pt-6 pb-2 sm:px-4 lg:col-span-6 lg:py-14 lg:pl-6">
-              <p className="text-[0.9375rem] text-muted">Оценочная и экспертная деятельность</p>
+              <p className="text-[0.9375rem] text-muted">Строительство, ремонт и недвижимость</p>
               <h1
                 id="hero-title"
                 className="mt-5 text-[2.25rem] leading-[1.1] tracking-[-0.02em] sm:text-[2.875rem] lg:text-[3.125rem]"
               >
-                Оценка имущества и&nbsp;судебная экспертиза
+                Судебная экспертиза и&nbsp;экспертные исследования
               </h1>
               <p className="mt-5 text-[1.375rem] leading-snug text-ink sm:text-[1.625rem]">
-                Документы с <span className="text-bronze-deep">обоснованными выводами</span> — для сделки, переговоров
+                Документы с <span className="text-bronze-deep">обоснованными выводами</span> — для претензии, переговоров
                 и суда
               </p>
               <p className="mt-5 max-w-[32rem] text-[1rem] leading-relaxed text-muted">
-                Отчёты об оценке, заключения эксперта и специалиста с расчётами, описанием методов и ссылками на
-                источники.
+                Исследуем качество и объём строительных работ, дефекты и причины повреждений. Готовим заключения эксперта и специалиста с обоснованными выводами.
               </p>
               <div className="mt-9 flex flex-wrap items-center gap-x-6 gap-y-4">
                 <RequestButton className="px-7">
@@ -270,7 +269,7 @@ export default function HomePage() {
             id="articles-title"
             eyebrow="Статьи"
             title="Полезные материалы"
-            lead="Разбираем вопросы, которые возникают у заказчиков оценки и участников судебных споров."
+            lead="Разбираем строительные споры, назначение судебной экспертизы и работу с экспертными заключениями."
             action={
               <ButtonLink href="/stati" variant="outline">
                 Все статьи

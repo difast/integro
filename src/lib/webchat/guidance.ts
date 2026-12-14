@@ -10,19 +10,13 @@ const situations: readonly ["fire" | "flood" | "collision" | "repair" | "damage"
   ["fire", "fire"], ["flood", "flood"], ["collision", "collision"], ["repair", "repair"], ["damage", "damage"],
 ];
 
-const marketPages: Partial<Record<WebChatTopic, string>> = {
-  apartment: "ocenka-kvartiry", car: "ocenka-avtomobilya", business: "ocenka-biznesa",
-};
-
 const objectives = {
-  market_value: "Клиенту нужна рыночная стоимость объекта, например для банка, наследства, продажи или раздела.",
   damage_amount: "Клиенту нужно обосновать денежный размер ущерба, возмещения или расходов на восстановление.",
   research: "Клиенту нужно установить причину повреждений, характер дефектов или качество работ.",
 } satisfies Partial<Record<NeedGoal, string>>;
 
 type ContextualGoal = keyof typeof objectives;
 const goalSummaries: Record<ContextualGoal, string> = {
-  market_value: "Оценка рыночной стоимости",
   damage_amount: "Оценка размера ущерба",
   research: "Экспертное исследование причин или дефектов",
 };
@@ -54,9 +48,8 @@ export async function planWebChatReply(input: {
   const hasObject = objects.some((topic) => all.has(topic));
 
   const recommend = (goal: ContextualGoal): Plan => {
-    const subject = objects.find((topic) => current.includes(topic)) ?? objects.find((topic) => all.has(topic));
-    const page = goal === "market_value" && subject ? marketPages[subject] : undefined;
-    const recommendation = { ...questionForGuidance(recommendWebNeed(goal, context), page), goalSummary: goalSummaries[goal] };
+    const guidance = recommendWebNeed(goal, context);
+    const recommendation = { ...questionForGuidance(guidance), goalSummary: guidance.outOfScope ? undefined : goalSummaries[goal] };
     return { question: recommendation, answer: localWebAnswer(recommendation) };
   };
 
@@ -66,7 +59,6 @@ export async function planWebChatReply(input: {
 
   const seenNow = (...topics: WebChatTopic[]) => topics.some((topic) => current.includes(topic));
   const plausible: ContextualGoal[] = [];
-  if (hasObject && (seenNow("market", "inheritance", "transaction") || (!scenario && seenNow("bank")))) plausible.push("market_value");
   if (seenNow("amount") || (scenario && seenNow("restoration", "insurance") && !seenNow("cause", "quality"))) plausible.push("damage_amount");
   if (seenNow("cause", "quality")) plausible.push("research");
 

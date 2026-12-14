@@ -7,7 +7,7 @@ import {cueAt, runScene} from "../lib/flow";
 const ID = "solution";
 
 const directions = [
-  {title: "Оценка\nимущества", doc: "Отчёт об оценке"},
+  {title: "Строительная\nэкспертиза", doc: "Качество и дефекты"},
   {title: "Судебная\nэкспертиза", doc: "Заключение эксперта"},
   {title: "Экспертные\nисследования", doc: "Заключение специалиста"},
 ];
@@ -42,7 +42,7 @@ export function* solution(root: Node): ThreadGenerator {
         />
         <Txt
           ref={tagline}
-          text={"оценка и судебная экспертиза"}
+          text={"экспертиза и исследования"}
           fontFamily={FONT}
           fontWeight={400}
           fontSize={30}

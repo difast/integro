@@ -5,14 +5,9 @@ import { services } from "@/config/services";
 const allSlugs = new Set([...services.map((s) => s.slug), ...servicePages.map((p) => p.slug)]);
 
 describe("service pages", () => {
-  it("has the five required pages with unique slugs and metadata", () => {
-    expect(servicePages.map((p) => p.slug)).toEqual([
-      "ocenka-kvartiry",
-      "ocenka-biznesa",
-      "ocenka-ushcherba-ot-zaliva",
-      "ocenka-avtomobilya",
-      "stroitelno-tehnicheskaya-ekspertiza",
-    ]);
+  it("keeps two service directions and the construction expertise page", () => {
+    expect(services.map((s) => s.slug)).toEqual(["sudebnaya-ekspertiza", "ekspertnye-issledovaniya"]);
+    expect(servicePages.map((p) => p.slug)).toEqual(["stroitelno-tehnicheskaya-ekspertiza"]);
     for (const key of ["slug", "title", "metaTitle", "metaDescription"] as const) {
       const values = [...servicePages.map((p) => p[key]), ...services.map((s) => (key === "metaTitle" ? s.title : (s as never)[key]))].filter(Boolean);
       expect(new Set(values).size).toBe(values.length);
@@ -37,7 +32,8 @@ describe("service pages", () => {
   });
 
   it("maps form service for base and unknown slugs", () => {
-    expect(formServiceFor("ocenka")).toBe("ocenka");
+    expect(formServiceFor("sudebnaya-ekspertiza")).toBe("sudebnaya-ekspertiza");
+    expect(formServiceFor("ocenka")).toBe("");
     expect(formServiceFor("unknown")).toBe("");
     expect(formServiceFor(undefined)).toBe("");
   });

@@ -67,7 +67,6 @@ export const keyboards = {
   reminder: (): BotButton[][] => [[cb(botButtons.resume, "resume")], [cb(botButtons.cancel, "cancel")]],
   survey: (): BotButton[][] => [[cb(botButtons.surveyNo, "survey:no"), cb(botButtons.surveyYes, "survey:yes")]],
   menu: (): BotButton[][] => [
-    [cb(botButtons.ocenka, "sec:ocenka")],
     [cb(botButtons.sudeb, "sec:sudeb")],
     [cb(botButtons.issled, "sec:issled")],
     [cb(botButtons.apply, "apply")],
@@ -108,7 +107,7 @@ export const keyboards = {
 };
 
 export function directionLabel(direction: Draft["direction"]): string {
-  return botDirections.find((d) => d.payload === direction)?.label ?? botDirections[3].label;
+  return botDirections.find((d) => d.payload === direction)?.label ?? botDirections[2].label;
 }
 
 export function summaryText(draft: Draft): string {
@@ -164,8 +163,8 @@ function startApplication(context: BotContext): BotResult {
 }
 
 function section(payload: string): BotReply | null {
-  if (payload === "sec:ocenka") return { text: botTexts.ocenka, buttons: keyboards.section([cb(botButtons.ocenkaGoals, "sec:ocenka:goals")]) };
-  if (payload === "sec:ocenka:goals") return { text: botTexts.ocenkaGoals, buttons: keyboards.section() };
+  // Старые кнопки в переписке по-прежнему ведут к актуальным направлениям.
+  if (payload === "sec:ocenka" || payload === "sec:ocenka:goals") return { text: botTexts.menu, buttons: keyboards.menu() };
   if (payload === "sec:sudeb") return { text: botTexts.sudeb, buttons: keyboards.section() };
   if (payload === "sec:issled") return { text: botTexts.issled, buttons: keyboards.section() };
   return null;
@@ -194,7 +193,7 @@ function freeText(text: string, state: FlowState, context: BotContext): BotResul
   }
   if (matches(lower, botKeywords.apply)) return startApplication(context);
   if (matches(lower, botKeywords.specialist)) return toSpecialist();
-  for (const key of ["issled", "sudeb", "ocenka"] as const) {
+  for (const key of ["issled", "sudeb"] as const) {
     if (matches(lower, botKeywords[key])) return { state: { step: "menu" }, replies: [section(`sec:${key}`)!] };
   }
   return { state: { step: "menu" }, replies: [{ text: botTexts.unknown, buttons: keyboards.unknown() }] };
@@ -285,7 +284,7 @@ function handleCallback(payload: string, state: FlowState, context: BotContext):
     return { state: next, replies: [prompt(next)], consentGiven: true };
   }
   if (payload.startsWith("dir:") && state.step === "direction") {
-    const direction = botDirections.find((d) => `dir:${d.payload}` === payload)?.payload;
+    const direction = payload === "dir:ocenka" ? "other" : botDirections.find((d) => `dir:${d.payload}` === payload)?.payload;
     if (!direction) return stale();
     return advance(state, { ...draft, direction }, draft.description ? "phone" : "description");
   }

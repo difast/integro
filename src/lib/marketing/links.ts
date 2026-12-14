@@ -50,7 +50,7 @@ export function parseMarketingLinkForm(formData: FormData): { link: MarketingLin
   if (!link.title || link.title.length > 100) return { error: "Укажите название ссылки (до 100 символов)." };
   if (link.ownerLabel.length > 100) return { error: "Чья ссылка — не более 100 символов." };
   if (!PATH_RE.test(link.targetPath) || link.targetPath.length > 200 || link.targetPath.startsWith("//")) {
-    return { error: "Страница сайта — путь вида /uslugi/ocenka (без адреса сайта и параметров)." };
+    return { error: "Страница сайта — путь вида /uslugi/sudebnaya-ekspertiza (без адреса сайта и параметров)." };
   }
   if (!UTM_RE.test(link.utmSource)) return { error: "Источник (площадка): латинские буквы, цифры, точка, дефис или подчёркивание — например threads." };
   if (!UTM_RE.test(link.utmMedium)) return { error: "Тип трафика: латинские буквы и цифры — например social." };

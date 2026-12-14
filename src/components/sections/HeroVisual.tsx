@@ -6,7 +6,7 @@
 const docs = [
   { title: "Заключение специалиста", tag: "Исследование", rotate: "-rotate-[7deg]", pos: "left-[4%] top-[26%]" },
   { title: "Заключение эксперта", tag: "По определению суда", rotate: "rotate-[5deg]", pos: "right-[4%] top-[8%]" },
-  { title: "Отчёт об оценке", tag: "135-ФЗ · ФСО", rotate: "-rotate-[1.5deg]", pos: "left-[26%] top-[42%]" },
+  { title: "Качество работ и дефекты", tag: "Строительная экспертиза", rotate: "-rotate-[1.5deg]", pos: "left-[26%] top-[42%]" },
 ];
 
 function Doc({ title, tag, className }: { title: string; tag: string; className: string }) {
@@ -35,7 +35,7 @@ export function HeroVisual() {
   return (
     <div
       role="img"
-      aria-label="Итоговые документы: отчёт об оценке, заключение эксперта, заключение специалиста"
+      aria-label="Строительная экспертиза, заключение эксперта и заключение специалиста"
       className="relative h-full min-h-[300px] overflow-hidden rounded-[var(--radius-card)] bg-dark sm:min-h-[380px] lg:[clip-path:polygon(16%_0,100%_0,100%_100%,0_100%)]"
     >
       <div

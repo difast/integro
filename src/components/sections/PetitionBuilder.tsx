@@ -38,7 +38,7 @@ const groups: { title: string; fields: FieldDef[] }[] = [
     fields: [
       { key: "circumstances", label: "Обстоятельства, требующие специальных знаний", multiline: true, rows: 4 },
       { key: "justification", label: "Почему без экспертизы не обойтись", multiline: true, rows: 3 },
-      { key: "expertiseType", label: "Вид экспертизы", hint: "Например: строительно-технической, оценочной" },
+      { key: "expertiseType", label: "Вид экспертизы", hint: "Например: строительно-технической или стоимостной" },
       { key: "objectInfo", label: "Объект исследования", multiline: true, rows: 2 },
       { key: "materials", label: "Доступные материалы", multiline: true, rows: 2 },
     ],

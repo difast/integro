@@ -18,7 +18,7 @@ import { buttonClass } from "@/components/ui/Button";
 import { RequestTrigger } from "@/components/request/RequestModal";
 
 const otherKinds = (kind: ResultKind) =>
-  (["report", "specialist", "court"] as const).filter((item) => item !== kind);
+  (["specialist", "court"] as const).filter((item) => item !== kind);
 
 /**
  * Пошаговый опросник. Ответы живут только в состоянии компонента:
@@ -113,7 +113,7 @@ export function DocumentHelper() {
                 {result.kind === "consult" ? "Чем отличаются возможные варианты" : "Чем он отличается от других вариантов"}
               </h3>
               <dl className="mt-4 divide-y divide-line border-y border-line">
-                {(result.kind === "consult" ? (["report", "specialist", "court"] as const) : otherKinds(result.kind)).map((kind) => (
+                {(result.kind === "consult" ? (["specialist", "court"] as const) : otherKinds(result.kind)).map((kind) => (
                   <div key={kind} className="py-4">
                     <dt className="font-medium text-ink">{kindTitles[kind]}</dt>
                     <dd className="mt-1.5 text-[0.9375rem] leading-relaxed text-muted">{kindExplanations[kind]}</dd>

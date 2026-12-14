@@ -26,7 +26,7 @@ test("стрелка и «рука» в фирменных цветах, кар�
 });
 
 test("во всплывающей форме — те же курсоры", async ({ page }) => {
-  await page.goto("/uslugi/ocenka");
+  await page.goto("/uslugi/ekspertnye-issledovaniya");
   await page.getByRole("main").getByRole("link", { name: "Оставить заявку" }).first().click();
   const dialog = page.getByRole("dialog", { name: "Оставить заявку" });
   await expect(dialog).toBeVisible();

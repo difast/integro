@@ -78,7 +78,7 @@ export function* problem(root: Node): ThreadGenerator {
       </Node>
 
       <Node ref={valueGroup} x={40} y={-40} opacity={0}>
-        {label("Объект оценки", {x: 0, y: -170})}
+        {label("Объект исследования", {x: 0, y: -170})}
         <Txt
           text={"Стоимость"}
           fontFamily={FONT}

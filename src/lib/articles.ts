@@ -19,7 +19,6 @@ import { marked } from "marked";
  */
 
 export const articleCategories = {
-  ocenka: "Оценка",
   ekspertiza: "Судебная экспертиза",
   rabota: "Работа с заказчиком",
 } as const;

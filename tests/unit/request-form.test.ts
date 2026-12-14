@@ -38,13 +38,13 @@ describe("контекст: регион с карты", () => {
 
 describe("describeRequestContext", () => {
   it("describes helper recommendation and service page", () => {
-    expect(describeRequestContext("/kontakty?usluga=ocenka-kvartiry&rekomendaciya=otchet&obekt=realty")).toBe(
-      "Помощник «Какой документ мне нужен?»: отчёт об оценке (квартира или другая недвижимость); Страница услуги: Оценка квартиры",
+    expect(describeRequestContext("/kontakty?usluga=ekspertnye-issledovaniya&rekomendaciya=zaklyuchenie&obekt=realty")).toBe(
+      "Помощник «Какой документ мне нужен?»: заключение специалиста (квартира или другая недвижимость); Страница услуги: Экспертные исследования",
     );
   });
 
   it("marks the popup form and detects the service page from the path", () => {
-    expect(describeRequestContext("/uslugi/ocenka-biznesa?forma=okno")).toBe("Всплывающая форма; Страница услуги: Оценка бизнеса");
+    expect(describeRequestContext("/uslugi/stroitelno-tehnicheskaya-ekspertiza?forma=okno")).toBe("Всплывающая форма; Страница услуги: Строительно-техническая экспертиза");
     expect(describeRequestContext("/uslugi/sudebnaya-ekspertiza?forma=okno")).toBe("Всплывающая форма; Страница услуги: Судебная экспертиза");
     expect(describeRequestContext("/uslugi/unknown?forma=okno")).toBe("Всплывающая форма");
   });

@@ -30,9 +30,9 @@ const plexCyrillic = localFont({
   declarations: [{ prop: "unicode-range", value: "U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116" }],
 });
 
-const defaultTitle = `${company.legalName} — оценочная деятельность и судебная экспертиза`;
+const defaultTitle = `${company.legalName} — судебная экспертиза и экспертные исследования`;
 const defaultDescription =
-  "ООО «Интегро»: оценка стоимости с подготовкой отчёта об оценке, проведение судебных экспертиз по определению суда и внесудебные экспертные исследования.";
+  "ООО «Интегро»: судебная экспертиза и экспертные исследования. Основное направление — качество строительных и ремонтных работ, дефекты и повреждения недвижимости.";
 
 export const metadata: Metadata = {
   metadataBase: getMetadataBase(),

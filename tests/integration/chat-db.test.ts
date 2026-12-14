@@ -132,8 +132,8 @@ suite("чат-бот MAX и база (общая система обращени
     expect(calls.find((c) => c.path === "answers")).toMatchObject({ body: { message: { text: "Предыдущее сообщение", attachments: [] } } });
     await deliver(callback("consent:yes"));
     await deliver(message("Анна"));
-    await deliver(callback("dir:ocenka"));
-    await deliver(message("Оценка квартиры для вступления в наследство"));
+    await deliver(callback("dir:issled"));
+    await deliver(message("Проверка дефектов ремонта квартиры"));
     await deliver(message("+7 900 123-45-67"));
     await deliver(callback("skip"));
     await deliver(callback("confirm"));
@@ -144,8 +144,8 @@ suite("чат-бот MAX и база (общая система обращени
     expect(requests[0]).toMatchObject({
       name: "Анна",
       phone: "+7 900 123-45-67",
-      service: "ocenka",
-      service_title: "Оценочная деятельность",
+      service: "ekspertnye-issledovaniya",
+      service_title: "Экспертные исследования",
       channel: "max",
       context: "Чат-бот MAX",
       status: "new",

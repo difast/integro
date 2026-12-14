@@ -53,7 +53,7 @@ export function* processSection(root: Node): ThreadGenerator {
   const merge = approaches.map(() => createRef<Line>());
   const sigma = createRef<Node>();
   // Этап 4 — результат.
-  const report = sheet({title: "Отчёт\nоб оценке", subtitle: "Результат", width: 250, height: 320, rows: 4, x: -150, y: -10, rotation: -3});
+  const report = sheet({title: "Заключение\nспециалиста", subtitle: "Результат", width: 250, height: 320, rows: 4, x: -150, y: -10, rotation: -3});
   const opinion = sheet({title: "Заключение", subtitle: "Результат", width: 250, height: 320, rows: 4, x: 150, y: 0, rotation: 3});
 
   root.add(

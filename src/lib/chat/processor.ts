@@ -58,8 +58,6 @@ function errorText(error: unknown): string {
 export function callbackLabel(payload: string): string {
   const direct: Record<string, string> = {
     menu: botButtons.menu,
-    "sec:ocenka": botButtons.ocenka,
-    "sec:ocenka:goals": botButtons.ocenkaGoals,
     "sec:sudeb": botButtons.sudeb,
     "sec:issled": botButtons.issled,
     apply: botButtons.apply,
@@ -334,7 +332,7 @@ async function handleEvent(db: PoolClient, adapter: ChannelAdapter, eventId: str
   let replies = [...result.replies];
   if (result.submit) {
     const draft = result.submit;
-    const direction = botDirections.find((d) => d.payload === draft.direction) ?? botDirections[3];
+    const direction = botDirections.find((d) => d.payload === draft.direction) ?? botDirections[2];
     const service = direction.serviceSlug ? getService(direction.serviceSlug) : undefined;
     const message = [draft.description, draft.contactTime ? `\nУдобное время для связи: ${draft.contactTime}` : ""].join("").trim();
     const saved = await createRequest(
