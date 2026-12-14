@@ -499,4 +499,17 @@ export const migrations: Migration[] = [
         ADD COLUMN account text CHECK (account IN ('primary', 'manager'));
     `,
   },
+  {
+    id: "013_finance_expenses",
+    sql: `
+      CREATE TABLE finance_expenses (
+        id          uuid PRIMARY KEY,
+        paid_on     date NOT NULL,
+        title       text NOT NULL CHECK (char_length(title) BETWEEN 1 AND 120),
+        amount      numeric(14, 2) NOT NULL CHECK (amount > 0),
+        version     integer NOT NULL DEFAULT 1 CHECK (version > 0)
+      );
+      CREATE INDEX finance_expenses_paid_on_idx ON finance_expenses (paid_on DESC, id DESC);
+    `,
+  },
 ];

@@ -322,7 +322,10 @@ suite("CRM: уведомления, мониторинг, копии, анали
     const { Client } = await import("pg");
     const source = new Client({ connectionString: url });
     await source.connect();
+    const expenseId = "5ae336e5-7c0f-4a71-a3e9-2b88a313d180";
+    await source.query("INSERT INTO finance_expenses (id, paid_on, title, amount) VALUES ($1, '2026-11-12', 'Выезд эксперта', 1500.50)", [expenseId]);
     const dump = await backup.runDump(source);
+    await source.query("DELETE FROM finance_expenses WHERE id = $1", [expenseId]);
     await source.end();
     expect(dump.rows).toBeGreaterThan(5);
 
@@ -334,6 +337,8 @@ suite("CRM: уведомления, мониторинг, копии, анали
       expect(result.rows).toBe(dump.rows);
       const restored = await target.query<{ deal_amount: string; stage: string }>("SELECT deal_amount::text, stage FROM requests WHERE id = $1", [id]);
       expect(restored.rows[0]).toEqual({ deal_amount: "12345.67", stage: "won" });
+      const expense = await target.query("SELECT paid_on::text, title, amount::text FROM finance_expenses WHERE id = $1", [expenseId]);
+      expect(expense.rows).toEqual([{ paid_on: "2026-11-12", title: "Выезд эксперта", amount: "1500.50" }]);
       const hist = await target.query("SELECT id FROM request_history WHERE request_id = $1", [id]);
       expect(hist.rows.length).toBeGreaterThan(0);
       // Новые записи продолжают нумерацию после восстановленных.

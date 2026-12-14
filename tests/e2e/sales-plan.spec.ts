@@ -14,11 +14,11 @@ const strip = (s: string | null) => (s ?? "").replace(/ | /g, " ");
 test.beforeAll(async () => {
   await db.connect();
   for (let i = 0; i < 20; i++) {
-    const { rows } = await db.query("SELECT to_regclass('public.sales_plans') AS t");
+    const { rows } = await db.query("SELECT to_regclass('public.finance_expenses') AS t");
     if (rows[0].t) break;
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
-  await db.query("TRUNCATE sales_plans, admin_sessions, admin_login_attempts CASCADE");
+  await db.query("TRUNCATE finance_expenses, sales_plans, admin_sessions, admin_login_attempts CASCADE");
   await db.query("DELETE FROM requests WHERE created_at >= '2031-01-01'");
 });
 
@@ -45,40 +45,49 @@ test("без входа план продаж недоступен", async ({ pa
 
 test("план и факт: живые расчёты, сохранение, восстановление после перезагрузки, независимость месяцев", async ({ page }) => {
   await login(page);
-  await page.getByRole("link", { name: "План продаж" }).click();
-  await expect(page.getByRole("heading", { name: "План продаж" })).toBeVisible();
+  await page.getByRole("link", { name: "Финансы" }).click();
+  await expect(page.getByRole("heading", { name: "Финансы" })).toBeVisible();
   await page.goto(`/admin/plan-prodazh?period=${PERIOD}`);
-  await expect(page.getByText("Март 2031").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Март 2031" })).toBeVisible();
+  await page.getByRole("link", { name: "План выручки" }).click();
+  const direction = page.getByLabel("Направление", { exact: true });
+  await direction.selectOption("ocenka");
 
   await page.getByLabel("Оценка: Выручка, ₽ — план").fill("1 000 000");
   await page.getByLabel("Оценка: Продажи, шт. — план").fill("20");
   await page.getByLabel("Оценка: Лиды, шт. — план").fill("100");
+  await direction.selectOption("sud_ekspertiza");
   await page.getByLabel("Судебная экспертиза: Выручка, ₽ — план").fill("500000");
   await page.getByLabel("Судебная экспертиза: Продажи, шт. — план").fill("5");
-  // Карточки и вычисляемые значения пересчитываются без сохранения.
+  await page.getByRole("link", { name: "Обзор" }).click();
+  await expect(page.getByTestId("finance-plan")).toHaveText("—");
+  await page.getByRole("link", { name: "План выручки" }).click();
+  await direction.selectOption("overview");
+  // Итоги черновика пересчитываются без сохранения и сохраняются при переключении раздела.
   expect(strip(await page.getByTestId("kpi-revenue-plan").textContent())).toBe("1 500 000 ₽");
   await expect(page.getByTestId("kpi-sales-plan")).toHaveText("25");
   await expect(page.getByTestId("plan-save-status")).toContainText("несохранённые");
 
   // Отрицательное значение не принимается.
+  await direction.selectOption("sud_zaklyuchenie");
   await page.getByLabel("Судебное заключение: Лиды, шт. — план").fill("-3");
   await expect(page.getByText("Не может быть отрицательным")).toBeVisible();
   await expect(page.getByRole("button", { name: "Сохранить" })).toBeDisabled();
   await page.getByLabel("Судебное заключение: Лиды, шт. — план").fill("");
 
   // Ручной факт по оценке.
-  await page.getByRole("tab", { name: "Оценка" }).click();
-  await page.getByRole("radio", { name: "Вручную" }).first().check();
-  await page.getByRole("radio", { name: "Вручную" }).nth(1).check();
-  await page.getByRole("radio", { name: "Вручную" }).nth(2).check();
+  await direction.selectOption("ocenka");
+  for (const metric of ["Выручка, ₽", "Продажи, шт.", "Лиды, шт."]) {
+    await page.getByLabel(`Источник факта: ${metric}`).selectOption("manual");
+  }
   await page.getByLabel("Оценка: Выручка, ₽ — факт (вручную)").fill("1200000");
   await page.getByLabel("Оценка: Продажи, шт. — факт (вручную)").fill("25");
   await page.getByLabel("Оценка: Лиды, шт. — факт (вручную)").fill("80");
   const detail = page.getByRole("region", { name: "Направление «Оценка»" });
-  await expect(detail.getByRole("row", { name: /Средний чек/ })).toContainText("50 000");
-  await expect(detail.getByRole("row", { name: /Средний чек/ })).toContainText("48 000");
-  await expect(detail.getByRole("row", { name: /Конверсия/ })).toContainText("+11,3 п.п.");
-  await expect(detail.getByRole("row", { name: /Выручка/ })).toContainText("120,0 %");
+  await expect(detail.getByRole("term").filter({ hasText: "Средний чек" }).locator("..")).toContainText("50 000");
+  await expect(detail.getByRole("term").filter({ hasText: "Средний чек" }).locator("..")).toContainText("48 000");
+  await expect(detail.getByRole("term").filter({ hasText: "Конверсия" }).locator("..")).toContainText("+11,3 п.п.");
+  await expect(detail.getByLabel("Итоги: Выручка, ₽")).toContainText("120,0 %");
 
   await page.getByRole("button", { name: "Сохранить" }).click();
   await expect(page.getByTestId("plan-save-status")).toContainText("Сохранено");
@@ -89,13 +98,18 @@ test("план и факт: живые расчёты, сохранение, в�
   ]);
 
   await page.reload();
+  await direction.selectOption("ocenka");
   await expect(page.getByLabel("Оценка: Выручка, ₽ — план")).toHaveValue("1000000");
+  await direction.selectOption("sud_ekspertiza");
   await expect(page.getByLabel("Судебная экспертиза: Продажи, шт. — план")).toHaveValue("5");
+  await direction.selectOption("sud_zaklyuchenie");
   await expect(page.getByLabel("Судебное заключение: Выручка, ₽ — план")).toHaveValue("");
+  await direction.selectOption("overview");
   expect(strip(await page.getByTestId("kpi-revenue-fact").textContent())).toBe("1 200 000 ₽");
   await expect(page.getByTestId("kpi-conversion")).toHaveText("31,3 %");
 
   // Следующий месяц пуст; предупреждение о несохранённых изменениях при переходе.
+  await direction.selectOption("sud_zaklyuchenie");
   await page.getByLabel("Судебное заключение: Выручка, ₽ — план").fill("1");
   page.once("dialog", (dialog) => dialog.dismiss());
   await page.getByRole("link", { name: "Следующий месяц" }).click();
@@ -103,17 +117,20 @@ test("план и факт: живые расчёты, сохранение, в�
   await page.getByLabel("Судебное заключение: Выручка, ₽ — план").fill("");
   await page.getByRole("link", { name: "Следующий месяц" }).click();
   await expect(page).toHaveURL(/period=2031-04/);
+  await direction.selectOption("ocenka");
   await expect(page.getByLabel("Оценка: Выручка, ₽ — план")).toHaveValue("");
   await page.getByLabel("Оценка: Выручка, ₽ — план").fill("700000");
   await page.getByRole("button", { name: "Сохранить" }).click();
   await expect(page.getByTestId("plan-save-status")).toContainText("Сохранено");
   await page.getByRole("link", { name: "Предыдущий месяц" }).click();
+  await direction.selectOption("ocenka");
   await expect(page.getByLabel("Оценка: Выручка, ₽ — план")).toHaveValue("1000000");
 });
 
 test("ошибка сети: значения не теряются, повтор сохраняет", async ({ page }) => {
   await login(page);
-  await page.goto(`/admin/plan-prodazh?period=2031-06`);
+  await page.goto("/admin/plan-prodazh?period=2031-06&view=plan");
+  await page.getByLabel("Направление", { exact: true }).selectOption("sud_zaklyuchenie");
   await page.getByLabel("Судебное заключение: Продажи, шт. — план").fill("7");
   await page.route("**/admin/plan-prodazh**", (route) => (route.request().method() === "POST" ? route.abort() : route.continue()));
   await page.getByRole("button", { name: "Сохранить" }).click();
@@ -142,13 +159,14 @@ test("автоматический факт из оплаченных заяво
   const unclassified = await insert("", false);
 
   await login(page);
-  await page.goto("/admin/plan-prodazh?period=2031-05");
+  await page.goto("/admin/plan-prodazh?period=2031-05&view=plan");
   expect(strip(await page.getByTestId("kpi-revenue-fact").textContent())).toBe("250 000 ₽");
   await expect(page.getByTestId("kpi-sales-fact")).toHaveText("1");
   await expect(page.getByTestId("kpi-leads-fact")).toHaveText("1");
   await expect(page.getByText(/Без направления за месяц: заявок — 1/)).toBeVisible();
-  await page.getByRole("tab", { name: "Судебная экспертиза" }).click();
-  await expect(page.getByText("Число таких оплаченных заявок").first()).toBeVisible();
+  await page.getByLabel("Направление", { exact: true }).selectOption("sud_ekspertiza");
+  await page.getByText("Источники и сравнение", { exact: true }).nth(1).click();
+  await expect(page.getByText(/Число таких оплаченных заявок/)).toBeVisible();
 
   await page.goto(`/admin/zayavki/${unclassified}`);
   await page.getByLabel("Направление (план продаж)").selectOption("sud_zaklyuchenie");
@@ -156,20 +174,102 @@ test("автоматический факт из оплаченных заяво
   await expect(page.getByText("Изменения сохранены.")).toBeVisible();
   const { rows } = await db.query("SELECT direction_id FROM requests WHERE id = $1", [unclassified]);
   expect(rows[0].direction_id).toBe("sud_zaklyuchenie");
-  await page.goto("/admin/plan-prodazh?period=2031-05");
+  await page.goto("/admin/plan-prodazh?period=2031-05&view=plan");
   await expect(page.getByText(/Без направления за месяц/)).toHaveCount(0);
   await expect(page.getByTestId("kpi-leads-fact")).toHaveText("2");
 });
 
+test("расходы, маржа и динамика за выбранный месяц помещаются на экране", async ({ page }) => {
+  const period = "2031-07";
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await db.query(`INSERT INTO sales_plans
+    (period, direction_id, revenue_plan, revenue_fact, revenue_fact_source)
+    VALUES ('2031-07-01', 'ocenka', 10000, 8000, 'manual')`);
+  await login(page);
+  await page.goto(`/admin/plan-prodazh?period=${period}`);
+  await expect(page.getByTestId("finance-revenue")).toHaveText("8 000 ₽");
+  await expect(page.getByTestId("finance-plan")).toHaveText("10 000 ₽");
+  const noScroll = async () => {
+    const overflow = await page.evaluate(() => ({
+      width: document.documentElement.scrollWidth - innerWidth,
+      height: document.documentElement.scrollHeight - innerHeight,
+    }));
+    expect(overflow.width).toBeLessThanOrEqual(1);
+    expect(overflow.height).toBeLessThanOrEqual(1);
+  };
+  await noScroll();
+
+  const expenses = page.getByRole("link", { name: "Расходы", exact: true });
+  await expenses.click();
+  await page.getByRole("button", { name: "Добавить расход" }).click();
+  await page.getByLabel("За что заплатили").fill("Выезд эксперта");
+  await page.getByLabel("Дата оплаты").fill("2031-07-11");
+  await page.getByLabel("Сумма, ₽").fill("2500,50");
+  await page.getByRole("button", { name: "Сохранить расход" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Расход добавлен." })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Расходы за месяц" })).toContainText("Выезд эксперта");
+
+  await page.getByRole("link", { name: "Обзор", exact: true }).click();
+  await expect(page.getByTestId("finance-expenses")).toHaveText("2 500,5 ₽");
+  await expect(page.getByTestId("finance-margin")).toHaveText("5 499,5 ₽");
+  await expect(page.getByText("68,7 % от выручки")).toBeVisible();
+  const historyLink = page.getByRole("link", { name: "Динамика", exact: true });
+  await historyLink.click();
+  await expect(historyLink).toHaveAttribute("aria-current", "page");
+  const june = page.getByRole("region", { name: "Динамика", exact: true }).getByRole("button", { name: "Июнь 2031" });
+  await june.click();
+  await expect(june).toHaveAttribute("aria-pressed", "true");
+
+  await expenses.click();
+  await page.getByRole("button", { name: "Изменить расход «Выезд эксперта»" }).click();
+  await page.getByLabel("Сумма, ₽").fill("9000");
+  await page.getByRole("button", { name: "Сохранить расход" }).click();
+  await expect(page.getByText("Расход сохранён.")).toBeVisible();
+  const overviewLink = page.getByRole("link", { name: "Обзор", exact: true });
+  await overviewLink.click();
+  await expect(overviewLink).toHaveAttribute("aria-current", "page");
+  await expect(page.getByTestId("finance-margin")).toHaveText("-1 000 ₽");
+  await page.getByRole("link", { name: "Следующий месяц" }).click();
+  await expect(page).toHaveURL(/period=2031-08$/);
+  await expect(page.getByTestId("finance-expenses")).toHaveText("0 ₽");
+  await expect(page.getByText("Выручка минус расходы")).toBeVisible();
+
+  await page.getByRole("link", { name: "Предыдущий месяц" }).click();
+  await expenses.click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Удалить расход «Выезд эксперта»" }).click();
+  await expect(page.getByText("Расходов за этот месяц пока нет.")).toBeVisible();
+  await expect(page.getByText("Расход удалён.")).toBeVisible();
+  await noScroll();
+
+  for (let i = 1; i <= 6; i++) {
+    await db.query("INSERT INTO finance_expenses (id, paid_on, title, amount) VALUES ($1, $2, $3, 10)", [randomUUID(), `2031-07-0${i}`, `Расход ${i}`]);
+  }
+  await page.reload();
+  await expect(page.getByRole("list", { name: "Расходы за месяц" }).getByRole("listitem")).toHaveCount(4);
+  await noScroll();
+  await page.setViewportSize({ width: 360, height: 740 });
+  await noScroll();
+  await page.getByRole("link", { name: "Дальше" }).click();
+  await expect(page.getByRole("list", { name: "Расходы за месяц" }).getByRole("listitem")).toHaveCount(2);
+  await expect(page.getByText("Расход 1", { exact: true })).toBeVisible();
+});
+
 test.describe("телефон 360 px", () => {
   test.use({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true });
-  test("страница без горизонтальной прокрутки, таблица прокручивается внутри, ввод работает", async ({ page }) => {
+  test("на обзоре и в редакторе нет прокрутки, ввод доступен", async ({ page }) => {
     await login(page);
     await page.goto(`/admin/plan-prodazh?period=${PERIOD}`);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
-    await page.getByRole("tab", { name: "Судебное заключение" }).click();
+    const noScroll = async () => {
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+      expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(1);
+    };
+    await noScroll();
+    await page.getByRole("link", { name: "План выручки", exact: true }).click();
+    await page.getByLabel("Направление", { exact: true }).selectOption("sud_zaklyuchenie");
+    await page.getByRole("button", { name: "Лиды", exact: true }).click();
     await page.getByLabel("Судебное заключение: Лиды, шт. — план").fill("40");
-    await expect(page.getByRole("button", { name: "Сохранить" })).toBeInViewport();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+    await expect(page.getByRole("button", { name: "Сохранить", exact: true })).toBeInViewport();
+    await noScroll();
   });
 });

@@ -58,7 +58,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
             ) : <CrmBrand />}
           </div>
         </header>
-        <main id="main" className="pb-12">
+        <main id="main" className="pb-12 [&:has(>.finance-workspace)]:pb-2 sm:[&:has(>.finance-workspace)]:pb-4">
           {children}
         </main>
       </div>

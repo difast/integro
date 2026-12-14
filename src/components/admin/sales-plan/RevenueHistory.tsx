@@ -1,111 +1,88 @@
-import { computeMetrics, formatPercent, formatRub, type DirectionMetrics } from "@/lib/sales-plan/calc";
-import { periodShortLabel } from "@/lib/sales-plan/period";
-import type { HistoryMonth } from "@/lib/sales-plan/repository";
+"use client";
 
-const palette = ["bg-dark", "bg-bronze", "bg-steel"];
+import { useState } from "react";
+import { formatRub } from "@/lib/sales-plan/calc";
+import { margin } from "@/lib/sales-plan/finance";
+import { periodLabel, periodShortLabel } from "@/lib/sales-plan/period";
 
-/** Динамика фактической выручки по месяцам — только по сохранённым планам и данным CRM, без примерных значений. */
-export function RevenueHistory({ history, directions }: { history: HistoryMonth[]; directions: { id: string; title: string }[] }) {
-  const months = history.map((m) => {
-    const byDir = Object.fromEntries(
-      directions.map((d) => [d.id, m.plans[d.id] || m.auto[d.id] ? computeMetrics(m.plans[d.id] ?? defaultInput, m.auto[d.id] ?? null) : null]),
-    ) as Record<string, DirectionMetrics | null>;
-    const revenue = directions.map((d) => byDir[d.id]?.revenue.fact ?? 0);
-    const plan = directions.reduce((s, d) => s + (byDir[d.id]?.revenue.plan ?? 0), 0);
-    return { period: m.period, revenue, total: revenue.reduce((a, b) => a + b, 0), plan, byDir };
-  });
-  const withData = months.filter((m) => m.total > 0 || m.plan > 0);
-  const max = Math.max(1, ...months.map((m) => Math.max(m.total, m.plan)));
+export type FinanceMonth = { period: string; plan: number | null; revenue: number | null; expenses: number };
+
+const series = [
+  { id: "plan", label: "План выручки", color: "border border-dashed border-bronze-deep bg-mist" },
+  { id: "revenue", label: "Выручка", color: "bg-dark" },
+  { id: "expenses", label: "Расходы", color: "bg-steel" },
+] as const;
+
+const scaleFormat = new Intl.NumberFormat("ru-RU", { notation: "compact", maximumFractionDigits: 1 });
+
+export function RevenueHistory({ history, extended = false }: { history: FinanceMonth[]; extended?: boolean }) {
+  const [older, setOlder] = useState(false);
+  const months = older ? history.slice(0, -6) : history.slice(-6);
+  const [active, setActive] = useState<string | null>(null);
+  const selected = months.find((month) => month.period === active) ?? months.at(-1)!;
+  const max = Math.max(...months.flatMap((month) => series.map(({ id }) => month[id] ?? 0)));
+  const step = 10 ** Math.floor(Math.log10(max || 1));
+  const ceiling = Math.ceil(max / step) * step || 1;
 
   return (
-    <section aria-labelledby="plan-history" className="mt-10">
-      <h2 id="plan-history" className="text-[1.125rem]">
-        Динамика фактической выручки за 12 месяцев
-      </h2>
-      {withData.length === 0 ? (
-        <p className="mt-2 rounded-[var(--radius-card)] bg-white px-4 py-4 text-[0.875rem] text-muted">
-          Пока нет сохранённых данных о выручке. График появится после ввода плана или фактов либо после оплат в CRM.
-        </p>
-      ) : (
-        <div className="mt-2 rounded-[var(--radius-card)] bg-white p-4 sm:p-5">
-          <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[0.75rem] text-muted">
-            {directions.map((d, i) => (
-              <li key={d.id} className="inline-flex items-center gap-1.5">
-                <span aria-hidden="true" className={`h-2.5 w-2.5 rounded-sm ${palette[i % palette.length]}`} />
-                {d.title}
-              </li>
+    <div className="crm-panel p-3 sm:p-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <h2 className="text-base font-semibold text-ink">Динамика по месяцам</h2>
+        {extended ? (
+          <div className="flex flex-wrap gap-1" aria-label="Период графика">
+            {[false, true].map((value) => (
+              <button key={String(value)} type="button" aria-pressed={older === value} onClick={() => setOlder(value)} className="rounded-md px-2 py-1.5 text-xs text-ink hover:bg-mist aria-pressed:bg-mist aria-pressed:font-semibold">
+                {value ? "Предыдущие 6 мес." : "Последние 6 мес."}
+              </button>
             ))}
-            <li className="inline-flex items-center gap-1.5">
-              <span aria-hidden="true" className="h-0 w-3 border-t-2 border-dashed border-danger" />
-              План
-            </li>
-          </ul>
-          <div className="mt-4 overflow-x-auto">
-            <ol className="flex h-48 min-w-[600px] items-end gap-2" aria-label="Фактическая выручка по месяцам">
-              {months.map((m) => (
-                <li key={m.period} className="flex h-full flex-1 flex-col items-center justify-end gap-1">
-                  <span className="relative flex w-full flex-1 items-end justify-center">
-                    {m.plan > 0 ? (
-                      <span aria-hidden="true" className="absolute inset-x-0 border-t-2 border-dashed border-danger" style={{ bottom: `${(m.plan / max) * 100}%` }} />
-                    ) : null}
-                    <span className="flex w-full max-w-10 flex-col-reverse" style={{ height: `${(m.total / max) * 100}%` }} title={`${periodShortLabel(m.period)}: ${formatRub(m.total)}`}>
-                      {m.revenue.map((value, i) =>
-                        value > 0 ? <span key={i} className={palette[i % palette.length]} style={{ height: `${(value / Math.max(m.total, 1)) * 100}%` }} /> : null,
-                      )}
-                    </span>
-                  </span>
-                  <span className="text-[0.6875rem] text-muted">{periodShortLabel(m.period)}</span>
-                </li>
-              ))}
-            </ol>
           </div>
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full min-w-[560px] text-[0.8125rem]">
-              <thead className="border-b border-line text-muted">
-                <tr>
-                  <th className="px-2 py-1.5 text-left font-medium">Месяц</th>
-                  {directions.map((d) => (
-                    <th key={d.id} className="px-2 py-1.5 text-right font-medium">
-                      {d.title}
-                    </th>
-                  ))}
-                  <th className="px-2 py-1.5 text-right font-medium">Всего</th>
-                  <th className="px-2 py-1.5 text-right font-medium">Выполнение</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {withData
-                  .slice()
-                  .reverse()
-                  .map((m) => (
-                    <tr key={m.period}>
-                      <td className="px-2 py-1.5 text-ink">{periodShortLabel(m.period)}</td>
-                      {directions.map((d) => (
-                        <td key={d.id} className="px-2 py-1.5 text-right tabular-nums">
-                          {formatRub(m.byDir[d.id]?.revenue.fact ?? null)}
-                        </td>
-                      ))}
-                      <td className="px-2 py-1.5 text-right font-medium tabular-nums">{formatRub(m.total)}</td>
-                      <td className="px-2 py-1.5 text-right tabular-nums">{formatPercent(m.plan > 0 ? (m.total / m.plan) * 100 : null)}</td>
-                    </tr>
-                  ))}
-              </tbody>
-            </table>
-          </div>
+        ) : null}
+      </div>
+      <div className="my-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
+        {series.map(({ id, label, color }) => <span key={id} className="inline-flex items-center gap-1.5"><span aria-hidden="true" className={`h-2.5 w-2.5 rounded-sm ${color}`} />{label}</span>)}
+      </div>
+
+      <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-1.5 sm:gap-x-3">
+        <div aria-hidden="true" className="flex h-20 flex-col justify-between text-right text-[0.625rem] leading-none tabular-nums text-muted sm:h-32 sm:text-xs">
+          <span>{max > 0 ? `${scaleFormat.format(ceiling)} ₽` : ""}</span>
+          <span>{max > 0 ? `${scaleFormat.format(ceiling / 2)} ₽` : ""}</span>
+          <span>0 ₽</span>
         </div>
-      )}
-    </section>
+        <div className="relative grid grid-cols-6">
+          {max === 0 ? <p className="pointer-events-none absolute inset-x-0 top-7 z-10 text-center text-xs text-muted">За этот период суммы не внесены</p> : null}
+          <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 flex h-20 flex-col justify-between sm:h-32">
+            <span className="border-t border-line" /><span className="border-t border-line" /><span className="border-t border-line" />
+          </div>
+          {months.map((month) => (
+            <button
+              key={month.period}
+              type="button"
+              aria-label={periodLabel(month.period)}
+              aria-pressed={selected.period === month.period}
+              onClick={() => setActive(month.period)}
+              className="relative min-w-0 rounded-sm px-0.5 text-[0.625rem] text-muted hover:bg-mist/70 aria-pressed:bg-mist/70 aria-pressed:font-semibold aria-pressed:text-ink sm:px-2 sm:text-xs"
+            >
+              <span aria-hidden="true" className="flex h-20 items-end justify-center gap-px sm:h-32 sm:gap-1">
+                {series.map(({ id, color }) => {
+                  const value = month[id] ?? 0;
+                  return <span key={id} className={`w-1/4 max-w-7 rounded-t-sm ${value > 0 ? color : ""}`} style={{ height: value > 0 ? `max(2px, ${(value / ceiling) * 100}%)` : 0 }} />;
+                })}
+              </span>
+              <span className="block py-1.5">{periodShortLabel(month.period)}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <dl aria-live="polite" className="mt-2 grid grid-cols-4 gap-x-2 gap-y-1.5 border-t border-line pt-2 text-[0.6875rem] sm:gap-x-3 sm:text-xs">
+        <div className="col-span-full font-medium text-ink">{periodLabel(selected.period)}</div>
+        {[...series.map(({ id, label }) => ({ label, amount: selected[id] })), { label: "Маржа", amount: margin(selected.revenue, selected.expenses).amount }].map(({ label, amount }) => (
+          <div key={label} className="min-w-0">
+            <dt className="text-muted">{label}</dt>
+            <dd className="break-words font-semibold tabular-nums text-ink">{formatRub(amount, true)}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
   );
 }
-
-const defaultInput = {
-  revenuePlan: null,
-  salesPlan: null,
-  leadsPlan: null,
-  revenueFact: null,
-  salesFact: null,
-  leadsFact: null,
-  revenueSource: "auto" as const,
-  salesSource: "auto" as const,
-  leadsSource: "auto" as const,
-};

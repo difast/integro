@@ -33,6 +33,7 @@ export const BACKUP_TABLES = [
   "system_events",
   "backup_runs",
   "sales_plans",
+  "finance_expenses",
   "marketing_links",
   "marketing_link_clicks",
 ] as const;
