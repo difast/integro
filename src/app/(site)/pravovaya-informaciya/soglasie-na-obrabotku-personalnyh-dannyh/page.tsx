@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { legalDocuments } from "@/config/legal";
+import { legalDocuments, sitePrivacyRevisionDate } from "@/config/legal";
 import { pageMetadata } from "@/lib/metadata";
 import { ConsentBody } from "@/content/legal/consent";
 import { Clause, Items, LegalDocument, type LegalSectionData } from "@/components/legal/LegalDocument";
@@ -63,6 +63,7 @@ export default function ConsentPage() {
   return (
     <LegalDocument
       title={doc.title}
+      revisionDate={sitePrivacyRevisionDate}
       lead="Согласие, которое даёт посетитель сайта при отправке заявки через форму."
       sections={sections}
     />

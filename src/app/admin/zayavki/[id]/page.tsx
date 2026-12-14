@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Download, Mail, MessageSquare, Paperclip, Phone } from "lucide-react";
+import { ArrowLeft, Mail, MessageSquare, Phone } from "lucide-react";
 import { requireAdminPage } from "@/lib/admin/auth";
 import { describeDbError } from "@/lib/db";
 import { formatMoscowDateTime } from "@/lib/requests/csv";
@@ -10,8 +10,6 @@ import { describeAttribution } from "@/lib/requests/attribution";
 import { channelLabel, paymentLabel, stageLabel } from "@/lib/requests/funnel";
 import { listRequestHistory, type HistoryRecord } from "@/lib/requests/history";
 import { requestNumberOf } from "@/lib/requests/number";
-import { listRequestFiles, type RequestFileInfo } from "@/lib/requests/files";
-import { formatFileSize } from "@/lib/request-files";
 import { getRequest, listAssignees, listLossReasons, type LossReason, type RequestRecord } from "@/lib/requests/repository";
 import { statusLabel } from "@/lib/requests/statuses";
 import { DeleteRequest } from "@/components/admin/RequestEditor";
@@ -62,16 +60,14 @@ export default async function AdminRequestPage({ params, searchParams }: Props) 
   let reasons: LossReason[] = [];
   let assignees: string[] = [];
   let directions: SalesDirection[] = [];
-  let files: RequestFileInfo[] = [];
   try {
     request = await getRequest(id);
     if (request)
-      [history, reasons, assignees, directions, files] = await Promise.all([
+      [history, reasons, assignees, directions] = await Promise.all([
         listRequestHistory(request.id),
         listLossReasons(true),
         listAssignees(),
         listDirections(),
-        listRequestFiles(request.id),
       ]);
   } catch (error) {
     console.error("[admin] failed to load request:", describeDbError(error));
@@ -145,7 +141,7 @@ export default async function AdminRequestPage({ params, searchParams }: Props) 
         <div className="min-w-0 space-y-4 xl:col-span-6">
           <section aria-labelledby="request-message" className="crm-panel p-4 sm:p-6">
             <h2 id="request-message" className="crm-panel-heading">Текст обращения</h2>
-            <p className="mt-3 whitespace-pre-wrap wrap-anywhere text-ink">{request.message}</p>
+            <p className="mt-3 whitespace-pre-wrap wrap-anywhere text-ink">{request.message || "Описание не указано."}</p>
           </section>
           <section aria-labelledby="request-data" className="crm-panel p-4 sm:p-6">
             <h2 id="request-data" className="crm-panel-heading">Данные заявки</h2>
@@ -158,35 +154,6 @@ export default async function AdminRequestPage({ params, searchParams }: Props) 
               ))}
             </dl>
           </section>
-          {files.length > 0 ? (
-            <section aria-labelledby="request-files" className="crm-panel p-4 sm:p-6">
-              <h2 id="request-files" className="crm-panel-heading">
-                Файлы клиента ({files.length})
-              </h2>
-              <ul className="mt-4 divide-y divide-line border-t border-line">
-                {files.map((file) => (
-                  <li key={file.id} className="flex items-center gap-3 py-3">
-                    <Paperclip aria-hidden="true" className="h-4 w-4 shrink-0 text-muted" />
-                    <span className="min-w-0 flex-1 break-all text-ink">{file.name}</span>
-                    <span className="shrink-0 text-[0.875rem] text-muted">{formatFileSize(file.size)}</span>
-                    {/* Обычная ссылка, а не Link: файл отдаётся как вложение, предзагрузка не нужна. */}
-                    <a
-                      href={`/api/admin/requests/${request.id}/files/${file.id}`}
-                      download
-                      className="inline-flex min-h-11 shrink-0 items-center gap-1.5 text-[0.9375rem] font-medium text-link"
-                      aria-label={`Скачать ${file.name}`}
-                    >
-                      <Download aria-hidden="true" className="h-4 w-4" />
-                      Скачать
-                    </a>
-                  </li>
-                ))}
-              </ul>
-              <p className="mt-3 text-[0.8125rem] text-muted">
-                Файлы прислал клиент: открывайте их с той же осторожностью, что и вложения в письмах.
-              </p>
-            </section>
-          ) : null}
         </div>
 
         <div className="min-w-0 space-y-4 xl:col-span-6">

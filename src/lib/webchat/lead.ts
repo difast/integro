@@ -88,7 +88,7 @@ export function advanceWebLead(
   };
   if (question.clarification) return { draft, text: answer };
   if (draft.described) draft.step = draft.email || draft.phone ? "confirm" : "contact";
-  const errors = validateRequest({ ...draft, name: draft.name || "Посетитель сайта" }, true);
+  const errors = validateRequest({ ...draft, name: draft.name || "Посетитель сайта" }, true, "chat");
   if (errors.email || errors.phone) draft.step = draft.described ? "contact" : "task";
   if (errors.message) draft.step = "task";
 

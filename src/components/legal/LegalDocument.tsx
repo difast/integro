@@ -16,6 +16,7 @@ type LegalDocumentProps = {
   sections: LegalSectionData[];
   /** Показывать дату редакции юридических документов */
   showRevision?: boolean;
+  revisionDate?: string;
 };
 
 /** Пункт документа с номером: «1.1. Текст». */
@@ -66,14 +67,14 @@ function Toc({ sections }: { sections: LegalSectionData[] }) {
   );
 }
 
-export function LegalDocument({ title, lead, sections, showRevision = true }: LegalDocumentProps) {
+export function LegalDocument({ title, lead, sections, showRevision = true, revisionDate = company.legalRevisionDate }: LegalDocumentProps) {
   return (
     <>
       <PageHeader
         title={title}
         crumbs={[{ label: "Правовая информация", href: legalIndexPath }, { label: title }]}
         lead={lead}
-        meta={showRevision ? <>Редакция от {company.legalRevisionDate}</> : undefined}
+        meta={showRevision ? <>Редакция от {revisionDate}</> : undefined}
       />
 
       <div className="container-page mt-10 grid gap-4 lg:mt-14 lg:grid-cols-12 lg:gap-6">

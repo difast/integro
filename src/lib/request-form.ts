@@ -8,7 +8,7 @@ export type RequestFields = {
   message: string;
 };
 
-export type RequestFieldName = keyof RequestFields | "consent" | "files";
+export type RequestFieldName = keyof RequestFields | "consent";
 
 export type RequestFormState = {
   status: "idle" | "success" | "error";
@@ -43,18 +43,20 @@ export function isValidPhone(phone: string): boolean {
 export function validateRequest(
   values: Omit<RequestFields, "service">,
   consent: boolean,
+  source: "form" | "chat" = "form",
 ): Partial<Record<RequestFieldName, string>> {
   const errors: Partial<Record<RequestFieldName, string>> = {};
   if (values.name.length < 2) errors.name = "Укажите, как к вам обращаться";
   else if (values.name.length > limits.name) errors.name = `Не более ${limits.name} символов`;
 
   if (values.phone && !isValidPhone(values.phone)) errors.phone = "Проверьте номер телефона";
+  if (!values.phone && source === "form") errors.phone = "Укажите номер телефона";
+  if (!values.phone && !values.email && source === "chat") errors.phone = "Укажите телефон или электронную почту для ответа";
   if (values.email && (!EMAIL_RE.test(values.email) || values.email.length > limits.email)) {
     errors.email = "Проверьте адрес электронной почты";
   }
-  if (!values.phone && !values.email) errors.phone = "Укажите телефон или электронную почту для ответа";
 
-  if (values.message.length < 10) errors.message = "Кратко опишите задачу (не менее 10 символов)";
+  if (source === "chat" && values.message.length < 10) errors.message = "Кратко опишите задачу (не менее 10 символов)";
   else if (values.message.length > limits.message) errors.message = `Не более ${limits.message} символов`;
 
   if (!consent) errors.consent = "Необходимо согласие на обработку персональных данных";

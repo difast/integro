@@ -32,6 +32,7 @@ type Updates = {
 const OPEN_INTERVAL = 3_000;
 const CLOSED_INTERVAL = 25_000;
 const AUTO_OPEN_DELAY = 5_000;
+const AUTO_CLOSE_DELAY = 5_000;
 const MAX_BACKOFF = 30_000;
 const MAX_LENGTH = 2000;
 const DRAFT_KEY = "integro-webchat-draft";
@@ -77,7 +78,8 @@ export function WebChatWidget({ workingHours, policyHref }: { workingHours: stri
   const isAdmin = pathname?.startsWith("/admin");
   const cookieAccepted = useCookieNoticeAccepted();
   const [ready, setReady] = useState(false);
-  const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState<"closed" | "preview" | "active">("closed");
+  const open = mode !== "closed";
   const [hasDialog, setHasDialog] = useState<boolean | null>(null);
   const [automated, setAutomated] = useState(false);
   const [canSubmit, setCanSubmit] = useState(false);
@@ -115,7 +117,7 @@ export function WebChatWidget({ workingHours, policyHref }: { workingHours: stri
     } catch {
       // Без доступа к хранилищу флаг всё равно действует до ухода со страницы.
     }
-    setOpen(true);
+    setMode(manual ? "active" : "preview");
     setUnread(0);
     setLoading(!loaded.current);
   }, []);
@@ -132,6 +134,18 @@ export function WebChatWidget({ workingHours, policyHref }: { workingHours: stri
     }, Math.max(0, AUTO_OPEN_DELAY - performance.now()));
     return () => window.clearTimeout(autoOpen);
   }, [automated, isAdmin, openChat]);
+
+  useEffect(() => {
+    if (mode !== "preview") return;
+    const autoClose = window.setTimeout(() => {
+      setMode((current) => current === "preview" ? "closed" : current);
+    }, AUTO_CLOSE_DELAY);
+    return () => window.clearTimeout(autoClose);
+  }, [mode]);
+
+  function keepChatOpen() {
+    setMode((current) => current === "preview" ? "active" : current);
+  }
 
   const hasDialogRef = useRef(hasDialog);
   useEffect(() => {
@@ -270,7 +284,7 @@ export function WebChatWidget({ workingHours, policyHref }: { workingHours: stri
   // Esc закрывает окно.
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMode("closed");
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
@@ -418,6 +432,9 @@ export function WebChatWidget({ workingHours, policyHref }: { workingHours: stri
       {open ? (
         <div
           ref={panelRef}
+          onPointerDown={keepChatOpen}
+          onFocusCapture={keepChatOpen}
+          onWheel={keepChatOpen}
           role="dialog"
           aria-modal="false"
           aria-labelledby="webchat-title"
@@ -436,7 +453,7 @@ export function WebChatWidget({ workingHours, policyHref }: { workingHours: stri
             </span>
             <button
               type="button"
-              onClick={() => setOpen(false)}
+              onClick={() => setMode("closed")}
               aria-label="Свернуть чат"
               className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white/80 hover:bg-white/10 hover:text-white"
             >
@@ -491,7 +508,7 @@ export function WebChatWidget({ workingHours, policyHref }: { workingHours: stri
                       m.from === "visitor" ? "rounded-br-[4px] bg-dark text-white" : "rounded-bl-[4px] bg-mist text-ink"
                     } ${m.state === "failed" ? "opacity-70" : ""}`}
                   >
-                    {m.from === "consultant" ? renderConsultantLinks(m.text, () => setOpen(false)) : m.text}
+                    {m.from === "consultant" ? renderConsultantLinks(m.text, () => setMode("closed")) : m.text}
                   </div>
                   <span className="mt-0.5 inline-flex items-center gap-1 px-1 text-[0.6875rem] text-muted">
                     {m.state === "sending" ? (
@@ -550,9 +567,9 @@ export function WebChatWidget({ workingHours, policyHref }: { workingHours: stri
                     {webLeadConfirm}
                   </button>
                 ) : (
-                  <Link href="/kontakty#zayavka" onClick={() => setOpen(false)} className="text-link">Форма заявки</Link>
+                  <Link href="/kontakty#zayavka" onClick={() => setMode("closed")} className="text-link">Форма заявки</Link>
                 )}
-                <Link href="/kontakty" onClick={() => setOpen(false)} className="text-link">Контакты</Link>
+                <Link href="/kontakty" onClick={() => setMode("closed")} className="text-link">Контакты</Link>
               </div>
             ) : null}
             {notice ? (

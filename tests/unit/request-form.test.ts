@@ -7,12 +7,17 @@ const ok = { name: "Иван", phone: "+7 (999) 123-45-67", email: "", message: 
 describe("validateRequest", () => {
   it("accepts a valid request", () => {
     expect(validateRequest(ok, true)).toEqual({});
-    expect(validateRequest({ ...ok, phone: "", email: "ivan@example.ru" }, true)).toEqual({});
+    expect(validateRequest({ ...ok, message: "" }, true)).toEqual({});
+    expect(validateRequest({ ...ok, message: "Залив" }, true)).toEqual({});
   });
 
-  it("requires name, contact, message and consent", () => {
+  it("requires a phone even when email is provided", () => {
+    expect(validateRequest({ ...ok, phone: "", email: "ivan@example.ru" }, true)).toEqual({ phone: "Укажите номер телефона" });
+  });
+
+  it("requires name, phone and consent", () => {
     const errors = validateRequest({ name: "И", phone: "", email: "", message: "коротко" }, false);
-    expect(Object.keys(errors).sort()).toEqual(["consent", "message", "name", "phone"]);
+    expect(Object.keys(errors).sort()).toEqual(["consent", "name", "phone"]);
   });
 
   it("checks phone characters and length", () => {

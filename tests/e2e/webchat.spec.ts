@@ -220,3 +220,59 @@ test.describe("телефон", () => {
     expect(box.x + box.width).toBeLessThanOrEqual(360);
   });
 });
+
+
+test("автоприветствие сворачивается через пять секунд, при ручном открытии чат остаётся", async ({ browser, baseURL }) => {
+  const { page, context } = await visitorPage(browser, baseURL!);
+  try {
+    const start = new Date("2026-12-14T12:00:00Z");
+    await page.clock.install({ time: start });
+    await page.clock.pauseAt(new Date(+start + 2_000));
+    await page.route("**/api/webchat", (route) => route.fulfill({ json: { dialog: false, automated: true } }));
+    await page.goto("/");
+    const panel = page.getByTestId("webchat-panel");
+    const launcher = page.getByTestId("webchat-launcher");
+
+    const poll = page.waitForResponse((response) => response.url().endsWith("/api/webchat"));
+    await page.clock.runFor(2_000);
+    await poll;
+    await expect(panel).toHaveCount(0);
+    await page.clock.runFor(3_050);
+    await expect(panel).toBeVisible();
+    await page.clock.runFor(4_850);
+    await expect(panel).toBeVisible();
+    await page.clock.runFor(200);
+    await expect(panel).toHaveCount(0);
+    await expect(launcher).toBeVisible();
+
+    await launcher.focus();
+    await page.keyboard.press("Enter");
+    await expect(panel).toBeVisible();
+    await page.clock.runFor(6_000);
+    await expect(panel).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
+test("ввод сообщения отменяет автосворачивание открытого приветствия", async ({ browser, baseURL }) => {
+  const { page, context } = await visitorPage(browser, baseURL!);
+  try {
+    const start = new Date("2026-12-14T12:00:00Z");
+    await page.clock.install({ time: start });
+    await page.clock.pauseAt(new Date(+start + 2_000));
+    await page.route("**/api/webchat", (route) => route.fulfill({ json: { dialog: false, automated: true } }));
+    await page.goto("/");
+    const poll = page.waitForResponse((response) => response.url().endsWith("/api/webchat"));
+    await page.clock.runFor(2_000);
+    await poll;
+    await page.clock.runFor(3_050);
+    const input = page.getByLabel("Сообщение консультанту");
+    await input.fill("У меня вопрос");
+    await page.clock.runFor(6_000);
+    await expect(input).toBeVisible();
+    await expect(input).toHaveValue("У меня вопрос");
+  } finally {
+    await context.close();
+  }
+});

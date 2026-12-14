@@ -54,6 +54,7 @@ test("помощник: результат, переход к заявке и к
 
   const name = `Помощник ${Date.now()}`;
   await dialog.getByLabel("Как к вам обращаться").fill(name);
+  await dialog.getByLabel("Телефон").fill("+7 900 111-22-33");
   await dialog.getByLabel("Эл. почта").fill("helper@example.ru");
   await dialog.getByLabel("Опишите задачу").fill("Обоснование стоимости строительных работ");
   await dialog.getByRole("checkbox").check();
@@ -155,7 +156,7 @@ test("форма: ошибки проверяются в браузере, бе�
 
   await expect(page.getByRole("alert").filter({ hasText: "Проверьте заполнение формы." })).toBeVisible();
   await expect(page.getByText("Проверьте номер телефона")).toBeVisible();
-  await expect(page.getByText(/не менее 10 символов/)).toBeVisible();
+  await expect(page.getByLabel("Опишите задачу")).not.toHaveAttribute("aria-invalid", "true");
   await expect(page.getByText("Необходимо согласие на обработку персональных данных")).toBeVisible();
   await expect(page.getByLabel("Телефон")).toBeFocused();
   await expect(page.getByLabel("Как к вам обращаться")).toHaveValue("Тест Клиентской Проверки");

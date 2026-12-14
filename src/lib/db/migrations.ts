@@ -566,4 +566,12 @@ export const migrations: Migration[] = [
       INSERT INTO app_settings (key, value) VALUES ('weekly_digest_start', to_jsonb(now()));
     `,
   },
+  {
+    id: "016_remove_request_files_and_allow_empty_description",
+    sql: `
+      DROP TABLE request_files;
+      ALTER TABLE requests DROP CONSTRAINT requests_message_check;
+      ALTER TABLE requests ADD CONSTRAINT requests_message_check CHECK (char_length(message) <= 3000);
+    `,
+  },
 ];

@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { company } from "@/config/company";
-import { legalDocumentList, legalIndexPath } from "@/config/legal";
+import { sitePrivacyRevisionDate, legalDocumentList, legalIndexPath } from "@/config/legal";
 import { pageMetadata } from "@/lib/metadata";
 import { PageHeader } from "@/components/layout/PageHeader";
 
@@ -19,7 +18,7 @@ export default function LegalIndexPage() {
         title="Правовая информация"
         crumbs={[{ label: "Правовая информация" }]}
         lead="Официальные сведения об организации и документы об обработке персональных данных на сайте."
-        meta={<>Редакция документов от {company.legalRevisionDate}</>}
+        meta={<>Последнее обновление документов от {sitePrivacyRevisionDate}</>}
       />
       <section aria-label="Документы" className="container-page mt-10 lg:mt-14">
         <ul className="grid gap-4 md:grid-cols-3">

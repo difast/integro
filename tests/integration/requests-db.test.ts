@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { migrations } from "@/lib/db/migrations";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 /**
@@ -53,6 +54,25 @@ suite("requests database", () => {
     await db.ensureSchema();
     const rows = await db.query<{ id: string }>("SELECT id FROM schema_migrations");
     expect(rows.map((row) => row.id)).toContain("001_requests_and_admin");
+  });
+
+  it("removes legacy attachments and allows empty descriptions without deleting requests", async () => {
+    const migration = migrations.find(({ id }) => id === "016_remove_request_files_and_allow_empty_description")!;
+    await db.withTransaction(async (client) => {
+      await client.query(`
+        CREATE TEMP TABLE requests (id integer PRIMARY KEY, message text NOT NULL
+          CONSTRAINT requests_message_check CHECK (char_length(message) BETWEEN 1 AND 3000)) ON COMMIT DROP;
+        CREATE TEMP TABLE request_files (id integer PRIMARY KEY, request_id integer REFERENCES requests(id)) ON COMMIT DROP;
+        INSERT INTO requests VALUES (1, 'Старая заявка');
+        INSERT INTO request_files VALUES (1, 1);
+      `);
+      await client.query(migration.sql);
+      expect((await client.query("SELECT to_regclass('pg_temp.request_files') AS table")).rows).toEqual([{ table: null }]);
+      expect((await client.query("SELECT id, message FROM requests")).rows).toEqual([{ id: 1, message: "Старая заявка" }]);
+      await client.query("INSERT INTO requests VALUES (2, '')");
+    });
+    const { id } = await repo.createRequest(sample({ message: "" }));
+    expect(await repo.getRequest(id)).toMatchObject({ message: "" });
   });
 
   it("creates a request with status new and does not duplicate the same submission", async () => {

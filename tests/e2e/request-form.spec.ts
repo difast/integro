@@ -1,0 +1,77 @@
+import { expect, test } from "@playwright/test";
+import { Client } from "pg";
+import { E2E_ADMIN_LOGIN, E2E_ADMIN_PASSWORD } from "../../playwright.config";
+
+const databaseUrl = process.env.TEST_DATABASE_URL;
+test.skip(!databaseUrl, "TEST_DATABASE_URL is not set");
+
+test.beforeEach(async ({ context }) => {
+  await context.addInitScript(() => localStorage.setItem("integro-cookie-notice", "accepted-v1"));
+});
+
+test("контакты: телефон обязателен, описание можно пропустить, загрузка файлов удалена", async ({ page }) => {
+  const db = new Client({ connectionString: databaseUrl });
+  await db.connect();
+  const name = `Тест формы ${Date.now()}`;
+  try {
+    await page.goto("/kontakty");
+    const main = page.getByRole("main");
+    await expect(main.locator('input[type="file"]')).toHaveCount(0);
+    await expect(main.getByLabel("Опишите задачу")).not.toHaveAttribute("required", "");
+    const form = main.locator("form").filter({ has: page.getByRole("button", { name: "Отправить заявку", exact: true }) });
+    const phone = form.getByLabel("Телефон");
+    await expect(phone).toHaveAttribute("required", "");
+    await form.getByLabel("Как к вам обращаться").fill(name);
+    await form.getByLabel("Электронная почта").fill("contact@example.test");
+    await form.getByRole("checkbox").check();
+    await form.getByRole("button", { name: "Отправить заявку", exact: true }).click();
+    await expect(form.getByText("Укажите номер телефона")).toBeVisible();
+    await expect(phone).toBeFocused();
+    expect((await db.query("SELECT id FROM requests WHERE name=$1", [name])).rows).toHaveLength(0);
+
+    await phone.fill("+7 900 555-12-34");
+    await page.waitForTimeout(3_100);
+    await form.getByRole("button", { name: "Отправить заявку", exact: true }).click();
+    await expect(form.getByText(/Заявка отправлена/)).toBeVisible();
+    const result = await db.query("SELECT id, phone, message FROM requests WHERE name=$1", [name]);
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0]).toMatchObject({ phone: "+7 900 555-12-34", message: "" });
+    const schema = await db.query("SELECT to_regclass('public.request_files') AS table");
+    expect(schema.rows[0]?.table).toBeNull();
+
+    await page.goto("/admin/vhod");
+    await page.getByLabel("Логин").fill(E2E_ADMIN_LOGIN);
+    await page.getByLabel("Пароль").fill(E2E_ADMIN_PASSWORD);
+    await page.getByRole("button", { name: "Войти" }).click();
+    await page.waitForURL(/\/admin$/);
+    await page.goto(`/admin/zayavki/${result.rows[0].id}`);
+    await expect(page.getByText("Описание не указано.")).toBeVisible();
+    await expect(page.getByText(/Файлы клиента/)).toHaveCount(0);
+  } finally {
+    await db.query("DELETE FROM requests WHERE name=$1", [name]);
+    await db.end();
+  }
+});
+
+test("всплывающая заявка отправляется с телефоном и без описания", async ({ page }) => {
+  const db = new Client({ connectionString: databaseUrl });
+  await db.connect();
+  const name = `Тест окна ${Date.now()}`;
+  try {
+    await page.goto("/uslugi/sudebnaya-ekspertiza");
+    await page.getByRole("main").getByRole("link", { name: "Оставить заявку" }).first().click();
+    const dialog = page.getByRole("dialog", { name: "Оставить заявку" });
+    await expect(dialog.locator('input[type="file"]')).toHaveCount(0);
+    await dialog.getByLabel("Как к вам обращаться").fill(name);
+    await dialog.getByLabel("Телефон").fill("+7 900 555-12-35");
+    await dialog.getByRole("checkbox").check();
+    await page.waitForTimeout(3_100);
+    await dialog.getByRole("button", { name: "Отправить заявку" }).click();
+    await expect(page.getByRole("heading", { name: "Заявка отправлена" })).toBeVisible();
+    const result = await db.query("SELECT phone, message FROM requests WHERE name=$1", [name]);
+    expect(result.rows).toEqual([{ phone: "+7 900 555-12-35", message: "" }]);
+  } finally {
+    await db.query("DELETE FROM requests WHERE name=$1", [name]);
+    await db.end();
+  }
+});

@@ -4,7 +4,6 @@ import Link from "next/link";
 import { AlertCircle, ArrowRight, CheckCircle2, ChevronDown, Loader2 } from "lucide-react";
 import { limits } from "@/lib/request-form";
 import { useRequestForm } from "@/components/request/useRequestForm";
-import { FileField } from "@/components/request/FileField";
 import { company } from "@/config/company";
 import { legalDocuments } from "@/config/legal";
 import { ConsentBody } from "@/content/legal/consent";
@@ -42,7 +41,7 @@ export function RequestForm({
   showSetupHint = false,
   hasContacts = false,
 }: RequestFormProps) {
-  const { state, pending, submit, handleSubmit, clientErrors, errors, values, errorProps, statusRef, formRef, fieldsKey, filesNeedReselect } =
+  const { state, pending, submit, handleSubmit, clientErrors, errors, values, errorProps, statusRef, formRef, fieldsKey } =
     useRequestForm();
 
   return (
@@ -103,7 +102,7 @@ export function RequestForm({
         <div className="grid gap-6 sm:grid-cols-2">
           <div>
             <label htmlFor="phone" className="text-[0.9375rem] font-medium text-ink">
-              Телефон
+              Телефон <span className="text-bronze-deep" aria-hidden="true">*</span>
             </label>
             <input
               id="phone"
@@ -111,6 +110,7 @@ export function RequestForm({
               type="tel"
               inputMode="tel"
               autoComplete="tel"
+              required
               maxLength={limits.phone}
               placeholder="+7"
               defaultValue={values.phone}
@@ -136,7 +136,6 @@ export function RequestForm({
             <FieldError id="email-error" message={errors.email} />
           </div>
         </div>
-        <p className="-mt-3 text-[0.875rem] text-muted">Укажите хотя бы один способ связи.</p>
 
         <div>
           <label htmlFor="service" className="text-[0.9375rem] font-medium text-ink">
@@ -167,13 +166,12 @@ export function RequestForm({
 
         <div>
           <label htmlFor="message" className="text-[0.9375rem] font-medium text-ink">
-            Опишите задачу <span className="text-bronze-deep" aria-hidden="true">*</span>
+            Опишите задачу <span className="font-normal text-muted">(необязательно)</span>
           </label>
           <textarea
             id="message"
             name="message"
             rows={5}
-            required
             maxLength={limits.message}
             placeholder="Объект, цель, сроки; для судебной экспертизы — суд и номер дела, если известны"
             defaultValue={values.message}
@@ -183,8 +181,6 @@ export function RequestForm({
           <FieldError id="message-error" message={errors.message} />
         </div>
 
-        <FileField id="files" error={errors.files} reselect={filesNeedReselect} />
-
         {/* Ловушка для ботов: поле скрыто от пользователей и вспомогательных технологий. */}
         <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">
           <label htmlFor="website">Не заполняйте это поле</label>
@@ -192,7 +188,7 @@ export function RequestForm({
         </div>
 
         <p className="text-[0.875rem] leading-relaxed text-muted">
-          Не указывайте в заявке и не прикладывайте паспортные данные, сведения о здоровье и персональные данные
+          Не указывайте в заявке паспортные данные, сведения о здоровье и персональные данные
           третьих лиц — они не нужны для предварительного анализа задачи.
         </p>
 

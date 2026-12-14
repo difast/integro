@@ -6,6 +6,8 @@ export type LegalDocumentLink = {
   description: string;
 };
 
+export const sitePrivacyRevisionDate = "14.12.2026";
+
 export const legalIndexPath = "/pravovaya-informaciya";
 
 export const legalDocuments = {
