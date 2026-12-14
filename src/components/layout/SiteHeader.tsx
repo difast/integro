@@ -21,9 +21,9 @@ export function SiteHeader() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-white lg:static">
-      <div className="container-page flex h-16 items-center justify-between gap-6 lg:h-[76px]">
-        <Logo />
-        <div className="flex items-center gap-5">
+      <div className="container-page flex h-16 items-center justify-between gap-3 sm:gap-6 lg:h-[76px]">
+        <Logo className="min-w-0" />
+        <div className="flex shrink-0 items-center gap-5">
           {phone ? (
             <a href={phoneHref(phone)} className="hidden text-[1.1875rem] font-bold tracking-tight whitespace-nowrap text-ink hover:text-bronze-deep lg:inline">
               {phone}
@@ -54,8 +54,8 @@ export function SiteHeader() {
         <div className="container-page flex h-[56px] items-stretch justify-between gap-6">
           <DesktopNav items={mainNav} />
           {workingHours ? (
-            <p className="hidden items-center gap-2 text-[0.8125rem] whitespace-nowrap text-muted xl:flex">
-              <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-bronze" />
+            <p className="hidden max-w-[17rem] items-center gap-2 text-[0.8125rem] leading-tight text-muted xl:flex">
+              <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-bronze" />
               {workingHours}
             </p>
           ) : null}

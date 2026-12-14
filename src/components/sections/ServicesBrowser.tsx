@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ArrowRight } from "lucide-react";
 import { FilterTabs } from "@/components/ui/FilterTabs";
@@ -10,11 +9,43 @@ type BrowserService = {
   slug: string;
   title: string;
   summary: string;
+  startsWith: string;
   resultTitle: string;
   audiences: string[];
 };
 
-/** Каталог услуг: вкладки по типу заказчика и сетка карточек. */
+export function ServiceCards({ services }: { services: BrowserService[] }) {
+  return (
+    <ul className="mt-5 grid gap-4 sm:grid-cols-2">
+      {services.map((service) => (
+        <li key={service.slug}>
+          <article className="surface flex h-full flex-col border-t-[3px] border-bronze p-5 sm:p-7">
+            <h3 className="text-[1.375rem] leading-snug">{service.title}</h3>
+            <p className="mt-2.5 text-[0.9375rem] leading-relaxed text-muted">{service.summary}</p>
+            <dl className="mt-5 grid flex-1 gap-3 border-t border-line pt-4 lg:grid-cols-2">
+              <div>
+                <dt className="text-[0.8125rem] text-muted">Основание</dt>
+                <dd className="font-medium text-ink">{service.startsWith}</dd>
+              </div>
+              <div>
+                <dt className="text-[0.8125rem] text-muted">Итоговый документ</dt>
+                <dd className="font-medium text-ink">{service.resultTitle}</dd>
+              </div>
+            </dl>
+            <Link
+              href={`/uslugi/${service.slug}`}
+              aria-label={`Подробнее: ${service.title}`}
+              className="group mt-5 inline-flex min-h-11 items-center gap-2.5 self-start font-medium text-ink underline decoration-bronze underline-offset-4 hover:text-bronze-deep"
+            >
+              Подробнее об услуге <ArrowRight size={16} aria-hidden="true" />
+            </Link>
+          </article>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function ServicesBrowser({
   services,
   audiences,
@@ -23,43 +54,40 @@ export function ServicesBrowser({
   audiences: { key: string; label: string }[];
 }) {
   const requested = useSearchParams().get("dlya");
-  const [active, setActive] = useState(
-    requested && audiences.some((a) => a.key === requested) ? requested : "all",
-  );
-  const visible = active === "all" ? services : services.filter((s) => s.audiences.includes(active));
+  const active = audiences.find((item) => item.key === requested)?.key ?? "all";
+  const visible = active === "all" ? services : services.filter((service) => service.audiences.includes(active));
+
+  function selectAudience(key: string) {
+    if (key === active) return;
+    const url = new URL(window.location.href);
+    if (key === "all") url.searchParams.delete("dlya");
+    else url.searchParams.set("dlya", key);
+    window.history.pushState(null, "", url.pathname + url.search + url.hash);
+  }
 
   return (
-    <div>
-      <FilterTabs
-        tabs={[{ key: "all", label: "Все услуги" }, ...audiences]}
-        active={active}
-        onChange={setActive}
-        label="Кому подходит услуга"
-      />
-      <ul className="mt-8 grid gap-6 md:grid-cols-2 xl:grid-cols-3" aria-live="polite">
-        {visible.map((service) => (
-          <li key={service.slug}>
-            <Link
-              href={`/uslugi/${service.slug}`}
-              className="group flex h-full min-h-[280px] flex-col rounded-[var(--radius-card)] bg-white p-7 transition-shadow hover:shadow-[0_18px_40px_-28px_rgba(38,55,70,0.45)]"
-            >
-              <h2 className="text-[1.375rem] leading-snug group-hover:underline group-hover:decoration-bronze group-hover:underline-offset-[5px]">
-                {service.title}
-              </h2>
-              <p className="mt-4 flex-1 text-[0.9375rem] leading-relaxed text-muted">{service.summary}</p>
-              <div className="mt-6 flex items-end justify-between gap-4">
-                <p className="text-[0.8125rem] text-muted">
-                  Итоговый документ:
-                  <span className="mt-0.5 block font-medium text-ink">{service.resultTitle}</span>
-                </p>
-                <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-dark text-white transition-colors group-hover:bg-bronze group-hover:text-dark">
-                  <ArrowRight aria-hidden="true" className="h-4 w-4" />
-                </span>
-              </div>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </div>
+    <>
+      <label className="block text-sm font-medium text-muted sm:hidden">
+        Кому подходит услуга
+        <select value={active} onChange={(event) => selectAudience(event.target.value)} className="mt-1 block min-h-11 w-full rounded-[var(--radius-control)] border border-line-strong bg-white px-3 text-ink">
+          <option value="all">Все услуги</option>
+          {audiences.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
+        </select>
+      </label>
+      <div className="hidden sm:block">
+        <FilterTabs
+          tabs={[{ key: "all", label: "Все услуги" }, ...audiences]}
+          active={active}
+          onChange={selectAudience}
+          label="Кому подходит услуга"
+          wrap
+        />
+      </div>
+      <div aria-live="polite">
+        {visible.length ? <ServiceCards services={visible} /> : (
+          <p className="mt-5 text-muted">Для выбранной категории пока нет услуг. <button type="button" className="text-link" onClick={() => selectAudience("all")}>Показать все</button></p>
+        )}
+      </div>
+    </>
   );
 }

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowRight, FileCheck2, FileText, Scale } from "lucide-react";
+import { ArrowRight, FileCheck2, FileText } from "lucide-react";
 import { audienceLabels, getServiceDetails } from "@/config/service-details";
 import { getService, services } from "@/config/services";
 import { getServicePage, servicePages, servicePagesFor, type BaseServiceSlug } from "@/config/service-pages";
@@ -15,6 +15,7 @@ import { DraftBadge } from "@/components/ui/DraftBadge";
 import { SectionHead } from "@/components/ui/SectionHead";
 import { CtaBand } from "@/components/sections/CtaBand";
 import { RequestButton } from "@/components/request/RequestButton";
+import { ServiceSectionsNav } from "@/components/sections/ServiceSectionsNav";
 import { ServicePageView } from "@/components/sections/ServicePageView";
 import { breadcrumbJsonLd, JsonLd } from "@/lib/structured-data";
 
@@ -57,13 +58,13 @@ export default async function ServicePage({ params }: Props) {
   const facts = [
     { icon: FileCheck2, title: "Основание", text: details.startsWith },
     { icon: FileText, title: "Итоговый документ", text: service.result.title },
-    { icon: Scale, title: "Правовая основа", text: service.basis.map((b) => b.code).join(" · ") },
   ];
 
   return (
     <>
       <JsonLd data={breadcrumbJsonLd(crumbs, `/uslugi/${service.slug}`)} />
       <PageHeader
+        compact
         title={service.title}
         crumbs={crumbs}
         lead={service.lead}
@@ -95,31 +96,23 @@ export default async function ServicePage({ params }: Props) {
             Оставить заявку
             <ArrowRight aria-hidden="true" className="h-4 w-4" />
           </RequestButton>
-          <a href="#poryadok" className="text-link text-[0.9375rem]">
-            Как проходит работа
-          </a>
+          <Link href="/kakoy-dokument-nuzhen" className="text-link text-[0.9375rem]">
+            Какой документ мне нужен?
+          </Link>
         </div>
       </PageHeader>
 
-      {/* Задача клиента: крупный текст слева, пояснение справа. */}
-      <section aria-labelledby="task-title" className="container-page mt-20 lg:mt-24">
-        <div className="grid gap-10 lg:grid-cols-12 lg:gap-8">
-          <div className="lg:col-span-5">
-            <SectionHead id="task-title" eyebrow="Задача" title="Зачем нужна услуга" />
-            <p className="mt-6 text-[1.25rem] leading-[1.55] text-ink">{details.task}</p>
-          </div>
-          <div className="prose-text text-body lg:col-span-6 lg:col-start-7 lg:pt-14">
-            {service.about.map((paragraph) => (
-              <p key={paragraph.slice(0, 32)}>{paragraph}</p>
-            ))}
-          </div>
-        </div>
-      </section>
+      <ServiceSectionsNav sections={[
+        { id: "situatsii", label: "Когда обращаться" },
+        { id: "sostav-rabot", label: "Работа и результат" },
+        { id: "poryadok", label: "Этапы работы" },
+        { id: "dokumenty", label: "Что подготовить" },
+        { id: "faq", label: "Частые вопросы" },
+      ]} />
 
-      {/* Ситуации: белые карточки на светлом фоне. */}
-      <section aria-labelledby="situations-title" className="container-page mt-20 lg:mt-24">
-        <SectionHead id="situations-title" eyebrow="Ситуации" title={details.situationsHeading} />
-        <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <section id="situatsii" tabIndex={-1} aria-labelledby="situations-title" className="container-page mt-10 scroll-mt-24 lg:mt-14 lg:scroll-mt-8">
+        <SectionHead id="situations-title" title={details.situationsHeading} lead={details.task} />
+        <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {details.situations.map((s) => (
             <li key={s.title} className="surface p-6 sm:p-7">
               <span aria-hidden="true" className="block h-[2px] w-8 bg-bronze" />
@@ -128,13 +121,19 @@ export default async function ServicePage({ params }: Props) {
             </li>
           ))}
         </ul>
+        <details className="surface mt-4 px-5 sm:px-7">
+          <summary className="cursor-pointer py-3.5 font-medium text-ink">Подробнее об услуге</summary>
+          <div className="prose-text border-t border-line py-4 text-body">
+            {service.about.map((paragraph) => <p key={paragraph.slice(0, 32)}>{paragraph}</p>)}
+          </div>
+        </details>
       </section>
 
       {/* Состав работ и итоговый документ: асимметричная пара. */}
-      <section aria-labelledby="work-title" className="container-page mt-20 lg:mt-24">
+      <section id="sostav-rabot" tabIndex={-1} aria-labelledby="work-title" className="container-page mt-12 scroll-mt-24 lg:mt-16 lg:scroll-mt-8">
         <div className="grid gap-4 lg:grid-cols-12">
           <div className="panel bg-white p-6 sm:p-10 lg:col-span-8">
-            <SectionHead id="work-title" eyebrow="Состав работ" title="Что входит в работу" />
+            <SectionHead id="work-title" title="Что входит в работу" />
             <ul className="mt-8 grid gap-x-8 sm:grid-cols-2">
               {details.work.map((item) => (
                 <li key={item} className="relative border-b border-line py-4 pl-6 text-ink">
@@ -177,13 +176,13 @@ export default async function ServicePage({ params }: Props) {
       </section>
 
       {subPages.length > 0 ? (
-        <section aria-labelledby="subpages-title" className="container-page mt-20 lg:mt-24">
+        <section aria-labelledby="subpages-title" className="container-page mt-12 lg:mt-16">
           <SectionHead
             id="subpages-title"
             eyebrow="Подробнее"
             title="Подробно о частых задачах"
           />
-          <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {subPages.map((page) => (
               <li key={page.slug}>
                 <Link
@@ -203,7 +202,7 @@ export default async function ServicePage({ params }: Props) {
       ) : null}
 
       {/* Порядок: здесь номера отражают последовательность этапов. */}
-      <section id="poryadok" aria-labelledby="steps-title" className="container-page mt-20 scroll-mt-10 lg:mt-24">
+      <section id="poryadok" tabIndex={-1} aria-labelledby="steps-title" className="container-page mt-12 scroll-mt-24 lg:mt-16 lg:scroll-mt-8">
         <SectionHead
           id="steps-title"
           eyebrow="Порядок"
@@ -214,7 +213,7 @@ export default async function ServicePage({ params }: Props) {
             </Link>
           }
         />
-        <ol className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <ol className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {details.steps.map((step, index) => (
             <li key={step.title} className="surface relative p-6">
               <span className="text-[2.25rem] leading-none font-light text-steel tabular-nums">
@@ -230,10 +229,9 @@ export default async function ServicePage({ params }: Props) {
         </ol>
       </section>
 
-      {/* Что подготовить и вопросы: две колонки. */}
-      <section className="container-page mt-20 lg:mt-24">
+      <section className="container-page mt-12 lg:mt-16">
         <div className="grid gap-10 lg:grid-cols-12 lg:gap-8">
-          <div aria-labelledby="prepare-title" role="region" className="lg:col-span-5">
+          <div id="dokumenty" tabIndex={-1} aria-labelledby="prepare-title" role="region" className="scroll-mt-24 lg:col-span-5 lg:scroll-mt-8">
             <SectionHead id="prepare-title" eyebrow="Документы" title={service.prepare.heading} lead={service.prepare.intro} />
             <ul className="mt-8 space-y-3">
               {prepare.map((item) => (
@@ -244,7 +242,7 @@ export default async function ServicePage({ params }: Props) {
               ))}
             </ul>
           </div>
-          <div aria-labelledby="faq-title" role="region" className="lg:col-span-6 lg:col-start-7">
+          <div id="faq" tabIndex={-1} aria-labelledby="faq-title" role="region" className="scroll-mt-24 lg:col-span-6 lg:col-start-7 lg:scroll-mt-8">
             <SectionHead id="faq-title" eyebrow="Вопросы" title="Частые вопросы" />
             <div className="mt-8 divide-y divide-line rounded-[var(--radius-card)] bg-white px-6">
               {details.faq.map((item) => (
@@ -269,7 +267,7 @@ export default async function ServicePage({ params }: Props) {
       <CtaBand service={service.slug} />
 
       {articles.length > 0 ? (
-        <section aria-labelledby="articles-title" className="container-page mt-20 lg:mt-24">
+        <section aria-labelledby="articles-title" className="container-page mt-12 lg:mt-16">
           <SectionHead
             id="articles-title"
             eyebrow="Статьи"
@@ -281,7 +279,7 @@ export default async function ServicePage({ params }: Props) {
               </ButtonLink>
             }
           />
-          <ul className="mt-10 grid gap-4 md:grid-cols-3">
+          <ul className="mt-6 grid gap-4 md:grid-cols-3">
             {articles.map((a) => (
               <li key={a.slug}>
                 <ArticleCard article={a} />
@@ -291,7 +289,7 @@ export default async function ServicePage({ params }: Props) {
         </section>
       ) : null}
 
-      <section aria-labelledby="other-title" className="container-page mt-20 lg:mt-24">
+      <section aria-labelledby="other-title" className="container-page mt-12 lg:mt-16">
         <SectionHead
           id="other-title"
           eyebrow="Услуги"
@@ -303,7 +301,7 @@ export default async function ServicePage({ params }: Props) {
             </ButtonLink>
           }
         />
-        <ul className="mt-10 grid gap-4 md:grid-cols-2">
+        <ul className="mt-6 grid gap-4 md:grid-cols-2">
           {others.map((item) => (
             <li key={item.slug}>
               <Link

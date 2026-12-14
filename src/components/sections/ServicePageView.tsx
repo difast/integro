@@ -7,6 +7,7 @@ import { breadcrumbJsonLd, JsonLd } from "@/lib/structured-data";
 import { PageHeader, type Crumb } from "@/components/layout/PageHeader";
 import { ArticleCard } from "@/components/ui/ArticleCard";
 import { SectionHead } from "@/components/ui/SectionHead";
+import { ServiceSectionsNav } from "@/components/sections/ServiceSectionsNav";
 import { CtaBand } from "@/components/sections/CtaBand";
 import { RequestButton } from "@/components/request/RequestButton";
 
@@ -53,6 +54,7 @@ export function ServicePageView({ page }: { page: ServicePage }) {
       <JsonLd data={breadcrumbJsonLd(crumbs, path)} />
 
       <PageHeader
+        compact
         title={page.title}
         crumbs={crumbs}
         lead={page.lead}
@@ -86,9 +88,17 @@ export function ServicePageView({ page }: { page: ServicePage }) {
         </div>
       </PageHeader>
 
-      <section aria-labelledby="situations-title" className="container-page mt-20 lg:mt-24">
+      <ServiceSectionsNav sections={[
+        { id: "situatsii", label: "Когда обращаться" },
+        ...(page.blocks.length ? [{ id: "issledovanie", label: "Что выясняет эксперт" }] : []),
+        { id: "poryadok", label: "Этапы работы" },
+        { id: "dokumenty", label: "Что подготовить" },
+        { id: "faq", label: "Частые вопросы" },
+      ]} />
+
+      <section id="situatsii" tabIndex={-1} aria-labelledby="situations-title" className="container-page mt-10 scroll-mt-24 lg:mt-14 lg:scroll-mt-8">
         <SectionHead id="situations-title" eyebrow="Ситуации" title={page.situationsTitle} />
-        <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {page.situations.map((item) => (
             <li key={item.title} className="surface p-6 sm:p-7">
               <span aria-hidden="true" className="block h-[2px] w-8 bg-bronze" />
@@ -99,39 +109,64 @@ export function ServicePageView({ page }: { page: ServicePage }) {
         </ul>
       </section>
 
-      {page.blocks.map((block, index) => (
-        <section key={block.id} id={block.id} aria-labelledby={`${block.id}-title`} className="container-page mt-20 scroll-mt-10 lg:mt-24">
-          <div className={`grid gap-8 lg:grid-cols-12 ${index % 2 === 1 ? "panel bg-white p-6 sm:p-10 lg:p-12" : ""}`}>
-            <div className="lg:col-span-4">
-              <SectionHead id={`${block.id}-title`} eyebrow={block.eyebrow} title={block.title} />
-            </div>
-            <div className="min-w-0 lg:col-span-7 lg:col-start-6">
-              {block.paragraphs?.length ? (
-                <div className="prose-text text-body">
-                  {block.paragraphs.map((paragraph) => (
-                    <p key={paragraph.slice(0, 40)}>{paragraph}</p>
-                  ))}
-                </div>
-              ) : null}
-              {block.list?.length ? <Bullets items={block.list} /> : null}
-              {block.subsections?.length ? (
-                <div className="mt-2 grid gap-4 sm:grid-cols-2">
-                  {block.subsections.map((sub) => (
-                    <div key={sub.title} className={`rounded-[var(--radius-card)] p-6 ${index % 2 === 1 ? "bg-mist" : "bg-white"}`}>
-                      <h3 className="text-[1.0625rem]">{sub.title}</h3>
-                      <p className="mt-2 text-[0.9375rem] leading-relaxed text-muted">{sub.text}</p>
+      {page.blocks.length ? (
+        <section id="issledovanie" tabIndex={-1} aria-labelledby="research-title" className="container-page mt-12 scroll-mt-24 lg:mt-16 lg:scroll-mt-8">
+          <SectionHead id="research-title" title="Что выясняет эксперт" />
+          <div className="panel mt-6 divide-y divide-line bg-white px-5 sm:px-8">
+            {page.blocks.map((block) => (
+              <div key={block.id} id={block.id} tabIndex={-1} className="grid scroll-mt-24 gap-3 py-5 lg:grid-cols-3 lg:gap-8 lg:scroll-mt-8">
+                <h3 className="text-[1.125rem] leading-snug">{block.title}</h3>
+                <div className="min-w-0 lg:col-span-2">
+                  {block.paragraphs?.length ? (
+                    <div className="prose-text text-body">
+                      {block.paragraphs.map((paragraph) => <p key={paragraph.slice(0, 40)}>{paragraph}</p>)}
                     </div>
-                  ))}
+                  ) : null}
+                  {block.list?.length ? <Bullets items={block.list} /> : null}
+                  {block.subsections?.length ? (
+                    <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                      {block.subsections.map((sub) => (
+                        <div key={sub.title} className="rounded-[var(--radius-card)] bg-mist p-5">
+                          <h4 className="text-[1.0625rem] font-medium text-ink">{sub.title}</h4>
+                          <p className="mt-2 text-[0.9375rem] leading-relaxed text-muted">{sub.text}</p>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
-              ) : null}
-            </div>
+              </div>
+            ))}
           </div>
         </section>
-      ))}
+      ) : null}
 
-      <section aria-labelledby="prepare-title" className="container-page mt-20 lg:mt-24">
+      <section id="poryadok" tabIndex={-1} aria-labelledby="steps-title" className="container-page mt-12 scroll-mt-24 lg:mt-16 lg:scroll-mt-8">
+        <SectionHead
+          id="steps-title"
+          eyebrow="Порядок"
+          title="Как проходит работа"
+          action={
+            <Link href="/poryadok-raboty" className="text-link text-[0.9375rem]">
+              Общие условия и оплата
+            </Link>
+          }
+        />
+        <ol className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {page.steps.map((step, index) => (
+            <li key={step.title} className="surface p-6">
+              <span className="text-[2.25rem] leading-none font-light text-steel tabular-nums">
+                {String(index + 1).padStart(2, "0")}
+              </span>
+              <h3 className="mt-6 text-[1.0625rem]">{step.title}</h3>
+              <p className="mt-2 text-[0.9375rem] leading-relaxed text-muted">{step.text}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section id="dokumenty" tabIndex={-1} aria-labelledby="prepare-title" className="container-page mt-12 scroll-mt-24 lg:mt-16 lg:scroll-mt-8">
         <SectionHead id="prepare-title" eyebrow="Подготовка" title="Что понадобится" />
-        <div className="mt-10 grid gap-4 lg:grid-cols-2">
+        <div className="mt-6 grid gap-4 lg:grid-cols-2">
           <div className="surface p-6 sm:p-8">
             <h3 className="text-[1.1875rem]">{page.objectInfo.title}</h3>
             {page.objectInfo.intro ? <p className="mt-3 text-[0.9375rem] text-muted">{page.objectInfo.intro}</p> : null}
@@ -145,31 +180,7 @@ export function ServicePageView({ page }: { page: ServicePage }) {
         </div>
       </section>
 
-      <section id="poryadok" aria-labelledby="steps-title" className="container-page mt-20 scroll-mt-10 lg:mt-24">
-        <SectionHead
-          id="steps-title"
-          eyebrow="Порядок"
-          title="Как в общем виде проходит работа"
-          action={
-            <Link href="/poryadok-raboty" className="text-link text-[0.9375rem]">
-              Общие условия и оплата
-            </Link>
-          }
-        />
-        <ol className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {page.steps.map((step, index) => (
-            <li key={step.title} className="surface p-6">
-              <span className="text-[2.25rem] leading-none font-light text-steel tabular-nums">
-                {String(index + 1).padStart(2, "0")}
-              </span>
-              <h3 className="mt-6 text-[1.0625rem]">{step.title}</h3>
-              <p className="mt-2 text-[0.9375rem] leading-relaxed text-muted">{step.text}</p>
-            </li>
-          ))}
-        </ol>
-      </section>
-
-      <section aria-labelledby="factors-title" className="container-page mt-20 lg:mt-24">
+      <section aria-labelledby="factors-title" className="container-page mt-12 lg:mt-16">
         <div className="grid gap-4 lg:grid-cols-12">
           <div className="panel bg-dark p-6 text-white sm:p-10 lg:col-span-5">
             <SectionHead id="factors-title" eyebrow="Стоимость и сроки" title={page.factors.title} tone="dark" />
@@ -205,9 +216,9 @@ export function ServicePageView({ page }: { page: ServicePage }) {
         </div>
       </section>
 
-      <section className="container-page mt-20 lg:mt-24">
+      <section className="container-page mt-12 lg:mt-16">
         <div className="grid gap-10 lg:grid-cols-12 lg:gap-8">
-          <div aria-labelledby="faq-title" role="region" className="lg:col-span-7">
+          <div id="faq" tabIndex={-1} aria-labelledby="faq-title" role="region" className="scroll-mt-24 lg:col-span-7 lg:scroll-mt-8">
             <SectionHead id="faq-title" eyebrow="Вопросы" title="Частые вопросы" />
             <div className="mt-8 divide-y divide-line rounded-[var(--radius-card)] bg-white px-6">
               {page.faq.map((item) => (
@@ -249,9 +260,9 @@ export function ServicePageView({ page }: { page: ServicePage }) {
       <CtaBand service={page.slug} />
 
       {articles.length > 0 ? (
-        <section aria-labelledby="articles-title" className="container-page mt-20 lg:mt-24">
+        <section aria-labelledby="articles-title" className="container-page mt-12 lg:mt-16">
           <SectionHead id="articles-title" eyebrow="Статьи" title="Статьи по теме" />
-          <ul className="mt-10 grid gap-4 md:grid-cols-3">
+          <ul className="mt-6 grid gap-4 md:grid-cols-3">
             {articles.map((article) => (
               <li key={article.slug}>
                 <ArticleCard article={article} />
@@ -261,9 +272,9 @@ export function ServicePageView({ page }: { page: ServicePage }) {
         </section>
       ) : null}
 
-      <section aria-labelledby="related-title" className="container-page mt-20 lg:mt-24">
+      <section aria-labelledby="related-title" className="container-page mt-12 lg:mt-16">
         <SectionHead id="related-title" eyebrow="Услуги" title="Связанные услуги" />
-        <ul className="mt-10 grid gap-4 md:grid-cols-3">
+        <ul className="mt-6 grid gap-4 md:grid-cols-3">
           {related.map((link) => (
             <li key={link.href}>
               <Link

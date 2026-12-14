@@ -11,6 +11,7 @@ type PageHeaderProps = {
   children?: ReactNode;
   /** Дополнительный блок справа (на десктопе) */
   aside?: ReactNode;
+  compact?: boolean;
 };
 
 export function Breadcrumbs({ crumbs }: { crumbs: Crumb[] }) {
@@ -42,12 +43,12 @@ export function Breadcrumbs({ crumbs }: { crumbs: Crumb[] }) {
 }
 
 /** Шапка внутренней страницы: белая панель на светлом фоне, как в референсе. */
-export function PageHeader({ title, lead, crumbs, meta, children, aside }: PageHeaderProps) {
+export function PageHeader({ title, lead, crumbs, meta, children, aside, compact = false }: PageHeaderProps) {
   return (
     <div className="container-page pt-6 sm:pt-8">
-      <header className="panel bg-white px-5 pt-7 pb-10 sm:px-10 sm:pt-9 sm:pb-12 lg:px-12">
+      <header className={`panel bg-white px-5 sm:px-10 sm:pt-9 sm:pb-12 lg:px-12 ${compact ? "pt-5 pb-6" : "pt-7 pb-10"}`}>
         <Breadcrumbs crumbs={crumbs} />
-        <div className="mt-8 grid gap-8 lg:mt-12 lg:grid-cols-12 lg:items-end">
+        <div className={`grid sm:mt-8 sm:gap-8 lg:mt-12 lg:grid-cols-12 lg:items-end ${compact ? "mt-5 gap-5" : "mt-8 gap-8"}`}>
           <div className={aside ? "lg:col-span-8" : "lg:col-span-10"}>
             <h1 className="h-page">{title}</h1>
             {lead ? <div className="lead mt-5 max-w-[46rem]">{lead}</div> : null}

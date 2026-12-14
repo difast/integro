@@ -7,8 +7,8 @@
 export type NavItem = { label: string; href: string };
 
 export const mainNav: NavItem[] = [
-  { label: "Услуги", href: "/uslugi" },
   { label: "О компании", href: "/o-kompanii" },
+  { label: "Услуги", href: "/uslugi" },
   { label: "Порядок работы", href: "/poryadok-raboty" },
   { label: "Статьи", href: "/stati" },
   { label: "Для юристов", href: "/dlya-yuristov" },

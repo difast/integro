@@ -293,3 +293,56 @@ test("каталог и форма показывают два направле�
   );
   expect(options).toEqual(["sudebnaya-ekspertiza", "ekspertnye-issledovaniya"]);
 });
+
+test("каталог услуг: сравнение, фильтры и порядок меню на телефоне и компьютере", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/uslugi?dlya=sud");
+  const desktopNav = page.getByRole("navigation", { name: "Основная навигация" });
+  expect((await desktopNav.getByRole("link").allTextContents()).slice(0, 2)).toEqual(["О компании", "Услуги"]);
+
+  const catalog = page.getByRole("region", { name: "Выберите направление" });
+  await expect(catalog.getByRole("button", { name: "Судам и сторонам процесса" })).toHaveAttribute("aria-pressed", "true");
+  await expect(catalog.getByRole("heading", { name: "Судебная экспертиза", exact: true })).toBeVisible();
+  await expect(catalog.getByRole("heading", { name: "Экспертные исследования", exact: true })).toHaveCount(0);
+  await expect(catalog.getByText("Определение суда о назначении экспертизы")).toBeVisible();
+  await expect(catalog.getByText("Заключение эксперта", { exact: true })).toBeVisible();
+  await catalog.getByRole("button", { name: "Все услуги", exact: true }).click();
+  await expect(page).toHaveURL(/\/uslugi$/);
+  await expect(catalog.getByText("Заключение специалиста", { exact: true })).toBeVisible();
+  await page.goBack();
+  await expect(catalog.getByRole("button", { name: "Судам и сторонам процесса" })).toHaveAttribute("aria-pressed", "true");
+
+  await page.setViewportSize({ width: 360, height: 740 });
+  const menuButton = page.getByRole("button", { name: "Открыть меню" });
+  expect(await menuButton.evaluate((button) => button.getBoundingClientRect().right)).toBeLessThanOrEqual(360);
+  await menuButton.click();
+  const mobileNav = page.getByRole("navigation", { name: "Мобильная навигация" });
+  expect((await mobileNav.getByRole("link").allTextContents()).slice(0, 3)).toEqual(["Главная", "О компании", "Услуги"]);
+  await page.getByRole("button", { name: "Закрыть меню" }).click();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(361);
+  const mobileFilter = catalog.getByRole("combobox", { name: "Кому подходит услуга" });
+  await expect(mobileFilter).toHaveValue("sud");
+  await mobileFilter.selectOption("chastnym");
+  await expect(catalog.getByRole("heading", { name: "Экспертные исследования", exact: true })).toBeVisible();
+  await mobileFilter.selectOption("all");
+  await catalog.getByRole("link", { name: "Подробнее: Судебная экспертиза" }).click();
+  await expect(page).toHaveURL(/\/uslugi\/sudebnaya-ekspertiza$/);
+});
+
+test("страницы услуг: переходы к материалам и вопросам не скрываются под мобильным меню", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  for (const slug of ["sudebnaya-ekspertiza", "ekspertnye-issledovaniya", "stroitelno-tehnicheskaya-ekspertiza"]) {
+    await page.goto(`/uslugi/${slug}`);
+    const sections = page.getByRole("navigation", { name: "На этой странице" });
+    await sections.getByRole("link", { name: "Что подготовить" }).click();
+    await expect(page).toHaveURL(/#dokumenty$/);
+    await expect(page.locator("#dokumenty")).toBeFocused();
+    expect(await page.locator("#dokumenty").evaluate((element) => element.getBoundingClientRect().top)).toBeGreaterThanOrEqual(64);
+    await sections.getByRole("link", { name: "Частые вопросы" }).click();
+    await expect(page).toHaveURL(/#faq$/);
+    const question = page.locator("#faq summary").first();
+    await question.click();
+    await expect(question.locator("..")).toHaveAttribute("open", "");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(361);
+  }
+});

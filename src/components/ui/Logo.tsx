@@ -28,14 +28,14 @@ export function Logo({ inverted = false, className = "" }: LogoProps) {
       aria-label={`${company.legalName} — на главную`}
     >
       <LogoMark className="h-10 w-auto shrink-0" light={inverted} />
-      <span className="flex flex-col leading-none">
+      <span className="flex min-w-0 flex-col leading-none">
         <span
           className={`text-[1.125rem] font-semibold tracking-[0.14em] uppercase ${inverted ? "text-white" : "text-ink"}`}
         >
           {company.shortName}
         </span>
         <span
-          className={`mt-1.5 text-[0.6875rem] font-normal tracking-[0.04em] whitespace-nowrap ${inverted ? "text-on-dark" : "text-muted"}`}
+          className={`mt-1.5 text-[0.6875rem] font-normal tracking-[0.04em] leading-tight lg:whitespace-nowrap ${inverted ? "text-on-dark" : "text-muted"}`}
         >
           {company.tagline.toLowerCase()}
         </span>
