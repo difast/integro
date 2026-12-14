@@ -1,30 +1,55 @@
 import "server-only";
 import { createHash, timingSafeEqual } from "node:crypto";
 
-/**
- * Пароль администратора берётся только из переменной окружения ADMIN_PASSWORD
- * на сервере. Он не хранится в базе, не попадает в клиентский код и ответы.
- */
-
 export const ADMIN_PASSWORD_MIN_LENGTH = 12;
+export const ADMIN_MANAGER_PASSWORD_MIN_LENGTH = 10;
 
+const accounts = [
+  {
+    id: "primary",
+    login: "pyatakovvv@gmail.ru",
+    passwordVariable: "ADMIN_PASSWORD",
+    minLength: ADMIN_PASSWORD_MIN_LENGTH,
+  },
+  {
+    id: "manager",
+    login: "pog_07@mail.ru",
+    passwordVariable: "ADMIN_MANAGER_PASSWORD",
+    minLength: ADMIN_MANAGER_PASSWORD_MIN_LENGTH,
+  },
+] as const;
+
+type AdminAccount = (typeof accounts)[number];
+export type AdminAccountId = AdminAccount["id"];
 export type AdminPasswordStatus = "ok" | "missing" | "too_short";
 
+function passwordStatus(value: string | undefined, minLength: number): AdminPasswordStatus {
+  if (!value?.trim()) return "missing";
+  return value.length >= minLength ? "ok" : "too_short";
+}
+
 export function adminPasswordStatus(value = process.env.ADMIN_PASSWORD): AdminPasswordStatus {
-  if (!value || value.trim() === "") return "missing";
-  if (value.length < ADMIN_PASSWORD_MIN_LENGTH) return "too_short";
-  return "ok";
+  return passwordStatus(value, ADMIN_PASSWORD_MIN_LENGTH);
+}
+
+function configuredPassword(account: AdminAccount): string | null {
+  const value = process.env[account.passwordVariable];
+  return value !== undefined && passwordStatus(value, account.minLength) === "ok" ? value : null;
+}
+
+export function adminAccountEnabled(id: AdminAccountId): boolean {
+  const account = accounts.find((candidate) => candidate.id === id);
+  return Boolean(account && configuredPassword(account));
 }
 
 function digest(value: string): Buffer {
   return createHash("sha256").update(value, "utf8").digest();
 }
 
-/**
- * Сравнение за постоянное время. Хеши одинаковой длины позволяют не раскрывать
- * длину пароля через время ответа. Если пароль не настроен — всегда false.
- */
-export function verifyAdminPassword(input: string, expected = process.env.ADMIN_PASSWORD): boolean {
-  if (adminPasswordStatus(expected) !== "ok" || typeof input !== "string") return false;
-  return timingSafeEqual(digest(input), digest(expected as string));
+export function verifyAdminCredentials(login: string, password: string): AdminAccountId | null {
+  const account = accounts.find((candidate) => candidate.login === login.trim().toLowerCase());
+  const expected = account ? configuredPassword(account) : null;
+  // Делаем сравнение хешей и для неизвестного логина, и для отключённого аккаунта.
+  const matches = timingSafeEqual(digest(password), digest(expected ?? "unconfigured-integro-account"));
+  return account && expected && matches ? account.id : null;
 }

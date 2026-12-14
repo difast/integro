@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { Client } from "pg";
-import { E2E_ADMIN_PASSWORD } from "../../playwright.config";
+import { E2E_ADMIN_LOGIN, E2E_ADMIN_PASSWORD } from "../../playwright.config";
 
 const DATABASE_URL = process.env.TEST_DATABASE_URL;
 test.skip(!DATABASE_URL, "TEST_DATABASE_URL is not set");
@@ -84,6 +84,7 @@ test("форма «Контакты»: файлы необязательны, п
 
   // В карточке заявки — файл и скачивание как вложение.
   await page.goto("/admin/vhod");
+  await page.getByLabel("Логин").fill(E2E_ADMIN_LOGIN);
   await page.getByLabel("Пароль").fill(E2E_ADMIN_PASSWORD);
   await page.getByRole("button", { name: "Войти" }).click();
   await page.waitForURL(/\/admin$/);

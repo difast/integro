@@ -2,8 +2,8 @@ import "server-only";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { describeDbError, isDatabaseConfigured } from "@/lib/db";
-import { adminPasswordStatus } from "./password";
-import { createSession, deleteSession, isSessionValid, SESSION_TTL_MS } from "./session-store";
+import { adminAccountEnabled, adminPasswordStatus, type AdminAccountId } from "./password";
+import { createSession, deleteSession, getSessionAccount, SESSION_TTL_MS } from "./session-store";
 
 /**
  * Сессия администратора: случайный токен в cookie (HttpOnly, SameSite=Lax,
@@ -24,14 +24,15 @@ export type AdminSetupProblem = "password_missing" | "password_too_short" | "dat
 export function adminSetupProblems(): AdminSetupProblem[] {
   const problems: AdminSetupProblem[] = [];
   const password = adminPasswordStatus();
-  if (password === "missing") problems.push("password_missing");
-  if (password === "too_short") problems.push("password_too_short");
+  if (password !== "ok" && !adminAccountEnabled("manager")) {
+    problems.push(password === "missing" ? "password_missing" : "password_too_short");
+  }
   if (!isDatabaseConfigured()) problems.push("database_missing");
   return problems;
 }
 
-export async function startSession(): Promise<void> {
-  const { token } = await createSession();
+export async function startSession(account: AdminAccountId): Promise<void> {
+  const { token } = await createSession(account);
   const store = await cookies();
   store.set(SESSION_COOKIE, token, {
     httpOnly: true,
@@ -49,17 +50,21 @@ export async function endSession(): Promise<void> {
   store.delete({ name: SESSION_COOKIE, path: "/", secure: isProduction, httpOnly: true, sameSite: "lax" });
 }
 
-/** true — действующая сессия. Без пароля в окружении сессии не признаются. */
-export async function isAdmin(): Promise<boolean> {
-  if (adminSetupProblems().length > 0) return false;
+export async function getAdminAccount(): Promise<AdminAccountId | null> {
+  if (!isDatabaseConfigured()) return null;
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
-  if (!token) return false;
+  if (!token) return null;
   try {
-    return await isSessionValid(token);
+    const account = await getSessionAccount(token);
+    return account && adminAccountEnabled(account) ? account : null;
   } catch (error) {
     console.error("[admin] session check failed:", describeDbError(error));
-    return false;
+    return null;
   }
+}
+
+export async function isAdmin(): Promise<boolean> {
+  return (await getAdminAccount()) !== null;
 }
 
 /** Для страниц админки: без сессии — на страницу входа. */

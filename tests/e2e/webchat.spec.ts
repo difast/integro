@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { Client } from "pg";
-import { E2E_ADMIN_PASSWORD } from "../../playwright.config";
+import { E2E_ADMIN_LOGIN, E2E_ADMIN_PASSWORD } from "../../playwright.config";
 
 /** Онлайн-чат на сайте: посетитель и оператор в разных браузерных сессиях. */
 const DATABASE_URL = process.env.TEST_DATABASE_URL;
@@ -33,6 +33,7 @@ async function adminPage(browser: Browser, baseURL: string): Promise<Page> {
   const context = await browser.newContext({ baseURL, locale: "ru-RU" });
   const page = await context.newPage();
   await page.goto("/admin/vhod");
+  await page.getByLabel("Логин").fill(E2E_ADMIN_LOGIN);
   await page.getByLabel("Пароль").fill(E2E_ADMIN_PASSWORD);
   await page.getByRole("button", { name: "Войти" }).click();
   await page.waitForURL(/\/admin$/);

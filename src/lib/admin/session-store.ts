@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { query } from "@/lib/db";
+import type { AdminAccountId } from "./password";
 
 /**
  * Хранилище сессий администратора и попыток входа в PostgreSQL.
@@ -17,30 +18,30 @@ export function hashToken(token: string): string {
   return createHash("sha256").update(token, "utf8").digest("hex");
 }
 
-export async function createSession(): Promise<{ token: string; expiresAt: Date }> {
+export async function createSession(account: AdminAccountId): Promise<{ token: string; expiresAt: Date }> {
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
-  await query("INSERT INTO admin_sessions (token_hash, expires_at) VALUES ($1, $2)", [hashToken(token), expiresAt]);
+  await query("INSERT INTO admin_sessions (token_hash, expires_at, account) VALUES ($1, $2, $3)", [hashToken(token), expiresAt, account]);
   // Заодно удаляем истёкшие сессии.
   await query("DELETE FROM admin_sessions WHERE expires_at < now()");
   return { token, expiresAt };
 }
 
-export async function isSessionValid(token: string): Promise<boolean> {
-  if (!token || token.length > 200) return false;
-  const rows = await query<{ ok: number }>(
-    "SELECT 1 AS ok FROM admin_sessions WHERE token_hash = $1 AND expires_at > now()",
+export async function getSessionAccount(token: string): Promise<AdminAccountId | null> {
+  if (!token || token.length > 200) return null;
+  const rows = await query<{ account: AdminAccountId | null }>(
+    "SELECT account FROM admin_sessions WHERE token_hash = $1 AND expires_at > now()",
     [hashToken(token)],
   );
-  return rows.length > 0;
+  return rows[0]?.account ?? null;
 }
 
 export async function deleteSession(token: string): Promise<void> {
   await query("DELETE FROM admin_sessions WHERE token_hash = $1", [hashToken(token)]);
 }
 
-export async function deleteAllSessions(): Promise<void> {
-  await query("DELETE FROM admin_sessions");
+export async function deleteAccountSessions(account: AdminAccountId): Promise<void> {
+  await query("DELETE FROM admin_sessions WHERE account = $1", [account]);
 }
 
 /** IP хранится только в виде хеша и удаляется через сутки. */

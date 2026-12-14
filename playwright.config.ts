@@ -8,6 +8,9 @@ import { defineConfig } from "@playwright/test";
  * для проверки, что ошибка базы не приводит к сообщению об успешной отправке,
  * и имитации MAX Bot API (порт 3203) и Telegram Bot API (порт 3204) для проверки чат-ботов.
  */
+export const E2E_ADMIN_LOGIN = "pyatakovvv@gmail.ru";
+export const E2E_MANAGER_LOGIN = "pog_07@mail.ru";
+export const E2E_MANAGER_PASSWORD = "TestMgr9Q4";
 export const E2E_ADMIN_PASSWORD = "e2e-admin-password-123";
 export const E2E_MAX_TOKEN = "e2e-max-token";
 export const E2E_MAX_SECRET = "e2e-max-webhook-secret-0123456789abcdef";
@@ -18,6 +21,7 @@ export const E2E_TG_MOCK = "http://127.0.0.1:3204";
 
 const common = {
   ADMIN_PASSWORD: E2E_ADMIN_PASSWORD,
+  ADMIN_MANAGER_PASSWORD: E2E_MANAGER_PASSWORD,
   SMTP_HOST: "",
   SMTP_USER: "",
   SMTP_PASSWORD: "",

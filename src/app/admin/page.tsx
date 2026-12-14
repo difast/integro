@@ -264,7 +264,7 @@ export default async function AdminRequestsPage({ searchParams }: Props) {
 
       <form action={logoutEverywhere} className="mt-12 border-t border-line pt-6">
         <button type="submit" className="text-[0.875rem] text-muted underline decoration-line-strong underline-offset-4 hover:text-ink">
-          Завершить все сессии администратора
+          Завершить все мои сессии
         </button>
         <span className="ml-2 text-[0.8125rem] text-muted">— например, после смены пароля или входа с чужого устройства.</span>
       </form>

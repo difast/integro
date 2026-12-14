@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { Client } from "pg";
-import { E2E_ADMIN_PASSWORD } from "../../playwright.config";
+import { E2E_ADMIN_LOGIN, E2E_ADMIN_PASSWORD, E2E_MANAGER_LOGIN, E2E_MANAGER_PASSWORD } from "../../playwright.config";
 
 const DATABASE_URL = process.env.TEST_DATABASE_URL;
 test.skip(!DATABASE_URL, "TEST_DATABASE_URL is not set");
@@ -44,11 +44,12 @@ async function seed(name: string, extra: { phone?: string; email?: string; statu
   );
 }
 
-async function login(page: Page, password = E2E_ADMIN_PASSWORD) {
+async function login(page: Page, password = E2E_ADMIN_PASSWORD, username = E2E_ADMIN_LOGIN) {
   await page.goto("/admin/vhod");
+  await page.getByLabel("Логин").fill(username);
   await page.getByLabel("Пароль").fill(password);
   await page.getByRole("button", { name: "Войти" }).click();
-  if (password === E2E_ADMIN_PASSWORD) await page.waitForURL(/\/admin$/);
+  if (username === E2E_ADMIN_LOGIN && password === E2E_ADMIN_PASSWORD) await page.waitForURL(/\/admin$/);
 }
 
 async function fillRequestForm(page: Page, baseURL: string, name: string) {
@@ -83,7 +84,7 @@ test("без авторизации данные недоступны", async ({
 
 test("неверный пароль не даёт доступ, верный — даёт; выход завершает сессию", async ({ page, context, request }) => {
   await login(page, "wrong-password-000");
-  await expect(page.getByRole("alert").filter({ hasText: "Неверный пароль" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Неверный логин или пароль" })).toBeVisible();
   await expect(page).toHaveURL(/\/admin\/vhod$/);
 
   await login(page);
@@ -106,6 +107,32 @@ test("неверный пароль не даёт доступ, верный —
   // Старый токен после выхода недействителен на сервере.
   const replay = await request.get("/api/admin/export", { headers: { cookie: `${cookie!.name}=${cookie!.value}` } });
   expect(replay.status()).toBe(401);
+});
+
+test("два менеджера входят со своими паролями и завершают свои сессии независимо", async ({ page, browser, baseURL }) => {
+  await login(page);
+  const managerContext = await browser.newContext({ baseURL });
+  try {
+    const manager = await managerContext.newPage();
+    await login(manager, E2E_ADMIN_PASSWORD, E2E_MANAGER_LOGIN);
+    await expect(manager.getByRole("alert").filter({ hasText: "Неверный логин или пароль" })).toBeVisible();
+    await login(manager, E2E_MANAGER_PASSWORD, E2E_MANAGER_LOGIN);
+    await expect(manager).toHaveURL(/\/admin$/);
+    const managerCookie = (await managerContext.cookies()).find((cookie) => cookie.name.includes("integro-admin"));
+    const primaryCookie = (await page.context().cookies()).find((cookie) => cookie.name.includes("integro-admin"));
+    expect(managerCookie?.value).toBeTruthy();
+    expect(primaryCookie?.value).toBeTruthy();
+    const managerHeaders = { cookie: `${managerCookie!.name}=${managerCookie!.value}` };
+    const primaryHeaders = { cookie: `${primaryCookie!.name}=${primaryCookie!.value}` };
+    expect((await manager.request.get("/api/admin/export", { headers: managerHeaders })).status()).toBe(200);
+
+    await manager.getByRole("button", { name: "Завершить все мои сессии" }).click();
+    await expect(manager).toHaveURL(/\/admin\/vhod$/);
+    expect((await manager.request.get("/api/admin/export", { headers: managerHeaders })).status()).toBe(401);
+    expect((await page.request.get("/api/admin/export", { headers: primaryHeaders })).status()).toBe(200);
+  } finally {
+    await managerContext.close();
+  }
 });
 
 test("заявка с сайта сохраняется один раз и появляется в админке", async ({ page, baseURL }) => {

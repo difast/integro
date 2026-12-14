@@ -3,9 +3,9 @@
 import { redirect } from "next/navigation";
 import { describeDbError } from "@/lib/db";
 import { getClientIp } from "@/lib/client-ip";
-import { adminSetupProblems, endSession, requireAdmin, startSession, UnauthorizedError } from "@/lib/admin/auth";
-import { verifyAdminPassword } from "@/lib/admin/password";
-import { clearFailedLogins, deleteAllSessions, isLoginBlocked, recordFailedLogin } from "@/lib/admin/session-store";
+import { adminSetupProblems, endSession, getAdminAccount, requireAdmin, startSession } from "@/lib/admin/auth";
+import { verifyAdminCredentials } from "@/lib/admin/password";
+import { clearFailedLogins, deleteAccountSessions, isLoginBlocked, recordFailedLogin } from "@/lib/admin/session-store";
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { company } from "@/config/company";
@@ -27,6 +27,11 @@ export async function login(_prev: ActionState, formData: FormData): Promise<Act
     return { status: "error", message: "Вход отключён: администратор сервера не завершил настройку." };
   }
 
+  const username = formData.get("username");
+  if (typeof username !== "string" || !username.trim() || username.length > 254) {
+    return { status: "error", message: "Введите логин." };
+  }
+
   const password = formData.get("password");
   if (typeof password !== "string" || password.length === 0 || password.length > 256) {
     return { status: "error", message: "Введите пароль." };
@@ -37,14 +42,15 @@ export async function login(_prev: ActionState, formData: FormData): Promise<Act
     if (await isLoginBlocked(ip)) {
       return { status: "error", message: "Слишком много неудачных попыток. Повторите вход через 15 минут." };
     }
-    if (!verifyAdminPassword(password)) {
+    const account = verifyAdminCredentials(username, password);
+    if (!account) {
       await recordFailedLogin(ip);
       // Небольшая задержка дополнительно замедляет перебор.
       await new Promise((resolve) => setTimeout(resolve, 500));
-      return { status: "error", message: "Неверный пароль." };
+      return { status: "error", message: "Неверный логин или пароль." };
     }
     await clearFailedLogins(ip);
-    await startSession();
+    await startSession(account);
   } catch (error) {
     console.error("[admin] login failed:", describeDbError(error));
     return { status: "error", message: "Вход временно недоступен: нет связи с базой данных." };
@@ -57,13 +63,13 @@ export async function logout(): Promise<void> {
   redirect("/admin/vhod");
 }
 
-/** Завершает все сессии администратора (например, после смены пароля). */
+/** Завершает все сессии текущего аккаунта. */
 export async function logoutEverywhere(): Promise<void> {
   try {
-    await requireAdmin();
-    await deleteAllSessions();
+    const account = await getAdminAccount();
+    if (account) await deleteAccountSessions(account);
   } catch (error) {
-    if (!(error instanceof UnauthorizedError)) console.error("[admin] logout everywhere failed:", describeDbError(error));
+    console.error("[admin] logout everywhere failed:", describeDbError(error));
   }
   await endSession();
   redirect("/admin/vhod");

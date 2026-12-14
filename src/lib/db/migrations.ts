@@ -491,4 +491,12 @@ export const migrations: Migration[] = [
         ('threads', 'Threads — владелец', 'Владелец', 'threads', 'social', 'threads');
     `,
   },
+  {
+    // Сессии, выданные до появления логинов, останутся без аккаунта и больше не дают доступ.
+    id: "012_admin_session_accounts",
+    sql: `
+      ALTER TABLE admin_sessions
+        ADD COLUMN account text CHECK (account IN ('primary', 'manager'));
+    `,
+  },
 ];

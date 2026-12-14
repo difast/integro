@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { AlertCircle, Loader2, LogIn } from "lucide-react";
 import { login, type ActionState } from "@/app/admin/actions";
 import { buttonClass } from "@/components/ui/Button";
@@ -9,6 +9,7 @@ const initial: ActionState = { status: "idle" };
 
 export function LoginForm() {
   const [state, action, pending] = useActionState(login, initial);
+  const [username, setUsername] = useState("");
 
   return (
     <form action={action} className="space-y-5">
@@ -21,6 +22,24 @@ export function LoginForm() {
           <p className="font-medium">{state.message}</p>
         </div>
       ) : null}
+      <div>
+        <label htmlFor="username" className="text-[0.9375rem] font-medium text-ink">
+          Логин
+        </label>
+        <input
+          id="username"
+          name="username"
+          type="email"
+          value={username}
+          onChange={(event) => setUsername(event.target.value)}
+          autoComplete="username"
+          autoCapitalize="none"
+          spellCheck={false}
+          required
+          maxLength={254}
+          className="mt-2 block w-full rounded-[var(--radius-control)] border border-line-strong bg-white px-4 py-3 text-base text-ink focus:border-dark focus:outline-none"
+        />
+      </div>
       <div>
         <label htmlFor="password" className="text-[0.9375rem] font-medium text-ink">
           Пароль

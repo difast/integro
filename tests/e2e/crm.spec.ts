@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { Client } from "pg";
-import { E2E_ADMIN_PASSWORD } from "../../playwright.config";
+import { E2E_ADMIN_LOGIN, E2E_ADMIN_PASSWORD } from "../../playwright.config";
 
 /** CRM: доступ к новым разделам, ручная заявка и воронка, аналитика и CSV, центр уведомлений, мобильная админка. */
 const DATABASE_URL = process.env.TEST_DATABASE_URL;
@@ -30,6 +30,7 @@ test.beforeEach(async ({ context }) => {
 
 async function login(page: Page) {
   await page.goto("/admin/vhod");
+  await page.getByLabel("Логин").fill(E2E_ADMIN_LOGIN);
   await page.getByLabel("Пароль").fill(E2E_ADMIN_PASSWORD);
   await page.getByRole("button", { name: "Войти" }).click();
   await page.waitForURL(/\/admin$/);

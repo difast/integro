@@ -119,20 +119,30 @@ suite("requests database", () => {
     expect(await repo.getRequest("not-a-uuid")).toBeNull();
   });
 
-  it("stores only token hashes for sessions and expires them", async () => {
-    const { token } = await sessions.createSession();
-    expect(await sessions.isSessionValid(token)).toBe(true);
-    const stored = await db.query<{ token_hash: string }>("SELECT token_hash FROM admin_sessions");
-    expect(stored[0]?.token_hash).not.toBe(token);
-    expect(stored[0]?.token_hash).toBe(sessions.hashToken(token));
+  it("binds sessions to each account and keeps tokens hashed", async () => {
+    const { token } = await sessions.createSession("primary");
+    const manager = await sessions.createSession("manager");
+    expect(await sessions.getSessionAccount(token)).toBe("primary");
+    expect(await sessions.getSessionAccount(manager.token)).toBe("manager");
+    const [stored] = await db.query<{ token_hash: string }>("SELECT token_hash FROM admin_sessions WHERE account = 'primary'");
+    expect(stored?.token_hash).not.toBe(token);
+    expect(stored?.token_hash).toBe(sessions.hashToken(token));
+    expect(await sessions.getSessionAccount("forged-token")).toBeNull();
 
-    expect(await sessions.isSessionValid("forged-token")).toBe(false);
-    await db.query("UPDATE admin_sessions SET expires_at = now() - interval '1 second'");
-    expect(await sessions.isSessionValid(token)).toBe(false);
+    const legacy = "old-shared-login-token";
+    await db.query("INSERT INTO admin_sessions (token_hash, expires_at) VALUES ($1, now() + interval '1 hour')", [sessions.hashToken(legacy)]);
+    expect(await sessions.getSessionAccount(legacy)).toBeNull();
 
-    const next = await sessions.createSession();
+    await sessions.deleteAccountSessions("primary");
+    expect(await sessions.getSessionAccount(token)).toBeNull();
+    expect(await sessions.getSessionAccount(manager.token)).toBe("manager");
+
+    const next = await sessions.createSession("primary");
     await sessions.deleteSession(next.token);
-    expect(await sessions.isSessionValid(next.token)).toBe(false);
+    expect(await sessions.getSessionAccount(next.token)).toBeNull();
+
+    await db.query("UPDATE admin_sessions SET expires_at = now() - interval '1 second' WHERE account = 'manager'");
+    expect(await sessions.getSessionAccount(manager.token)).toBeNull();
   });
 
   it("blocks login after repeated failures per client and globally", async () => {
