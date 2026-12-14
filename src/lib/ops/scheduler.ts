@@ -2,6 +2,7 @@ import "server-only";
 import { runScheduledBackup } from "@/lib/backup/run";
 import { sweepChats } from "@/lib/chat/processor";
 import { describeDbError, isDatabaseConfigured } from "@/lib/db";
+import { enqueueWeeklyDigest } from "@/lib/notifications/weekly-digest";
 import { deliverPendingNotifications } from "@/lib/notifications/delivery";
 import { runHealthChecks } from "./health";
 import { runRetention } from "./retention";
@@ -21,8 +22,9 @@ export async function maintenanceTick(now = Date.now()): Promise<void> {
   ticking = true;
   try {
     const tasks: [string, () => Promise<unknown>][] = [
-      ["chats", () => sweepChats()],
+      ["weekly_digest", () => enqueueWeeklyDigest(new Date(now))],
       ["notifications", () => deliverPendingNotifications()],
+      ["chats", () => sweepChats()],
       ["backup", () => runScheduledBackup(new Date(now))],
     ];
     if (now - lastHealth > 30 * 60_000) {

@@ -10,10 +10,9 @@ import { searchDigits } from "@/lib/requests/filters";
 import { createRequest } from "@/lib/requests/repository";
 import { deliverPendingNotifications } from "@/lib/notifications/delivery";
 import { notify, throttledKey } from "@/lib/notifications/service";
-import { ADMIN_LINK_PREFIX, consumeTelegramLink } from "@/lib/notifications/telegram-link";
+import { ADMIN_LINK_PREFIX, consumeMessengerLink } from "@/lib/notifications/telegram-link";
 import { markError, markOk } from "@/lib/ops/monitor";
 import { absoluteUrl } from "@/lib/site";
-import { telegramApi } from "@/lib/telegram/api";
 import type { ChannelAdapter } from "./adapter";
 import { ChannelApiError } from "./errors";
 import { getAdapter } from "./registry";
@@ -122,8 +121,8 @@ type AfterCommit = {
   outbox: string[];
   /** Созданы уведомления — запустить доставку после фиксации транзакции. */
   notified: boolean;
-  /** Ответ сотруднику на привязку Telegram-уведомлений (вне карточек клиентов). */
-  adminReply: { chatId: number; text: string } | null;
+  /** Ответ сотруднику на привязку уведомлений, вне карточек клиентов. */
+  adminReply: { externalUserId: number; chatId: number | null; text: string } | null;
   callback: { event: Extract<Known, { kind: "callback" }>; notification?: string; clearKeyboard: boolean } | null;
   notify: { requestId: string; number: string; summary: string[] } | null;
 };
@@ -230,19 +229,36 @@ export function requestNumber(id: string): string {
 async function handleEvent(db: PoolClient, adapter: ChannelAdapter, eventId: string, event: Known): Promise<AfterCommit> {
   const after: AfterCommit = { adapter, outbox: [], callback: null, notify: null, notified: false, adminReply: null };
 
-  // Привязка Telegram-уведомлений сотрудника: /start admin_<код>. Карточка клиента не создаётся.
-  if (adapter.channel === "telegram" && event.kind === "start" && event.payload?.startsWith(ADMIN_LINK_PREFIX) && event.chatId) {
-    const ok = await consumeTelegramLink(db, event.payload.slice(ADMIN_LINK_PREFIX.length), event.chatId, chatDisplayName(event.user));
+  const channel = adapter.channel;
+  const startCode = event.kind === "start" ? event.payload : null;
+  const maxCode = channel === "max" && event.kind === "message" ? event.text.trim() : null;
+  const token = startCode?.startsWith(ADMIN_LINK_PREFIX) ? startCode
+    : maxCode && /^admin_[a-f0-9]{32}$/.test(maxCode) ? maxCode : null;
+  if ((channel === "telegram" || channel === "max") && token) {
+    const target = channel === "max" ? event.user.id : event.chatId;
+    const ok = target !== null && await consumeMessengerLink(db, channel, token.slice(ADMIN_LINK_PREFIX.length), target, chatDisplayName(event.user));
     after.adminReply = {
+      externalUserId: event.user.id,
       chatId: event.chatId,
       text: ok
-        ? "Служебные уведомления ООО «Интегро» подключены. Отключить — в админке: «Уведомления» → «Настройки»."
-        : "Ссылка для подключения уведомлений недействительна или устарела. Создайте новую в админке.",
+        ? "Служебные уведомления ООО «Интегро» подключены. Управление — в CRM: «Уведомления» → «Настройки»."
+        : "Не удалось подключить уведомления. Проверьте, что ссылка ещё действует и создана для этого мессенджера.",
     };
     if (ok) {
-      await notify({ type: "system", channel: "telegram", title: "Подключены уведомления в Telegram", body: chatDisplayName(event.user), link: "/admin/uvedomleniya/nastroyki", dedupeKey: `tg_link:${eventId}` }, db);
+      await notify({ type: "system", channel, title: `Подключены уведомления в ${channelLabels[channel]}`, body: chatDisplayName(event.user), link: "/admin/uvedomleniya/nastroyki", dedupeKey: `admin_link:${eventId}` }, db);
     }
     return after;
+  }
+
+  if (channel === "max" && event.kind === "stop") {
+    const recipient = await db.query(
+      "UPDATE notification_recipients SET active = false WHERE transport = 'max' AND chat_id = $1 RETURNING id",
+      [event.user.id],
+    );
+    if (recipient.rowCount) {
+      const client = await db.query("SELECT id FROM chat_clients WHERE channel = 'max' AND external_user_id = $1", [event.user.id]);
+      if (!client.rowCount) return after;
+    }
   }
 
   const client = await upsertClient(db, adapter.channel, event);
@@ -409,9 +425,9 @@ async function handleEvent(db: PoolClient, adapter: ChannelAdapter, eventId: str
 async function runAfterCommit(after: AfterCommit): Promise<void> {
   if (after.adminReply) {
     try {
-      await telegramApi.sendMessage(after.adminReply.chatId, after.adminReply.text);
+      await after.adapter.send(after.adminReply, { text: after.adminReply.text });
     } catch (error) {
-      console.warn("[telegram] admin link reply failed:", errorText(error));
+      console.warn(`[${after.adapter.channel}] admin link reply failed:`, errorText(error));
     }
   }
   if (after.callback) {

@@ -538,4 +538,32 @@ export const migrations: Migration[] = [
         WHERE payment_status <> 'none' AND paid_amount IS NOT NULL;
     `,
   },
+  {
+    id: "015_max_notifications_and_weekly_digest",
+    sql: `
+      ALTER TABLE notification_recipients DROP CONSTRAINT notification_recipients_transport_check;
+      ALTER TABLE notification_recipients ADD CONSTRAINT notification_recipients_transport_check
+        CHECK (transport IN ('telegram', 'max'));
+      ALTER TABLE notification_recipients ADD COLUMN account text CHECK (account IN ('primary', 'manager'));
+
+      -- До появления персональной привязки владельцем считаем единственный действующий личный чат Telegram.
+      UPDATE notification_recipients SET account = 'primary'
+       WHERE transport = 'telegram' AND active AND chat_id > 0
+         AND (SELECT count(*) FROM notification_recipients WHERE transport = 'telegram' AND active) = 1;
+
+      ALTER TABLE admin_link_codes ADD COLUMN transport text NOT NULL DEFAULT 'telegram' CHECK (transport IN ('telegram', 'max'));
+      ALTER TABLE admin_link_codes ADD COLUMN account text NOT NULL DEFAULT 'primary' CHECK (account IN ('primary', 'manager'));
+
+      ALTER TABLE notification_deliveries DROP CONSTRAINT notification_deliveries_transport_check;
+      ALTER TABLE notification_deliveries ADD CONSTRAINT notification_deliveries_transport_check
+        CHECK (transport IN ('push', 'telegram', 'max'));
+
+      ALTER TABLE notifications DROP CONSTRAINT notifications_type_check;
+      ALTER TABLE notifications ADD CONSTRAINT notifications_type_check
+        CHECK (type IN ('message', 'request_site', 'request_bot', 'needs_reply', 'send_failed', 'processing_failed', 'backup_failed', 'system', 'weekly_report'));
+      ALTER TABLE notifications ADD COLUMN external_body text CHECK (char_length(external_body) <= 3900);
+
+      INSERT INTO app_settings (key, value) VALUES ('weekly_digest_start', to_jsonb(now()));
+    `,
+  },
 ];

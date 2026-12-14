@@ -9,12 +9,13 @@ export const notificationTypeLabels: Record<NotificationType, string> = {
   processing_failed: "Ошибка обработки",
   backup_failed: "Сбой резервной копии",
   system: "Система",
+  weekly_report: "Итоги недели",
 };
 
 const channelNames: Record<string, string> = { max: "MAX", telegram: "Telegram", web: "веб-чат", site: "сайт", system: "система", backup: "резервная копия" };
 
 /**
- * Текст для push и Telegram — без персональных данных клиента (имени, телефона, текста сообщения):
+ * Текст для внешних уведомлений — без персональных данных клиента (имени, телефона, текста сообщения):
  * push-сервисы браузеров и Telegram — сторонние, часто иностранные сервисы. Подробности — в админке по ссылке.
  */
 export function externalText(type: NotificationType, channel: string): { title: string; body: string } {

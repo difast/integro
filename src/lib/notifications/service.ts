@@ -40,12 +40,13 @@ export async function notify(input: NewNotification, db?: Executor): Promise<str
     if (settings.transports.push.includes(input.type)) {
       await run(db, `INSERT INTO notification_deliveries (notification_id, transport, target_id) SELECT $1, 'push', id FROM push_subscriptions ON CONFLICT DO NOTHING`, [id]);
     }
-    if (settings.transports.telegram.includes(input.type)) {
+    const messengers = (["telegram", "max"] as const).filter((transport) => settings.transports[transport].includes(input.type));
+    if (messengers.length) {
       await run(
         db,
         `INSERT INTO notification_deliveries (notification_id, transport, target_id)
-         SELECT $1, 'telegram', id FROM notification_recipients WHERE active ON CONFLICT DO NOTHING`,
-        [id],
+         SELECT $1, transport, id FROM notification_recipients WHERE active AND transport = ANY($2::text[]) ON CONFLICT DO NOTHING`,
+        [id, messengers],
       );
     }
     return String(id);

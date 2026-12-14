@@ -45,3 +45,16 @@ export type WeeklyDetail = keyof typeof weeklyDetails;
 export function isWeeklyDetail(value: unknown): value is WeeklyDetail {
   return typeof value === "string" && Object.hasOwn(weeklyDetails, value);
 }
+
+/** Последняя наступившая рассылка по московскому календарю. */
+export function dueWeeklyDigest(now: Date) {
+  let from = monday(moscowToday(now));
+  let to = move(from, 6);
+  let cutoff = new Date(to + "T20:00:00+03:00");
+  if (now < cutoff) {
+    from = move(from, -7);
+    to = move(to, -7);
+    cutoff = new Date(to + "T20:00:00+03:00");
+  }
+  return { range: { from, to }, previous: { from: move(from, -7), to: move(to, -7) }, cutoff };
+}

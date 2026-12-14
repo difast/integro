@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { Client } from "pg";
-import { E2E_ADMIN_LOGIN, E2E_ADMIN_PASSWORD } from "../../playwright.config";
+import { E2E_ADMIN_LOGIN, E2E_ADMIN_PASSWORD, E2E_MAX_SECRET } from "../../playwright.config";
 
 /** CRM: доступ к новым разделам, ручная заявка и воронка, аналитика и CSV, центр уведомлений, мобильная админка. */
 const DATABASE_URL = process.env.TEST_DATABASE_URL;
@@ -245,4 +245,32 @@ test("справочник исполнителей: создание, поис�
   await expect(page.getByRole("button", { name: "В архив", exact: true })).toBeVisible();
   await page.setViewportSize({ width: 360, height: 740 });
   await noHorizontalOverflow(page);
+});
+
+
+test("в настройках можно привязать MAX и отправить контрольное уведомление", async ({ page, request }) => {
+  await login(page);
+  await page.goto("/admin/uvedomleniya/nastroyki");
+  await page.getByRole("button", { name: "Подключить MAX" }).click();
+  const href = await page.getByTestId("max-link").getAttribute("href");
+  expect(href).toMatch(/^https:\/\/max\.ru\//);
+  const code = new URL(href!).searchParams.get("start");
+  expect(code).toMatch(/^admin_[a-f0-9]{32}$/);
+
+  const response = await request.post("/api/max/webhook", {
+    headers: { "x-max-bot-api-secret": E2E_MAX_SECRET },
+    data: { update_type: "bot_started", timestamp: Date.now(), payload: code, chat_id: 998820, user: { user_id: 998821, first_name: "Владелец MAX" } },
+  });
+  expect(response.status()).toBe(200);
+  await expect.poll(async () => (await db.query(
+    "SELECT account FROM notification_recipients WHERE transport='max' AND chat_id=998821",
+  )).rows).toEqual([{ account: "primary" }]);
+  await page.reload();
+  await expect(page.getByText("MAX · сводка подключена", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Отправить тестовое уведомление" }).click();
+  await expect(page.getByText(/доставлено сейчас: 1/)).toBeVisible();
+  expect((await db.query(
+    "SELECT status FROM notification_deliveries WHERE transport='max' AND target_id=(SELECT id FROM notification_recipients WHERE transport='max' AND chat_id=998821)",
+  )).rows).toEqual([{ status: "sent" }]);
 });

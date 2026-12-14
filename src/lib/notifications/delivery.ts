@@ -2,8 +2,10 @@ import "server-only";
 import webpush from "web-push";
 import { ChannelApiError } from "@/lib/chat/errors";
 import { describeDbError, query } from "@/lib/db";
+import { getMaxConfig, isMaxEnabled } from "@/lib/max/config";
+import { maxApi } from "@/lib/max/api";
 import { markError, markOk } from "@/lib/ops/monitor";
-import type { NotificationType } from "@/lib/ops/settings";
+import type { NotificationTransport, NotificationType } from "@/lib/ops/settings";
 import { absoluteUrl } from "@/lib/site";
 import { telegramApi } from "@/lib/telegram/api";
 import { getTelegramConfig, isTelegramEnabled } from "@/lib/telegram/config";
@@ -21,11 +23,12 @@ const BACKOFF_MINUTES = [1, 5, 15, 60, 180];
 
 type Claimed = {
   id: string;
-  transport: "push" | "telegram";
+  transport: NotificationTransport;
   target_id: string;
   attempts: number;
   type: NotificationType;
   channel: string;
+  external_body: string | null;
   link: string | null;
   notification_id: string;
 };
@@ -73,23 +76,33 @@ async function sendPush(row: Claimed): Promise<void> {
   }
 }
 
-async function sendTelegram(row: Claimed): Promise<void> {
-  if (!isTelegramEnabled(getTelegramConfig())) throw new Error("Telegram-бот не настроен.");
-  const recipients = await query<{ chat_id: string; active: boolean }>("SELECT chat_id, active FROM notification_recipients WHERE id = $1", [row.target_id]);
-  const recipient = recipients[0];
-  if (!recipient?.active) throw new Gone("Получатель отключён.");
+async function sendMessenger(row: Claimed): Promise<void> {
+  const isMax = row.transport === "max";
+  const label = isMax ? "MAX" : "Telegram";
+  if (!(isMax ? isMaxEnabled(getMaxConfig()) : isTelegramEnabled(getTelegramConfig()))) {
+    throw new Retryable(`Бот ${label} временно не настроен.`);
+  }
+  const [recipient] = await query<{ chat_id: string; active: boolean; account: string | null }>(
+    "SELECT chat_id, active, account FROM notification_recipients WHERE id = $1 AND transport = $2",
+    [row.target_id, row.transport],
+  );
+  if (!recipient?.active || (row.type === "weekly_report" && recipient.account !== "primary")) throw new Gone("Получатель отключён.");
   const text = externalText(row.type, row.channel);
   const link = row.link ? absoluteUrl(row.link) : null;
+  const message = row.type === "weekly_report" && row.external_body
+    ? row.external_body
+    : [text.title, text.body, link].filter(Boolean).join("\n");
   try {
-    await telegramApi.sendMessage(Number(recipient.chat_id), [text.title, text.body, link].filter(Boolean).join("\n"));
+    const id = Number(recipient.chat_id);
+    if (isMax) await maxApi.sendToUser(id, { text: message });
+    else await telegramApi.sendMessage(id, message);
   } catch (error) {
     if (error instanceof ChannelApiError) {
       if (error.blocked) {
         await query("UPDATE notification_recipients SET active = false WHERE id = $1", [row.target_id]);
-        throw new Gone("Получатель заблокировал бота — уведомления в Telegram для него отключены.");
+        throw new Gone(`Бот заблокирован. Уведомления в ${label} для этого получателя отключены.`);
       }
       if (error.retryable) throw new Retryable(error.summary, error.retryAfterMs);
-      // unknown — сообщение могло дойти: не повторяем, чтобы не дублировать.
       throw new Error(error.summary);
     }
     throw error;
@@ -105,8 +118,12 @@ export async function deliverPendingNotifications(limit = 50): Promise<number> {
   let done = 0;
   try {
     await query(
-      `UPDATE notification_deliveries SET status = 'pending', next_attempt_at = now()
-       WHERE status = 'sending' AND claimed_at < now() - interval '5 minutes'`,
+      `UPDATE notification_deliveries d SET
+         status = CASE WHEN n.type = 'weekly_report' THEN 'failed' ELSE 'pending' END,
+         error = CASE WHEN n.type = 'weekly_report' THEN 'Доставка прервана, результат неизвестен.' ELSE d.error END,
+         next_attempt_at = now()
+       FROM notifications n WHERE n.id = d.notification_id AND d.status = 'sending'
+         AND d.claimed_at < now() - interval '5 minutes'`,
     );
     const rows = await query<Claimed>(
       `WITH next AS (
@@ -117,14 +134,14 @@ export async function deliverPendingNotifications(limit = 50): Promise<number> {
        UPDATE notification_deliveries d SET status = 'sending', attempts = d.attempts + 1, claimed_at = now()
        FROM next, notifications n
        WHERE d.id = next.id AND n.id = d.notification_id
-       RETURNING d.id, d.transport, d.target_id, d.attempts, n.type, n.channel, n.link, n.id AS notification_id`,
+       RETURNING d.id, d.transport, d.target_id, d.attempts, n.type, n.channel, n.link, n.external_body, n.id AS notification_id`,
     );
     for (const row of rows) {
       const operation = "notify";
-      const monitorChannel = row.transport === "push" ? "push" : "telegram_admin";
+      const monitorChannel = row.transport === "push" ? "push" : row.transport === "max" ? "max_admin" : "telegram_admin";
       try {
         if (row.transport === "push") await sendPush(row);
-        else await sendTelegram(row);
+        else await sendMessenger(row);
         await query("UPDATE notification_deliveries SET status = 'sent', sent_at = now(), error = NULL WHERE id = $1", [row.id]);
         await markOk(monitorChannel, operation);
         done += 1;

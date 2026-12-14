@@ -15,9 +15,9 @@ export const notificationTypes = [
   { value: "processing_failed", label: "Критическая ошибка обработки обращения" },
   { value: "backup_failed", label: "Сбой резервного копирования" },
 ] as const;
-export type NotificationType = (typeof notificationTypes)[number]["value"] | "system";
+export type NotificationType = (typeof notificationTypes)[number]["value"] | "system" | "weekly_report";
 
-export const notificationTransports = ["push", "telegram"] as const;
+export const notificationTransports = ["push", "telegram", "max"] as const;
 export type NotificationTransport = (typeof notificationTransports)[number];
 
 export type NotificationSettings = {
@@ -33,6 +33,7 @@ export const defaultNotificationSettings: NotificationSettings = {
   transports: {
     push: ALL_TYPES,
     telegram: ["needs_reply", "request_site", "request_bot", "send_failed", "processing_failed", "backup_failed"],
+    max: ["message", "needs_reply", "request_site", "request_bot", "send_failed", "processing_failed", "backup_failed"],
   },
   messageThrottleMinutes: 15,
 };
@@ -46,6 +47,7 @@ function normalizeNotificationSettings(raw: unknown): NotificationSettings {
     transports: {
       push: pick(value.transports?.push, defaultNotificationSettings.transports.push),
       telegram: pick(value.transports?.telegram, defaultNotificationSettings.transports.telegram),
+      max: pick(value.transports?.max, defaultNotificationSettings.transports.max),
     },
     messageThrottleMinutes: Number.isFinite(throttle) && throttle >= 1 && throttle <= 1440 ? Math.round(throttle) : 15,
   };

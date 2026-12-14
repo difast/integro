@@ -1,11 +1,12 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
-import { requireAdmin } from "@/lib/admin/auth";
-import { describeDbError } from "@/lib/db";
+import { getAdminAccount, requireAdmin } from "@/lib/admin/auth";
+import { describeDbError, query } from "@/lib/db";
 import { deliverPendingNotifications } from "@/lib/notifications/delivery";
 import { markNotificationsRead, notify } from "@/lib/notifications/service";
-import { createTelegramLink, removeRecipient } from "@/lib/notifications/telegram-link";
+import { createMaxLink, createTelegramLink, removeRecipient } from "@/lib/notifications/telegram-link";
 import { notificationTransports, notificationTypes, saveNotificationSettings, type NotificationType } from "@/lib/ops/settings";
 import { ChannelApiError } from "@/lib/chat/errors";
 import type { ActionState } from "../actions";
@@ -62,13 +63,15 @@ export async function saveSettings(_prev: ActionState, formData: FormData): Prom
   return { status: "success", message: "Настройки сохранены." };
 }
 
-export type LinkState = ActionState & { url?: string };
+export type LinkState = ActionState & { url?: string; code?: string };
 
-export async function createTelegramLinkAction(): Promise<LinkState> {
-  if (!(await authorized())) return SESSION_EXPIRED;
+export async function createMessengerLinkAction(transport: "telegram" | "max"): Promise<LinkState> {
+  const account = await getAdminAccount();
+  if (!account) return SESSION_EXPIRED;
+  if (transport !== "telegram" && transport !== "max") return GENERIC_ERROR;
   try {
-    const { url, expiresInMinutes } = await createTelegramLink();
-    return { status: "success", message: `Ссылка действует ${expiresInMinutes} минут и только один раз.`, url };
+    const link = transport === "max" ? await createMaxLink(account) : await createTelegramLink(account);
+    return { ...link, status: "success", message: `Ссылка действует ${link.expiresInMinutes} минут и только один раз.` };
   } catch (error) {
     const message = error instanceof ChannelApiError ? error.summary : error instanceof Error ? error.message : "ошибка";
     return { status: "error", message: `Не удалось создать ссылку: ${message}` };
@@ -76,20 +79,29 @@ export async function createTelegramLinkAction(): Promise<LinkState> {
 }
 
 export async function removeRecipientAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  if (!(await authorized())) return SESSION_EXPIRED;
+  const account = await getAdminAccount();
+  if (!account) return SESSION_EXPIRED;
   const id = formData.get("id");
-  if (typeof id !== "string" || !(await removeRecipient(id).catch(() => false))) return { status: "error", message: "Получатель не найден." };
+  if (typeof id !== "string" || !(await removeRecipient(id, account).catch(() => false))) return { status: "error", message: "Получатель не найден." };
   revalidatePath("/admin/uvedomleniya/nastroyki");
   return { status: "success", message: "Получатель отключён." };
 }
 
-/** Тестовое уведомление: проверить доставку в браузер и Telegram. */
+/** Тестовое уведомление доставляется независимо от фильтра типов событий. */
 export async function sendTestNotification(): Promise<ActionState> {
-  if (!(await authorized())) return SESSION_EXPIRED;
+  const account = await getAdminAccount();
+  if (!account) return SESSION_EXPIRED;
   try {
-    await notify({ type: "system", channel: "system", title: "Тестовое уведомление", body: "Проверка доставки", link: "/admin/uvedomleniya/nastroyki", dedupeKey: `test:${Date.now()}` });
-    // Тестовое уведомление уходит во все каналы независимо от настроек типов.
-    await deliverTestToAll();
+    const id = await notify({ type: "system", channel: "system", title: "Тестовое уведомление", body: "Проверка доставки", link: "/admin/uvedomleniya/nastroyki", dedupeKey: `test:${randomUUID()}` });
+    if (!id) return GENERIC_ERROR;
+    await query(
+      `INSERT INTO notification_deliveries (notification_id, transport, target_id)
+       SELECT $1::bigint, 'push', id FROM push_subscriptions
+       UNION ALL SELECT $1::bigint, transport, id FROM notification_recipients
+         WHERE active AND (account = $2 OR (account IS NULL AND $2 = 'primary'))
+       ON CONFLICT DO NOTHING`,
+      [id, account],
+    );
     const sent = await deliverPendingNotifications();
     revalidatePath("/admin/uvedomleniya");
     return { status: "success", message: `Тестовое уведомление создано; доставлено сейчас: ${sent}. Результат по каналам — в разделе «Система».` };
@@ -97,18 +109,4 @@ export async function sendTestNotification(): Promise<ActionState> {
     console.error("[admin] test notification failed:", describeDbError(error));
     return GENERIC_ERROR;
   }
-}
-
-async function deliverTestToAll(): Promise<void> {
-  const { query } = await import("@/lib/db");
-  await query(
-    `INSERT INTO notification_deliveries (notification_id, transport, target_id)
-     SELECT n.id, 'push', s.id FROM notifications n, push_subscriptions s WHERE n.id = (SELECT max(id) FROM notifications WHERE dedupe_key LIKE 'test:%')
-     ON CONFLICT DO NOTHING`,
-  );
-  await query(
-    `INSERT INTO notification_deliveries (notification_id, transport, target_id)
-     SELECT n.id, 'telegram', r.id FROM notifications n, notification_recipients r WHERE r.active AND n.id = (SELECT max(id) FROM notifications WHERE dedupe_key LIKE 'test:%')
-     ON CONFLICT DO NOTHING`,
-  );
 }

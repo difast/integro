@@ -26,6 +26,7 @@ type Db = typeof import("@/lib/db");
 type Api = typeof import("@/lib/telegram/api");
 let db: Db;
 let api: Api;
+let max: typeof import("@/lib/max/api");
 let processor: typeof import("@/lib/chat/processor");
 let service: typeof import("@/lib/notifications/service");
 let delivery: typeof import("@/lib/notifications/delivery");
@@ -39,6 +40,7 @@ let retention: typeof import("@/lib/ops/retention");
 
 type Call = { method: string; params: Record<string, unknown> };
 let calls: Call[] = [];
+let maxCalls: Call[] = [];
 let tgFail: "403" | "429" | null = null;
 let updateId = 9000;
 let messageId = 100;
@@ -97,11 +99,14 @@ suite("CRM: уведомления, мониторинг, копии, анали
     process.env.TELEGRAM_BOT_TOKEN = "123456789:AAE_integration-token-0123456789ab";
     process.env.TELEGRAM_WEBHOOK_SECRET = "w".repeat(40);
     process.env.TELEGRAM_BOT_USERNAME = "IntegroTestBot";
+    process.env.MAX_BOT_TOKEN = "integration-test-max-token";
+    process.env.MAX_WEBHOOK_SECRET = "m".repeat(40);
     process.env.VAPID_PUBLIC_KEY = "B".repeat(87);
     process.env.VAPID_PRIVATE_KEY = "p".repeat(43);
     process.env.VAPID_SUBJECT = "mailto:test@example.com";
     db = await import("@/lib/db");
     api = await import("@/lib/telegram/api");
+    max = await import("@/lib/max/api");
     processor = await import("@/lib/chat/processor");
     service = await import("@/lib/notifications/service");
     delivery = await import("@/lib/notifications/delivery");
@@ -113,6 +118,11 @@ suite("CRM: уведомления, мониторинг, копии, анали
     backup = await import("@/lib/backup/format");
     retention = await import("@/lib/ops/retention");
     await db.ensureSchema();
+    max.setMaxTransport(async (_config, options) => {
+      maxCalls.push({ method: options.path, params: { ...options.query, ...(options.body as Record<string, unknown>) } });
+      if (options.path === "me") return { user_id: 1, username: "integro_test_bot" };
+      return { message: { body: { mid: "max-test-message" } } };
+    });
     api.setTelegramTransport(async (_config, method, params) => {
       calls.push({ method, params });
       if (tgFail && method === "sendMessage") {
@@ -131,6 +141,7 @@ suite("CRM: уведомления, мониторинг, копии, анали
 
   beforeEach(async () => {
     calls = [];
+    maxCalls = [];
     pushCalls.length = 0;
     tgFail = null;
     pushFail = null;
@@ -142,6 +153,7 @@ suite("CRM: уведомления, мониторинг, копии, анали
 
   afterAll(async () => {
     api?.setTelegramTransport(null);
+    max?.setMaxTransport(null);
     await db?.closePool();
   });
 
@@ -220,6 +232,74 @@ suite("CRM: уведомления, мониторинг, копии, анали
     await db.query("INSERT INTO admin_link_codes (code_hash, expires_at) VALUES (encode(sha256('ffffffffffffffffffffffffffffffff'), 'hex'), now() - interval '1 minute')");
     await deliver(start(`admin_${"f".repeat(32)}`, stranger));
     expect(await link.listRecipients()).toHaveLength(1);
+  });
+
+  it("привязка MAX принимает только код MAX, создаёт получателя без лида и доставляет обычные уведомления", async () => {
+    const telegram = await link.createTelegramLink("primary");
+    const maxLink = await link.createMaxLink("manager");
+    expect(maxLink.url).toBe(`https://max.ru/integro_test_bot?start=${maxLink.code}`);
+
+    const user = { user_id: 777101, is_bot: false, name: "Менеджер MAX" };
+    const started = async (payload: string, timestamp: number) => {
+      const stored = await processor.storeEvent("max", { update_type: "bot_started", timestamp, user, chat_id: 1234, payload });
+      expect(stored?.duplicate).toBe(false);
+      await processor.processEvent(stored!.id);
+    };
+    await started(new URL(telegram.url).searchParams.get("start")!, Date.now() - 1_000);
+    expect(await link.listRecipients()).toHaveLength(0);
+    await started(maxLink.code, Date.now());
+    expect(await link.listRecipients()).toMatchObject([{ transport: "max", chatId: "777101", account: "manager" }]);
+    expect(await db.query("SELECT id FROM chat_clients")).toHaveLength(0);
+    expect(maxCalls.at(-1)?.params.text).toMatch(/подключены/);
+
+    await service.notify({ type: "request_site", channel: "site", title: "Клиент · секретное имя", body: PHONE, dedupeKey: "max:notification" });
+    expect(await delivery.deliverPendingNotifications()).toBe(1);
+    const sent = maxCalls.at(-1)?.params;
+    expect(sent?.user_id).toBe(777101);
+    expect(sent?.text).toMatch(/Новая заявка с сайта/);
+    expect(sent?.text).not.toContain(PHONE);
+  });
+
+  it("недельная сводка в воскресенье 20:00 МСК создаётся один раз, уходит только владельцу в MAX и Telegram", async () => {
+    const { enqueueWeeklyDigest } = await import("@/lib/notifications/weekly-digest");
+    await db.query(`INSERT INTO app_settings (key, value) VALUES ('weekly_digest_start', to_jsonb('2026-06-08T00:00Z'::timestamptz))`);
+    await db.query(`INSERT INTO notification_recipients (transport, chat_id, account, created_at) VALUES
+      ('telegram', 770001, 'primary', '2026-06-01'), ('max', 770101, 'primary', '2026-06-01'),
+      ('telegram', 770002, 'manager', '2026-06-01'), ('max', 770102, NULL, '2026-06-01'),
+      ('max', 770103, 'primary', '2026-06-15');`);
+    await db.query("INSERT INTO push_subscriptions (endpoint, p256dh, auth) VALUES ('https://push.example/digest', 'k', 'a')");
+    const id = await newRequest({ name: "Приватное имя" });
+    await requests.updateRequestWork(id, work({
+      stage: "won", dealAmount: "10000", paidAmount: "8000", paymentStatus: "paid", paidAt: "2026-06-12", contractDate: "2026-06-12", directionId: "sud_ekspertiza",
+    }));
+    await db.query("UPDATE requests SET created_at='2026-06-12T11:00Z' WHERE id=$1", [id]);
+    const late = await newRequest();
+    await db.query("UPDATE requests SET created_at='2026-06-14T17:01Z' WHERE id=$1", [late]);
+    await db.query("INSERT INTO finance_expenses (id, paid_on, title, amount) VALUES (gen_random_uuid(), '2026-06-12', 'Расход', 2000)");
+    await db.query("INSERT INTO sales_plans (period, direction_id, revenue_plan) VALUES ('2026-06-01', 'sud_ekspertiza', 20000)");
+    try {
+      expect(await enqueueWeeklyDigest(new Date("2026-06-14T16:59:59Z"))).toBe(0);
+      const due = new Date("2026-06-14T17:00:00Z");
+      expect((await Promise.all([enqueueWeeklyDigest(due), enqueueWeeklyDigest(due)])).sort()).toEqual([0, 1]);
+      expect(await enqueueWeeklyDigest(new Date("2026-06-15T09:00:00Z"))).toBe(0);
+      expect(await delivery.deliverPendingNotifications()).toBe(2);
+      expect(pushCalls).toHaveLength(0);
+      expect(calls.filter(({ method }) => method === "sendMessage").map(({ params }) => params.chat_id)).toEqual([770001]);
+      expect(maxCalls.filter(({ method }) => method === "messages").map(({ params }) => params.user_id)).toEqual([770101]);
+      const digest = String(maxCalls.at(-1)?.params.text);
+      expect(String(calls.at(-1)?.params.text)).toBe(digest);
+      expect(digest).toContain("08.06.2026–14.06.2026");
+      expect(digest).toContain("Новые обращения: 1");
+      expect(digest).toContain("Заключено договоров: 1");
+      expect(digest).toMatch(/Маржа: 6\s000/);
+      expect(digest).toContain("Конверсия в договор: 100 %");
+      expect(digest).toContain("Выполнение плана месяца: 40 %");
+      expect(digest).toContain("Услуги в заявках");
+      expect(digest).not.toContain("Приватное имя");
+    } finally {
+      await db.query("DELETE FROM finance_expenses WHERE paid_on='2026-06-12'");
+      await db.query("DELETE FROM sales_plans WHERE period='2026-06-01' AND direction_id='sud_ekspertiza'");
+    }
   });
 
   it("сбой обработки события: повторы с растущим интервалом, после 5 попыток — уведомление и запись в журнал", async () => {

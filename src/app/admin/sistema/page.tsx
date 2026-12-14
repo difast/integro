@@ -221,6 +221,7 @@ export default async function SystemPage({ searchParams }: Props) {
               ["Не доставлено за период", notifications.failed],
               ["Последняя доставка push", when(statuses["push:notify"]?.lastOkAt)],
               ["Последняя доставка в Telegram", when(statuses["telegram_admin:notify"]?.lastOkAt)],
+              ["Последняя доставка в MAX", when(statuses["max_admin:notify"]?.lastOkAt)],
             ]}
           />
           <Link href="/admin/uvedomleniya/nastroyki" className="mt-3 inline-block text-[0.875rem] text-link">

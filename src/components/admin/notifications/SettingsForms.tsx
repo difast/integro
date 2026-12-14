@@ -2,29 +2,38 @@
 
 import { useActionState } from "react";
 import { Link2, Loader2, Send, Trash2 } from "lucide-react";
-import { createTelegramLinkAction, markRead, removeRecipientAction, saveSettings, sendTestNotification, type LinkState } from "@/app/admin/uvedomleniya/actions";
+import { createMessengerLinkAction, markRead, removeRecipientAction, saveSettings, sendTestNotification, type LinkState } from "@/app/admin/uvedomleniya/actions";
 import type { ActionState } from "@/app/admin/actions";
 import { ActionMessage } from "@/components/admin/RequestEditor";
 import { buttonClass } from "@/components/ui/Button";
 
 const initial: ActionState = { status: "idle" };
 
-export function TelegramLink({ disabledReason }: { disabledReason: string | null }) {
-  const [state, action, pending] = useActionState<LinkState>(createTelegramLinkAction, initial);
+const transports = [
+  { name: "push", label: "Push" },
+  { name: "telegram", label: "Telegram" },
+  { name: "max", label: "MAX" },
+] as const;
+
+export function MessengerLink({ transport, disabledReason }: { transport: "telegram" | "max"; disabledReason: string | null }) {
+  const [state, action, pending] = useActionState<LinkState>(createMessengerLinkAction.bind(null, transport), initial);
+  const label = transport === "max" ? "MAX" : "Telegram";
   if (disabledReason) return <p className="text-[0.9375rem] text-muted">{disabledReason}</p>;
   return (
     <form action={action} className="space-y-3">
       <button type="submit" disabled={pending} className={buttonClass("primary", "min-h-11 px-5")}>
         {pending ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : <Link2 aria-hidden="true" className="h-4 w-4" />}
-        Создать ссылку для подключения
+        {transport === "telegram" ? "Создать ссылку для подключения" : "Подключить MAX"}
       </button>
       {state.url ? (
-        <p className="rounded-[var(--radius-control)] bg-mist px-4 py-3 text-[0.9375rem] text-ink">
-          Откройте ссылку с телефона или компьютера, где установлен Telegram сотрудника, и нажмите «Старт»:{" "}
-          <a href={state.url} target="_blank" rel="noopener noreferrer" className="text-link break-all" data-testid="tg-link">
-            {state.url}
-          </a>
-        </p>
+        <div className="space-y-2 rounded-[var(--radius-control)] bg-mist px-4 py-3 text-sm text-ink">
+          <p>
+            <a href={state.url} target="_blank" rel="noopener noreferrer" className="font-medium text-link underline underline-offset-2" data-testid={transport === "telegram" ? "tg-link" : "max-link"}>
+              Открыть бота в {label}
+            </a>{" "}и нажать «Старт».
+          </p>
+          {state.code ? <p>Если привязка не сработала автоматически, отправьте боту в личном чате этот код <code className="break-all">{state.code}</code></p> : null}
+        </div>
       ) : null}
       <ActionMessage state={state} />
     </form>
@@ -64,33 +73,32 @@ export function NotificationSettingsForm({
   throttle,
 }: {
   types: { value: string; label: string }[];
-  selected: { push: string[]; telegram: string[] };
+  selected: { push: string[]; telegram: string[]; max: string[] };
   throttle: number;
 }) {
   const [state, action, pending] = useActionState(saveSettings, initial);
   return (
     <form action={action} className="space-y-5">
       <div className="relative overflow-x-auto">
-        <table className="w-full min-w-[420px] border-collapse text-left text-[0.9375rem]">
+        <table className="w-full min-w-[460px] border-collapse text-left text-[0.9375rem]">
           <thead>
             <tr className="border-b border-line text-[0.8125rem] text-muted">
               <th scope="col" className="py-2 pr-3 font-medium">Событие</th>
-              <th scope="col" className="px-3 py-2 text-center font-medium">Push</th>
-              <th scope="col" className="px-3 py-2 text-center font-medium">Telegram</th>
+              {transports.map(({ name, label }) => <th key={name} scope="col" className="px-2 py-2 text-center font-medium">{label}</th>)}
             </tr>
           </thead>
           <tbody>
             {types.map((type) => (
               <tr key={type.value} className="border-b border-line last:border-0">
                 <th scope="row" className="py-2.5 pr-3 font-normal text-ink">{type.label}</th>
-                {(["push", "telegram"] as const).map((transport) => (
+                {transports.map(({ name: transport, label }) => (
                   <td key={transport} className="px-3 py-2.5 text-center">
                     <input
                       type="checkbox"
                       name={transport}
                       value={type.value}
                       defaultChecked={selected[transport].includes(type.value)}
-                      aria-label={`${type.label}: ${transport === "push" ? "push" : "Telegram"}`}
+                      aria-label={`${type.label}: ${label}`}
                       className="h-4 w-4 accent-[var(--color-dark)]"
                     />
                   </td>

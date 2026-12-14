@@ -95,7 +95,7 @@ export async function listFailedOperations(limit = 20): Promise<FailedOperation[
   ]);
   return [
     ...events.map((e) => ({ kind: "event" as const, id: String(e.id), channel: e.channel, title: `Событие ${e.update_type}`, error: e.error, at: e.received_at })),
-    ...deliveries.map((d) => ({ kind: "delivery" as const, id: String(d.id), channel: d.transport === "push" ? "push" : "telegram_admin", title: `Уведомление: ${d.title}`, error: d.error, at: d.created_at })),
+    ...deliveries.map((d) => ({ kind: "delivery" as const, id: String(d.id), channel: d.transport === "push" ? "push" : d.transport === "max" ? "max_admin" : "telegram_admin", title: `Уведомление: ${d.title}`, error: d.error, at: d.created_at })),
   ].sort((a, b) => b.at.getTime() - a.at.getTime());
 }
 
