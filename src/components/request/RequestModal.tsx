@@ -163,7 +163,7 @@ function RequestDialogForm({
   }
 
   return (
-    <form ref={formRef} action={submit} onSubmit={handleSubmit} noValidate className="p-4 sm:p-6">
+    <form ref={formRef} action={submit} onSubmit={handleSubmit} noValidate className="ym-hide-content p-4 sm:p-6">
       <div className="flex items-start justify-between gap-4">
         <h2 id="rq-title" className="pt-1 text-[1.25rem] leading-tight sm:text-[1.375rem]">
           Оставить заявку

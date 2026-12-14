@@ -46,7 +46,7 @@ export function RequestForm({
     useRequestForm();
 
   return (
-    <form ref={formRef} action={submit} onSubmit={handleSubmit} noValidate className="space-y-6" aria-describedby="form-status">
+    <form ref={formRef} action={submit} onSubmit={handleSubmit} noValidate className="ym-hide-content space-y-6" aria-describedby="form-status">
       <div ref={statusRef} id="form-status" tabIndex={-1} aria-live="polite" className="outline-none">
         {!enabled ? (
           <div className="flex gap-3 rounded-[var(--radius-control)] border-l-[3px] border-bronze bg-mist p-4 text-[0.9375rem] leading-relaxed text-ink">

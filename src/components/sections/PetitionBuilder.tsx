@@ -202,7 +202,7 @@ export function PetitionBuilder() {
   };
 
   return (
-    <div className="grid gap-6 lg:grid-cols-12">
+    <div className="ym-hide-content grid gap-6 lg:grid-cols-12">
       <div className="min-w-0 space-y-6 lg:col-span-6">
         <fieldset className="rounded-[var(--radius-card)] bg-white p-6">
           <legend className="sr-only">Вид судопроизводства</legend>

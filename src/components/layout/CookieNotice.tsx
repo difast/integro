@@ -4,16 +4,7 @@ import Link from "next/link";
 import { useSyncExternalStore } from "react";
 import { legalDocuments } from "@/config/legal";
 
-/**
- * Уведомление о файлах cookie.
- *
- * Код сайта не устанавливает cookie и не подключает аналитику и рекламу
- * (см. политику, п. 3.2). Уведомление информирует о возможных технических
- * cookie инфраструктуры. Выбор хранится в localStorage этого браузера —
- * сам по себе он не является cookie и на сервер не передаётся.
- * При подключении аналитики или рекламы текст и механику нужно пересмотреть
- * (см. LEGAL_REVIEW.md).
- */
+/** Закрытие уведомления сохраняется в localStorage этого браузера. */
 const STORAGE_KEY = "integro-cookie-notice";
 const STORAGE_VALUE = "accepted-v1";
 const listeners = new Set<() => void>();
@@ -68,8 +59,7 @@ export function CookieNotice() {
     >
       <div className="flex flex-col gap-4 rounded-[var(--radius-card)] border border-line bg-white p-4 shadow-[0_20px_50px_-24px_rgba(38,55,70,0.45)] sm:p-5">
         <p className="text-[0.8125rem] leading-relaxed text-body">
-          Сайт не использует аналитические и рекламные файлы cookie. Для работы сайта могут применяться только
-          технические cookie. Подробнее — в{" "}
+          Сайт использует технические cookie и Яндекс Метрику для анализа посещений. Подробнее — в{" "}
           <Link href={`${legalDocuments.policy.href}#celi`} className="text-link">
             политике обработки персональных данных
           </Link>
@@ -80,7 +70,7 @@ export function CookieNotice() {
           onClick={accept}
           className="inline-flex min-h-10 items-center justify-center self-start rounded-[var(--radius-control)] bg-dark px-5 text-[0.875rem] font-medium text-white transition-colors hover:bg-dark-800"
         >
-          Принять
+          Понятно
         </button>
       </div>
     </div>

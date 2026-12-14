@@ -421,7 +421,7 @@ export function WebChatWidget({ workingHours, policyHref }: { workingHours: stri
           role="dialog"
           aria-modal="false"
           aria-labelledby="webchat-title"
-          className="fixed inset-x-3 bottom-[calc(0.75rem+var(--webchat-bottom-offset,0px))] z-50 flex h-[min(420px,64dvh,calc(var(--webchat-visible-height,100dvh)-1.5rem))] flex-col overflow-hidden rounded-[var(--radius-card)] border border-line bg-white shadow-[0_24px_60px_-24px_rgba(38,55,70,0.5)] sm:left-auto sm:right-5 sm:bottom-[calc(1.25rem+var(--webchat-bottom-offset,0px))] sm:h-[min(480px,calc(var(--webchat-visible-height,100dvh)-2.5rem))] sm:w-[344px]"
+          className="ym-hide-content fixed inset-x-3 bottom-[calc(0.75rem+var(--webchat-bottom-offset,0px))] z-50 flex h-[min(420px,64dvh,calc(var(--webchat-visible-height,100dvh)-1.5rem))] flex-col overflow-hidden rounded-[var(--radius-card)] border border-line bg-white shadow-[0_24px_60px_-24px_rgba(38,55,70,0.5)] sm:left-auto sm:right-5 sm:bottom-[calc(1.25rem+var(--webchat-bottom-offset,0px))] sm:h-[min(480px,calc(var(--webchat-visible-height,100dvh)-2.5rem))] sm:w-[344px]"
           data-testid="webchat-panel"
         >
           <header className="flex shrink-0 items-center gap-3 bg-dark px-4 py-3 text-white">
