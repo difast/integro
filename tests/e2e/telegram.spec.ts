@@ -108,9 +108,21 @@ test("оператор отвечает из админки — сообщени
   await page.getByRole("link", { name: "Обращения", exact: true }).click();
   await page.getByRole("link", { name: "Telegram", exact: true }).click();
   await expect(page).toHaveURL(/channel=telegram/);
+  await page.getByLabel(/Поиск по имени/).fill("Анна");
+  await page.getByRole("button", { name: "Найти" }).click();
+  await expect(page.getByRole("link", { name: "Клики WhatsApp" })).toHaveAttribute("href", /[?&]q=/);
+  const inboxUrl = /\/admin\/obrashcheniya\?q=[^&]+&channel=telegram$/;
+  await page.getByRole("link", { name: "Клики WhatsApp" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Переходы в WhatsApp" })).toBeVisible();
+  await page.getByRole("link", { name: "К обращениям" }).click();
+  await expect(page).toHaveURL(inboxUrl);
   const card = page.getByRole("link", { name: /Анна Белова/ });
   await expect(card).toContainText(`ID ${operatorUser.id}`);
   await expect(card).toContainText("@anna_belova");
+  await card.click();
+  await expect(page.getByRole("link", { name: "К списку обращений" })).toHaveAttribute("href", inboxUrl);
+  await page.getByRole("link", { name: "К списку обращений" }).click();
+  await expect(page.getByLabel(/Поиск по имени/)).toHaveValue("Анна");
   await card.click();
 
   const dialog = page.getByRole("list", { name: "Сообщения по времени" });

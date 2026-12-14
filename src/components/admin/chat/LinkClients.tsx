@@ -21,11 +21,13 @@ export function LinkClients({
   linked,
   candidates,
   query,
+  inboxSearch,
 }: {
   clientId: string;
   linked: Card[];
   candidates: Card[];
   query: string;
+  inboxSearch?: string | null;
 }) {
   const [linkState, linkAction, linking] = useActionState(linkClients, initial);
   const [unlinkState, unlinkAction, unlinking] = useActionState(unlinkClient, initial);
@@ -36,7 +38,7 @@ export function LinkClients({
         <ul className="divide-y divide-line">
           {linked.map((card) => (
             <li key={card.id} className="py-2">
-              <Link href={`/admin/obrashcheniya/${card.id}`} className="text-[0.9375rem] text-link">
+              <Link href={`/admin/obrashcheniya/${card.id}${inboxSearch != null ? `?${new URLSearchParams({ inbox: inboxSearch })}` : ""}`} className="text-[0.9375rem] text-link">
                 {card.name}
               </Link>
               <span className="ml-2 text-[0.8125rem] text-muted">
@@ -62,6 +64,7 @@ export function LinkClients({
       ) : null}
 
       <form method="get" className="flex gap-2">
+        {inboxSearch != null ? <input type="hidden" name="inbox" value={inboxSearch} /> : null}
         <label htmlFor="link-q" className="sr-only">
           Найти карточку для связи
         </label>

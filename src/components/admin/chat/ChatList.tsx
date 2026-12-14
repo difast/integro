@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ChevronRight, FileText, Search, Settings } from "lucide-react";
+import { ChevronRight, FileText, MessageCircle, Search, Settings } from "lucide-react";
 import { describeDbError } from "@/lib/db";
 import { chatDialogFilters, chatFiltersToSearch, chatPeriods, parseChatFilters, type ChatFilters } from "@/lib/chat/filters";
 import { getAdapter } from "@/lib/chat/registry";
@@ -44,16 +44,21 @@ async function loadWhatsApp() {
  * basePath — адрес раздела для ссылок фильтров и страниц.
  */
 export async function ChatList({ params, basePath, fixedChannel }: { params: Params; basePath: string; fixedChannel?: Channel }) {
-  // WhatsApp — вкладка со статистикой нажатий: бота и переписки в админке у него нет.
-  const whatsapp = !fixedChannel && params.channel === "whatsapp" ? await loadWhatsApp() : undefined;
+  // Старые ссылки с channel=whatsapp продолжают открывать статистику.
+  const showingWhatsApp = !fixedChannel && (params.view === "whatsapp" || params.channel === "whatsapp");
   const filters = { ...parseChatFilters(params), ...(fixedChannel ? { channel: fixedChannel } : {}) };
   // В разделе одного канала канал не пишется в адрес ссылок.
   const href = (f: Partial<ChatFilters>) => `${basePath}${chatFiltersToSearch(fixedChannel ? { ...f, channel: "" } : f)}`;
   const web = fixedChannel === "web";
-  const data = await load(filters);
+  const [data, whatsapp] = await Promise.all([
+    showingWhatsApp ? null : load(filters),
+    showingWhatsApp ? loadWhatsApp() : undefined,
+  ]);
+  const inboxSearch = chatFiltersToSearch(filters);
+  const whatsAppHref = `${basePath}${inboxSearch}${inboxSearch ? "&" : "?"}view=whatsapp`;
   const disabled = channels.filter((channel) => !getAdapter(channel).isEnabled()).map((channel) => channelLabels[channel]);
 
-  if (data.failed) {
+  if (data?.failed) {
     return (
       <div className="container-page mt-10">
         <div role="alert" className="rounded-[var(--radius-card)] border-l-[3px] border-danger bg-white p-6">
@@ -63,47 +68,47 @@ export async function ChatList({ params, basePath, fixedChannel }: { params: Par
       </div>
     );
   }
-  const { list, needsReply } = data;
+  const list = data?.list ?? { items: [], total: 0, pageCount: 1 };
+  const needsReply = data?.needsReply;
+  const selectedNeedsReply = !filters.q && !filters.period ? (filters.channel ? needsReply?.[filters.channel] : needsReply?.total) : undefined;
+  const hasFilters = Boolean(filters.q || filters.filter || filters.period || (!fixedChannel && filters.channel));
 
   return (
     <div className="container-page mt-8 lg:mt-10">
       <AutoRefresh intervalMs={web ? 5_000 : 20_000} />
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="crm-page-title">{web ? "Веб-чат" : "Обращения из мессенджеров"}</h1>
+          <h1 className="crm-page-title">{web ? "Веб-чат" : showingWhatsApp ? "Переходы в WhatsApp" : "Обращения"}</h1>
           {web ? (
             <p className="mt-2 max-w-2xl text-muted">
               Переписка с посетителями сайта в окне онлайн-консультанта. Посетитель видит ответы от имени «Анастасия»; в истории
-              сохраняется фактический автор. Ждут ответа: <span className="font-medium text-ink">{needsReply.web}</span> · найдено: {list.total}
+              сохраняется фактический автор. Ждут ответа: <span className="font-medium text-ink">{needsReply?.web}</span> · найдено: {list.total}
             </p>
-          ) : (
-            <p className="mt-2 text-muted">
-              Ждут ответа: <span className="font-medium text-ink">{needsReply.total}</span>
-              {channels.map((channel) => (
-                <span key={channel}>
-                  {" "}
-                  · {channelLabels[channel]}: {needsReply[channel]}
-                </span>
-              ))}{" "}
-              · найдено: {list.total}
-            </p>
-          )}
+          ) : null}
         </div>
-        {web ? null : (
-          <Link href="/admin/obrashcheniya/nastroyki" className={buttonClass("outline", "min-h-11 bg-white px-4")}>
-            <Settings aria-hidden="true" className="h-4 w-4" />
-            Настройки каналов
-          </Link>
-        )}
+        {!web ? (
+          <div className="flex flex-wrap gap-2">
+            {showingWhatsApp ? (
+              <Link href={href(filters)} className={buttonClass("outline", "min-h-11 bg-white px-4")}>
+                К обращениям
+              </Link>
+            ) : (
+              <Link href={whatsAppHref} className={buttonClass("outline", "min-h-11 bg-white px-4")}>
+                <MessageCircle aria-hidden="true" className="h-4 w-4" />
+                Клики WhatsApp
+              </Link>
+            )}
+            <Link href="/admin/obrashcheniya/nastroyki" className={buttonClass("outline", "min-h-11 bg-white px-4")}>
+              <Settings aria-hidden="true" className="h-4 w-4" />
+              Настройки каналов
+            </Link>
+          </div>
+        ) : null}
       </div>
 
-      {disabled.length && !fixedChannel ? (
+      {disabled.length > 0 && !fixedChannel && !showingWhatsApp ? (
         <p role="status" className="mt-6 rounded-[var(--radius-control)] border-l-[3px] border-bronze bg-white px-4 py-3 text-ink">
-          Не подключены на сервере: {disabled.join(", ")} — новые обращения оттуда не поступают. Порядок подключения — в разделе{" "}
-          <Link href="/admin/obrashcheniya/nastroyki" className="text-link">
-            «Настройки каналов»
-          </Link>
-          .
+          Новые обращения пока не поступают из этих каналов: {disabled.join(", ")}.
         </p>
       ) : null}
       {params.deleted === "1" ? (
@@ -112,31 +117,25 @@ export async function ChatList({ params, basePath, fixedChannel }: { params: Par
         </p>
       ) : null}
 
-      {fixedChannel ? null : (
-      <nav aria-label="Фильтр по каналу" className="mt-8 -mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-        <ul className="flex min-w-max gap-2">
-          {(["", ...channels] as const).map((channel) => (
-            <li key={channel || "all"}>
-              <Link
-                href={href({ ...filters, page: 1, channel })}
-                aria-current={whatsapp === undefined && filters.channel === channel ? "page" : undefined}
-                className={chip}
-              >
-                {channel ? channelLabels[channel] : "Все каналы"}
-              </Link>
-            </li>
-          ))}
-          <li>
-            <Link href="/admin/obrashcheniya?channel=whatsapp" aria-current={whatsapp !== undefined ? "page" : undefined} className={chip}>
-              WhatsApp
-              <span className="text-[0.75rem] opacity-70">нажатия</span>
-            </Link>
-          </li>
-        </ul>
-      </nav>
+      {fixedChannel || showingWhatsApp ? null : (
+        <nav aria-label="Фильтр по каналу" className="mt-6">
+          <ul className="flex flex-wrap gap-2">
+            {(["", ...channels] as const).map((channel) => (
+              <li key={channel || "all"}>
+                <Link
+                  href={href({ ...filters, page: 1, channel })}
+                  aria-current={filters.channel === channel ? "page" : undefined}
+                  className={chip}
+                >
+                  {channel ? channelLabels[channel] : "Все каналы"}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
       )}
 
-      {whatsapp !== undefined ? (
+      {showingWhatsApp ? (
         whatsapp ? (
           <WhatsAppPanel summary={whatsapp} />
         ) : (
@@ -146,141 +145,147 @@ export async function ChatList({ params, basePath, fixedChannel }: { params: Par
         )
       ) : (
       <>
-
-      <nav aria-label="Фильтр по статусу" className={`${fixedChannel ? "mt-8" : "mt-3"} -mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0`}>
-        <ul className="flex min-w-max gap-2">
-          {chatDialogFilters.map((item) => (
-            <li key={item.value || "all"}>
-              <Link
-                href={href({ ...filters, page: 1, filter: item.value })}
-                aria-current={filters.filter === item.value ? "page" : undefined}
-                className={chip}
-              >
-                {item.label}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </nav>
-
-      <form role="search" action={basePath} method="get" className="mt-4 flex flex-col gap-3 lg:flex-row">
-        {filters.filter ? <input type="hidden" name="filter" value={filters.filter} /> : null}
-        {filters.channel && !fixedChannel ? <input type="hidden" name="channel" value={filters.channel} /> : null}
-        <label htmlFor="q" className="sr-only">
-          Поиск по имени, username, идентификатору пользователя, телефону или тексту сообщений
-        </label>
-        <input
-          id="q"
-          name="q"
-          type="search"
-          defaultValue={filters.q}
-          maxLength={100}
-          placeholder="Имя, username, ID, телефон или текст"
-          className={`${controlClass} lg:max-w-md`}
-        />
-        <label htmlFor="period" className="sr-only">
-          Период последней активности
-        </label>
-        <select id="period" name="period" defaultValue={filters.period} className={`${controlClass} lg:max-w-[12rem]`}>
-          {chatPeriods.map((period) => (
-            <option key={period.value || "all"} value={period.value}>
-              {period.label}
-            </option>
-          ))}
-        </select>
-        <div className="flex gap-2">
-          <button type="submit" className={buttonClass("primary", "min-h-11 px-5")}>
-            <Search aria-hidden="true" className="h-4 w-4" />
-            Найти
-          </button>
-          {filters.q || filters.period ? (
-            <Link href={href({ filter: filters.filter, channel: filters.channel })} className={buttonClass("outline", "min-h-11 bg-white px-4")}>
-              Сбросить
-            </Link>
-          ) : null}
-        </div>
-      </form>
-
-      <div className="mt-6 overflow-hidden crm-panel">
-        {list.items.length === 0 ? (
-          <p className="px-6 py-12 text-center text-muted">
-            {filters.q || filters.filter || filters.period || (filters.channel && !fixedChannel)
-              ? "По заданным условиям обращений не найдено."
-              : web
-                ? "Посетители сайта ещё не писали в онлайн-чат."
-                : "Обращений из мессенджеров пока нет."}
-          </p>
-        ) : (
-          <ul className="divide-y divide-line">
-            {list.items.map((item) => {
-              const isWeb = item.channel === "web";
-              const name = chatDisplayName(item) || (isWeb ? `Посетитель сайта № ${item.externalUserId}` : "Без имени");
-              const online = isWeb && isVisitorOnline(item.visitorActiveAt);
-              return (
-                <li key={item.id}>
-                  <Link href={`/admin/obrashcheniya/${item.id}`} className="flex gap-4 px-5 py-4 transition-colors hover:bg-mist/50">
-                    <span className="min-w-0 flex-1">
-                      <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                        <span className="font-medium text-ink">{name}</span>
-                        {item.username && name !== `@${item.username}` ? <span className="text-[0.8125rem] text-muted">@{item.username}</span> : null}
-                        {isWeb ? (
-                          <span className="text-[0.8125rem] text-muted">гость</span>
-                        ) : (
-                          <span className="text-[0.8125rem] text-muted">ID {item.externalUserId}</span>
-                        )}
-                        {item.unreadCount > 0 ? (
-                          <span className="inline-flex min-w-6 items-center justify-center rounded-full bg-bronze px-1.5 py-0.5 text-[0.75rem] font-semibold text-dark" title="Непрочитанные сообщения">
-                            {item.unreadCount}
-                          </span>
-                        ) : null}
-                        {online ? <span className="text-[0.8125rem] font-medium text-success">● в чате</span> : null}
-                        {item.requestCount > 0 ? (
-                          <span className="inline-flex items-center gap-1 text-[0.8125rem] text-ink">
-                            <FileText aria-hidden="true" className="h-3.5 w-3.5" />
-                            Заявок: {item.requestCount}
-                          </span>
-                        ) : null}
-                      </span>
-                      <span className="mt-1 block truncate text-[0.9375rem] text-muted">
-                        {item.lastMessageDirection === "out" ? "Ответ: " : ""}
-                        {item.lastMessagePreview ?? "—"}
-                      </span>
-                      <span className="mt-2 flex flex-wrap gap-1.5">
-                        <ChannelBadge channel={item.channel} />
-                        <DialogBadges status={item.status} mode={item.mode} needsReply={item.needsReply} botBlocked={item.botBlocked} showMode={!isWeb} />
-                      </span>
-                    </span>
-                    <span className="flex shrink-0 flex-col items-end justify-between gap-2 text-[0.8125rem] whitespace-nowrap text-muted">
-                      {formatMoscowDateTime(item.lastSeenAt)}
-                      <ChevronRight aria-hidden="true" className="h-4 w-4" />
-                    </span>
+        <div className={web ? undefined : "crm-panel mt-4 p-3 sm:p-4"}>
+          <nav aria-label="Фильтр по статусу" className={web ? "mt-8 -mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0" : "border-b border-line pb-3"}>
+            <ul className={web ? "flex min-w-max gap-2" : "flex flex-wrap gap-2"}>
+              {chatDialogFilters.map((item) => (
+                <li key={item.value || "all"}>
+                  <Link
+                    href={href({ ...filters, page: 1, filter: item.value })}
+                    aria-current={filters.filter === item.value ? "page" : undefined}
+                    className={chip}
+                  >
+                    {item.label}
+                    {!web && item.value === "needs_reply" && selectedNeedsReply ? <span className="tabular-nums opacity-75" aria-label={`Диалогов ждут ответа: ${selectedNeedsReply}`}>{selectedNeedsReply}</span> : null}
                   </Link>
                 </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
+              ))}
+            </ul>
+          </nav>
 
-      {list.pageCount > 1 ? (
-        <nav aria-label="Страницы" className="mt-6 flex items-center justify-between gap-4 text-[0.9375rem]">
-          <span className="text-muted">
-            Страница {filters.page} из {list.pageCount}
-          </span>
-          <span className="flex gap-2">
-            {filters.page > 1 ? (
-              <Link href={href({ ...filters, page: filters.page - 1 })} className={buttonClass("outline", "min-h-10 bg-white px-4")}>
-                Назад
-              </Link>
-            ) : null}
-            {filters.page < list.pageCount ? (
-              <Link href={href({ ...filters, page: filters.page + 1 })} className={buttonClass("outline", "min-h-10 bg-white px-4")}>
-                Далее
-              </Link>
-            ) : null}
-          </span>
-        </nav>
-      ) : null}
+          <form role="search" action={basePath} method="get" className="mt-4 flex flex-col gap-3 lg:flex-row">
+            {filters.filter ? <input type="hidden" name="filter" value={filters.filter} /> : null}
+            {filters.channel && !fixedChannel ? <input type="hidden" name="channel" value={filters.channel} /> : null}
+            <label htmlFor="q" className="sr-only">
+              Поиск по имени, username, идентификатору пользователя, телефону или тексту сообщений
+            </label>
+            <input
+              id="q"
+              name="q"
+              type="search"
+              defaultValue={filters.q}
+              maxLength={100}
+              placeholder={web ? "Имя, username, ID, телефон или текст" : "Имя, телефон или текст сообщения"}
+              className={`${controlClass} lg:max-w-md`}
+            />
+            <label htmlFor="period" className="sr-only">
+              Период последней активности
+            </label>
+            <select id="period" name="period" defaultValue={filters.period} className={`${controlClass} lg:max-w-[12rem]`}>
+              {chatPeriods.map((period) => (
+                <option key={period.value || "all"} value={period.value}>
+                  {period.label}
+                </option>
+              ))}
+            </select>
+            <div className="flex gap-2">
+              <button type="submit" className={buttonClass("primary", "min-h-11 px-5")}>
+                <Search aria-hidden="true" className="h-4 w-4" />
+                Найти
+              </button>
+              {(web ? filters.q || filters.period : hasFilters) ? (
+                <Link href={web ? href({ filter: filters.filter, channel: filters.channel }) : basePath} className={buttonClass("outline", "min-h-11 bg-white px-4")}>
+                  {web ? "Сбросить" : "Сбросить фильтры"}
+                </Link>
+              ) : null}
+            </div>
+          </form>
+        </div>
+
+        <section aria-label="Список диалогов" className="mt-6 overflow-hidden crm-panel">
+          {!web ? <p className="border-b border-line px-4 py-3 text-sm text-muted sm:px-5">Найдено: <span className="font-medium tabular-nums text-ink">{list.total}</span></p> : null}
+          {list.items.length === 0 ? (
+            <p className="px-6 py-12 text-center text-muted">
+              {filters.q || filters.filter || filters.period || (filters.channel && !fixedChannel)
+                ? "По заданным условиям обращений не найдено."
+                : web
+                  ? "Посетители сайта ещё не писали в онлайн-чат."
+                  : "Обращений из мессенджеров пока нет."}
+            </p>
+          ) : (
+            <ul className="divide-y divide-line">
+              {list.items.map((item) => {
+                const isWeb = item.channel === "web";
+                const name = chatDisplayName(item) || (isWeb ? `Посетитель сайта № ${item.externalUserId}` : "Без имени");
+                const online = isWeb && isVisitorOnline(item.visitorActiveAt);
+                return (
+                  <li key={item.id}>
+                    <Link
+                      href={`/admin/obrashcheniya/${item.id}${web ? "" : `?${new URLSearchParams({ inbox: inboxSearch })}`}`}
+                      className={web ? "flex gap-4 px-5 py-4 transition-colors hover:bg-mist/50" : "flex gap-2 px-4 py-4 transition-colors hover:bg-mist/50 focus-visible:outline-offset-[-3px] sm:gap-4 sm:px-5"}
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                          <span className={web ? "font-medium text-ink" : "font-medium wrap-anywhere text-ink"}>{name}</span>
+                          {item.username && name !== `@${item.username}` ? <span className="text-[0.8125rem] text-muted">@{item.username}</span> : null}
+                          {isWeb ? (
+                            <span className="text-[0.8125rem] text-muted">гость</span>
+                          ) : (
+                            <span className="text-[0.8125rem] text-muted">ID {item.externalUserId}</span>
+                          )}
+                          {item.unreadCount > 0 ? (
+                            <span className={web ? "inline-flex min-w-6 items-center justify-center rounded-full bg-bronze px-1.5 py-0.5 text-[0.75rem] font-semibold text-dark" : "inline-flex min-w-6 items-center justify-center rounded-full bg-bronze-soft px-1.5 py-0.5 text-[0.75rem] font-semibold text-dark"} aria-label={`Непрочитанных сообщений: ${item.unreadCount}`} title="Непрочитанные сообщения">
+                              {item.unreadCount}
+                            </span>
+                          ) : null}
+                          {online ? <span className="text-[0.8125rem] font-medium text-success">● в чате</span> : null}
+                          {item.requestCount > 0 ? (
+                            <span className="inline-flex items-center gap-1 text-[0.8125rem] text-ink">
+                              <FileText aria-hidden="true" className="h-3.5 w-3.5" />
+                              Заявок: {item.requestCount}
+                            </span>
+                          ) : null}
+                        </span>
+                        <span className="mt-1 block truncate text-[0.9375rem] text-muted">
+                          {item.lastMessageDirection === "out" ? "Ответ: " : !web && item.lastMessageDirection === "in" ? "Клиент: " : ""}
+                          {item.lastMessagePreview ?? "—"}
+                        </span>
+                        <span className="mt-2 flex flex-wrap gap-1.5">
+                          <ChannelBadge channel={item.channel} />
+                          <DialogBadges status={item.status} mode={item.mode} needsReply={item.needsReply} botBlocked={item.botBlocked} showMode={!isWeb} />
+                        </span>
+                      </span>
+                      <span className={web ? "flex shrink-0 flex-col items-end justify-between gap-2 text-[0.8125rem] whitespace-nowrap text-muted" : "flex max-w-24 shrink-0 flex-col items-end justify-between gap-2 text-right text-xs text-muted sm:max-w-none sm:whitespace-nowrap"}>
+                        {formatMoscowDateTime(web ? item.lastSeenAt : item.lastMessageAt ?? item.lastSeenAt)}
+                        <ChevronRight aria-hidden="true" className="h-4 w-4" />
+                      </span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+
+        {list.pageCount > 1 ? (
+          <nav aria-label="Страницы" className="mt-6 flex items-center justify-between gap-4 text-[0.9375rem]">
+            <span className="text-muted">
+              Страница {filters.page} из {list.pageCount}
+            </span>
+            <span className="flex gap-2">
+              {filters.page > 1 ? (
+                <Link href={href({ ...filters, page: filters.page - 1 })} className={buttonClass("outline", "min-h-10 bg-white px-4")}>
+                  Назад
+                </Link>
+              ) : null}
+              {filters.page < list.pageCount ? (
+                <Link href={href({ ...filters, page: filters.page + 1 })} className={buttonClass("outline", "min-h-10 bg-white px-4")}>
+                  Далее
+                </Link>
+              ) : null}
+            </span>
+          </nav>
+        ) : null}
       </>
       )}
     </div>

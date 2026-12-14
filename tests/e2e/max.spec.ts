@@ -90,7 +90,7 @@ test("оператор видит обращение, отвечает из ад
 
   await login(page);
   await page.getByRole("link", { name: "Обращения", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Обращения из мессенджеров");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Обращения");
   const row = page.getByRole("link", { name: /Пётр Сидоров/ });
   await expect(row).toContainText(`ID ${user.user_id}`);
 

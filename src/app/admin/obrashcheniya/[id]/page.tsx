@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ChevronRight, Paperclip } from "lucide-react";
+import { ArrowLeft, ChevronRight, Paperclip, Phone } from "lucide-react";
 import { requireAdminPage } from "@/lib/admin/auth";
 import { describeDbError } from "@/lib/db";
 import { getAdapter } from "@/lib/chat/registry";
@@ -18,6 +18,7 @@ import {
   type ChatMessageRecord,
   type ChatNote,
 } from "@/lib/chat/repository";
+import { chatFiltersToSearch, parseChatFilters } from "@/lib/chat/filters";
 import { channelLabels, chatDisplayName } from "@/lib/chat/types";
 import { formatMoscowDateTime } from "@/lib/requests/csv";
 import { isVisitorOnline } from "@/lib/webchat/presence";
@@ -204,9 +205,17 @@ async function load(id: string, before: string | null, linkQuery: string) {
   }
 }
 
-function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+function Section({ id, title, children, collapse = false, open }: { id: string; title: string; children: ReactNode; collapse?: boolean; open?: boolean }) {
+  if (collapse) {
+    return (
+      <details id={id} open={open} className="scroll-mt-24 rounded-[var(--radius-card)] bg-white p-6">
+        <summary className="cursor-pointer text-[0.9375rem] font-medium text-ink hover:text-bronze-deep">{title}</summary>
+        <div className="mt-4">{children}</div>
+      </details>
+    );
+  }
   return (
-    <section aria-labelledby={id} className="rounded-[var(--radius-card)] bg-white p-6">
+    <section aria-labelledby={id} className="scroll-mt-24 rounded-[var(--radius-card)] bg-white p-6">
       <h2 id={id} className="text-[0.875rem] font-medium text-muted">
         {title}
       </h2>
@@ -221,6 +230,9 @@ export default async function AdminChatDialogPage({ params, searchParams }: Prop
   const query = await searchParams;
   const before = typeof query.before === "string" ? query.before : null;
   const linkQuery = typeof query.link === "string" ? query.link.trim().slice(0, 100) : "";
+  const inboxSearch = typeof query.inbox === "string"
+    ? chatFiltersToSearch(parseChatFilters(Object.fromEntries(new URLSearchParams(query.inbox.slice(0, 1800)))))
+    : null;
   const data = await load(id, before, linkQuery);
 
   if ("failed" in data) {
@@ -245,6 +257,14 @@ export default async function AdminChatDialogPage({ params, searchParams }: Prop
 
   const label = channelLabels[client.channel];
   const web = client.channel === "web";
+  const fromWebChat = web && inboxSearch === null;
+  const backHref = fromWebChat ? "/admin/veb-chat" : `/admin/obrashcheniya${inboxSearch ?? ""}`;
+  function historyHref(cursor?: string) {
+    const params = new URLSearchParams();
+    if (inboxSearch !== null) params.set("inbox", inboxSearch);
+    if (cursor) params.set("before", cursor);
+    return `/admin/obrashcheniya/${id}${params.size ? `?${params}` : ""}`;
+  }
   const name = chatDisplayName(client) || (web ? `Посетитель сайта № ${client.externalUserId}` : "Без имени");
   const visitorOnline = web && isVisitorOnline(client.visitorActiveAt);
   const enabled = getAdapter(client.channel).isEnabled();
@@ -314,25 +334,74 @@ export default async function AdminChatDialogPage({ params, searchParams }: Prop
     },
   ];
 
+  const clientDetails = (
+    <Section id="client" title={fromWebChat ? "Клиент" : "Сведения о клиенте"} collapse={!fromWebChat}>
+      <dl className="divide-y divide-line border-t border-line">
+        {(web ? webInfo : info).map((row) => (
+          <div key={row.label} className="grid gap-1 py-2.5 sm:grid-cols-[11rem_1fr] sm:gap-3">
+            <dt className="text-[0.8125rem] text-muted">{row.label}</dt>
+            <dd className="min-w-0 text-[0.9375rem] break-words text-ink">{row.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </Section>
+  );
+  const requestForm = (
+    <details className={fromWebChat ? undefined : "mt-4 border-t border-line pt-3"}>
+      <summary className="cursor-pointer text-[0.9375rem] font-medium text-ink hover:text-bronze-deep">
+        {fromWebChat ? "Оформить заявку вручную" : "Создать заявку из диалога"}
+      </summary>
+      <p className="mt-2 text-[0.8125rem] text-muted">
+        Заявка будет привязана к этому диалогу. Канал — {label}.
+      </p>
+      <div className="mt-4">
+        <ManualRequestForm
+          channels={[]}
+          services={services.map((s) => ({ value: s.slug, label: s.title }))}
+          chatClientId={client.id}
+          defaults={{ name: chatDisplayName(client) || "", phone: client.phone ?? "" }}
+        />
+      </div>
+    </details>
+  );
+  const linkedClients = (
+    <Section id="linked" title="Тот же человек в других каналах" collapse={!fromWebChat} open={linkQuery ? true : undefined}>
+      <LinkClients clientId={client.id} linked={linked.map(toCard)} candidates={candidates.map(toCard)} query={linkQuery} inboxSearch={inboxSearch} />
+    </Section>
+  );
+
   return (
     <div className="container-page mt-8 lg:mt-10">
       <AutoRefresh intervalMs={web ? 3_000 : 10_000} />
-      <Link href={web ? "/admin/veb-chat" : "/admin/obrashcheniya"} className="inline-flex items-center gap-2 text-[0.9375rem] font-medium text-ink hover:text-bronze-deep">
+      <Link href={backHref} className="inline-flex items-center gap-2 text-[0.9375rem] font-medium text-ink hover:text-bronze-deep">
         <ArrowLeft aria-hidden="true" className="h-4 w-4" />
-        {web ? "Веб-чат" : "Все обращения"}
+        {fromWebChat ? "Веб-чат" : "К списку обращений"}
       </Link>
 
       <div className="mt-5 flex flex-wrap items-center gap-3">
-        <h1 className="text-[1.75rem] leading-tight">{name}</h1>
+        <h1 className="text-[1.75rem] leading-tight wrap-anywhere">{name}</h1>
         <ChannelBadge channel={client.channel} />
         <DialogBadges status={client.status} mode={client.mode} needsReply={client.needsReply} botBlocked={client.botBlocked} showMode={!web} />
         {visitorOnline ? <span className="text-[0.8125rem] font-medium text-success">● посетитель в чате</span> : null}
       </div>
 
-      <div className="mt-8 grid gap-4 lg:grid-cols-12">
+      {!fromWebChat ? (
+        <nav aria-label="Разделы диалога" className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+          {client.phone ? (
+            <a href={`tel:${client.phone.replace(/[^\d+]/g, "")}`} className="inline-flex items-center gap-2 text-link">
+              <Phone aria-hidden="true" className="h-4 w-4" />
+              {client.phone}
+            </a>
+          ) : null}
+          <a href="#requests" className="text-link">К заявкам</a>
+          <a href="#notes-section" className="text-link">К заметкам</a>
+        </nav>
+      ) : null}
+
+      <div className={`${fromWebChat ? "mt-8" : "mt-5"} grid gap-4 lg:grid-cols-12`}>
         {/* Переписка и ответ — одно окно: история прокручивается внутри, поле ответа всегда под ней.
             На широком экране окно закреплено и не уезжает при прокрутке правой колонки. */}
-        <div className="min-w-0 lg:col-span-7 lg:sticky lg:top-4 lg:self-start">
+        <div className={`min-w-0 lg:col-span-7 lg:sticky lg:self-start ${fromWebChat ? "lg:top-4" : "lg:top-[calc(var(--crm-header-height)+1rem)]"}`}>
           <section
             aria-labelledby="dialog"
             className="flex flex-col overflow-hidden rounded-[var(--radius-card)] bg-white lg:h-[calc(100vh-18rem)] lg:min-h-[420px]"
@@ -342,7 +411,7 @@ export default async function AdminChatDialogPage({ params, searchParams }: Prop
                 Переписка
               </h2>
               {messages.hasMore ? (
-                <Link href={`/admin/obrashcheniya/${client.id}?before=${messages.items[0]?.id ?? ""}`} className="text-[0.8125rem] text-link">
+                <Link href={historyHref(messages.items[0]?.id)} className="text-[0.8125rem] text-link">
                   Более ранние сообщения
                 </Link>
               ) : null}
@@ -354,7 +423,7 @@ export default async function AdminChatDialogPage({ params, searchParams }: Prop
             >
               {before ? (
                 <p className="mb-3 text-center">
-                  <Link href={`/admin/obrashcheniya/${client.id}`} className="text-[0.875rem] text-link">
+                  <Link href={historyHref()} className="text-[0.875rem] text-link">
                     К последним сообщениям
                   </Link>
                 </p>
@@ -403,16 +472,7 @@ export default async function AdminChatDialogPage({ params, searchParams }: Prop
               showMode={!web}
             />
           </Section>
-          <Section id="client" title="Клиент">
-            <dl className="divide-y divide-line border-t border-line">
-              {(web ? webInfo : info).map((row) => (
-                <div key={row.label} className="grid gap-1 py-2.5 sm:grid-cols-[11rem_1fr] sm:gap-3">
-                  <dt className="text-[0.8125rem] text-muted">{row.label}</dt>
-                  <dd className="min-w-0 text-[0.9375rem] break-words text-ink">{row.value}</dd>
-                </div>
-              ))}
-            </dl>
-          </Section>
+          {fromWebChat ? clientDetails : null}
           <Section id="requests" title={`Заявки (${requests.length})`}>
             {requests.length === 0 ? (
               <p className="text-[0.9375rem] text-muted">Заявок по этому диалогу нет.</p>
@@ -434,29 +494,10 @@ export default async function AdminChatDialogPage({ params, searchParams }: Prop
                 ))}
               </ul>
             )}
+            {!fromWebChat ? requestForm : null}
           </Section>
-          <Section id="new-request" title="Создать заявку из диалога">
-            <details>
-              <summary className="cursor-pointer text-[0.9375rem] font-medium text-ink hover:text-bronze-deep">
-                Оформить заявку вручную
-              </summary>
-              <p className="mt-2 text-[0.8125rem] text-muted">
-                Если клиент договорился с оператором в переписке, не проходя сценарий бота. Канал — {label}, заявка
-                будет привязана к этой карточке.
-              </p>
-              <div className="mt-4">
-                <ManualRequestForm
-                  channels={[]}
-                  services={services.map((s) => ({ value: s.slug, label: s.title }))}
-                  chatClientId={client.id}
-                  defaults={{ name: chatDisplayName(client) || "", phone: client.phone ?? "" }}
-                />
-              </div>
-            </details>
-          </Section>
-          <Section id="linked" title="Тот же человек в других каналах">
-            <LinkClients clientId={client.id} linked={linked.map(toCard)} candidates={candidates.map(toCard)} query={linkQuery} />
-          </Section>
+          {fromWebChat ? <Section id="new-request" title="Создать заявку из диалога">{requestForm}</Section> : null}
+          {fromWebChat ? linkedClients : null}
           <Section id="notes-section" title="Внутренние заметки">
             <NoteForm clientId={client.id} />
             {notes.length ? (
@@ -470,7 +511,8 @@ export default async function AdminChatDialogPage({ params, searchParams }: Prop
               </ul>
             ) : null}
           </Section>
-          <Section id="delete" title="Удаление">
+          {!fromWebChat ? <>{clientDetails}{linkedClients}</> : null}
+          <Section id="delete" title="Удаление" collapse={!fromWebChat}>
             <p className="mb-4 text-[0.875rem] text-muted">
               По требованию клиента или по истечении срока хранения. Переписка в самом {label} при этом не удаляется.
             </p>
