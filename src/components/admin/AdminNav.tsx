@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import {
   Bell, ChartNoAxesCombined, ChevronRight, ClipboardList, ExternalLink, Wallet,
-  Megaphone, Menu, MessageCircle, MessagesSquare, MousePointer2, Settings,
+  Megaphone, Menu, MessageCircle, MessagesSquare, MousePointer2, Settings, UsersRound,
 } from "lucide-react";
 
 const groups = [
@@ -21,6 +21,7 @@ const groups = [
     { href: "/admin/marketing", label: "Маркетинг", icon: Megaphone },
   ] },
   { title: "Администрирование", items: [
+    { href: "/admin/ispolniteli", label: "Исполнители", icon: UsersRound },
     { href: "/admin/uvedomleniya", label: "Уведомления", icon: Bell },
     { href: "/admin/sistema", label: "Система", icon: Settings },
   ] },

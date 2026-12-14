@@ -11,12 +11,12 @@ const db = new Client({ connectionString: DATABASE_URL });
 test.beforeAll(async () => {
   await db.connect();
   for (let i = 0; i < 20; i++) {
-    const { rows } = await db.query("SELECT to_regclass('public.notifications') AS t");
+    const { rows } = await db.query("SELECT to_regclass('public.contractors') AS t");
     if (rows[0].t) break;
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
   await db.query(
-    "TRUNCATE requests, request_history, notifications, notification_deliveries, chat_messages, chat_events, chat_clients, admin_sessions, admin_login_attempts CASCADE",
+    "TRUNCATE contractors, finance_expenses, sales_plans, requests, request_history, notifications, notification_deliveries, chat_messages, chat_events, chat_clients, admin_sessions, admin_login_attempts CASCADE",
   );
 });
 
@@ -50,7 +50,7 @@ test("новые разделы и API закрыты без входа", async 
     const response = await request.post(path, { headers: { origin: "http://localhost:3201" }, data: {} });
     expect([401, 403], path).toContain(response.status());
   }
-  for (const path of ["/admin/analitika", "/admin/analitika/prichiny", "/admin/uvedomleniya", "/admin/uvedomleniya/nastroyki", "/admin/sistema", "/admin/sistema/zhurnal", "/admin/zayavki/novaya"]) {
+  for (const path of ["/admin/analitika", "/admin/analitika/prichiny", "/admin/ispolniteli", "/admin/uvedomleniya", "/admin/uvedomleniya/nastroyki", "/admin/sistema", "/admin/sistema/zhurnal", "/admin/zayavki/novaya"]) {
     await page.goto(path);
     await expect(page, path).toHaveURL(/\/admin\/vhod$/);
   }
@@ -79,9 +79,11 @@ test("ручная заявка из WhatsApp → этап и сумма → а�
   expect(rows.map((r) => r.field)).toEqual(expect.arrayContaining(["created", "stage", "assignee", "deal_amount"]));
 
   await page.goto("/admin/analitika");
+  await page.getByRole("link", { name: "За период", exact: true }).click();
   await expect(page.getByTestId("metric-requests")).toHaveText("1");
   await expect(page.getByTestId("metric-won")).toHaveText("1");
   await expect(page.getByTestId("money-RUB")).toContainText("45");
+  await page.getByRole("link", { name: "Воронка и конверсии" }).click();
   await expect(page.getByTestId("conversion-win_rate")).toContainText("100 %");
 
   await page.getByRole("combobox", { name: "Канал", exact: true }).selectOption("site");
@@ -145,7 +147,7 @@ test.describe("мобильная админка 360–390 px", () => {
     await page.keyboard.press("Escape");
     await expect(navigation).toBeHidden();
     await noHorizontalOverflow(page);
-    for (const path of ["/admin/obrashcheniya", "/admin/analitika", "/admin/uvedomleniya", "/admin/uvedomleniya/nastroyki", "/admin/sistema", "/admin/sistema/zhurnal", "/admin/zayavki/novaya", "/admin/statistika"]) {
+    for (const path of ["/admin/obrashcheniya", "/admin/analitika", "/admin/ispolniteli", "/admin/uvedomleniya", "/admin/uvedomleniya/nastroyki", "/admin/sistema", "/admin/sistema/zhurnal", "/admin/zayavki/novaya", "/admin/statistika"]) {
       await page.goto(path);
       await noHorizontalOverflow(page);
     }
@@ -164,4 +166,83 @@ test.describe("мобильная админка 360–390 px", () => {
     await page.reload();
     await expect(page.getByLabel("Ответ клиенту")).toHaveValue("");
   });
+});
+
+test("неделя объединяет обращения, договоры и деньги по датам и ведёт к исходным записям", async ({ page }) => {
+  await db.query(`INSERT INTO requests
+    (name, phone_digits, message, consent_revision, submission_key, created_at, channel, stage, service, service_title, deal_amount, contract_date,
+     payment_status, paid_amount, paid_at, direction_id)
+    VALUES
+    ('Клиент недели', '9111001100', 'Запрос', 'test', gen_random_uuid(), '2025-06-10T08:00:00Z', 'phone', 'won', 'sudebnaya-ekspertiza', 'Судебная экспертиза', 10000, '2025-06-13', 'paid', 7000, '2025-06-13', 'sud_ekspertiza'),
+    ('Повторный контакт', '9111001100', 'Запрос', 'test', gen_random_uuid(), '2025-06-11T08:00:00Z', 'phone', 'request', '', '', NULL, NULL, 'none', NULL, NULL, NULL),
+    ('Старая заявка', '9111002200', 'Запрос', 'test', gen_random_uuid(), '2025-05-05T08:00:00Z', 'site', 'won', 'sudebnaya-ekspertiza', 'Судебная экспертиза', 4000, '2025-06-12', 'paid', 3000, '2025-06-12', 'sud_ekspertiza'),
+    ('Следующая неделя МСК', '9111003300', 'Запрос', 'test', gen_random_uuid(), '2025-06-15T21:00:00Z', 'site', 'request', '', '', NULL, NULL, 'none', NULL, NULL, NULL)`);
+  const { rows: [chat] } = await db.query(`INSERT INTO chat_clients
+    (channel, external_user_id, first_name, first_seen_at, qualified_at, needs_reply)
+    VALUES ('telegram', 225555, 'Клиент чата', '2025-06-09T09:00:00Z', '2025-06-09T09:10:00Z', true) RETURNING id`);
+  await db.query(`INSERT INTO chat_messages (client_id, direction, author, kind, text, status, created_at, sent_at)
+    VALUES ($1, 'in', 'client', 'text', 'Вопрос', 'received', '2025-06-09T09:00:00Z', NULL),
+           ($1, 'out', 'bot', 'text', 'Приветствие', 'sent', '2025-06-09T09:00:00Z', '2025-06-09T09:00:10Z'),
+           ($1, 'out', 'operator', 'text', 'Ответ', 'sent', '2025-06-09T09:01:00Z', '2025-06-09T09:03:00Z')`, [chat.id]);
+  await db.query(`INSERT INTO sales_plans (period, direction_id, revenue_plan) VALUES ('2025-06-01', 'sud_ekspertiza', 20000)`);
+  await db.query(`INSERT INTO finance_expenses (id, paid_on, title, amount)
+    VALUES (gen_random_uuid(), '2025-06-13', 'Поездка на объект', 2500)`);
+
+  await login(page);
+  await page.goto("/admin/analitika?week=2025-06-13");
+  await expect(page.getByRole("link", { name: "Неделя", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByTestId("weekly-contacts")).toHaveText("2");
+  await expect(page.getByTestId("weekly-qualified")).toHaveText("2");
+  await expect(page.getByTestId("weekly-reply")).toHaveText("3 мин");
+  await expect(page.getByTestId("weekly-contracts")).toHaveText("2");
+  await expect(page.getByTestId("weekly-conversion")).toHaveText("50 %");
+  await expect(page.getByTestId("weekly-payments")).toHaveText("10 000 ₽");
+  await expect(page.getByText(/План месяца к 15.06 · 50 %/)).toBeVisible();
+  await expect(page.getByText(/Маржа 7\s500/)).toBeVisible();
+
+  await page.getByRole("link", { name: /^Поступления/ }).click();
+  await expect(page.getByRole("link", { name: "Старая заявка" })).toHaveAttribute("href", /\/admin\/zayavki\//);
+  await expect(page.getByRole("link", { name: "Открыть финансы" })).toHaveAttribute("href", /period=2025-06/);
+  await page.getByRole("link", { name: "К показателям недели" }).click();
+  await expect(page.getByTestId("weekly-contacts")).toHaveText("2");
+  await page.getByRole("link", { name: "Следующая неделя" }).click();
+  await expect(page.getByTestId("weekly-contacts")).toHaveText("1");
+  await expect(page.getByTestId("weekly-contracts")).toHaveText("0");
+});
+
+test("справочник исполнителей: создание, поиск по телефону, правка, архив и возврат", async ({ page }) => {
+  await login(page);
+  await page.getByRole("link", { name: "Исполнители", exact: true }).click();
+  await page.getByRole("link", { name: "Добавить исполнителя" }).click();
+  await page.getByLabel("ФИО").fill("Анна Соколова");
+  await page.getByLabel("Специализация").fill("Строительная экспертиза");
+  await page.getByLabel("Город и регионы работы").fill("Тверь");
+  await page.getByLabel("Телефон").fill("+7 (910) 555-11-22");
+  await page.getByLabel("Электронная почта").fill("contractor@example.test");
+  await page.getByLabel("Квалификация и опыт").fill("Обследование зданий");
+  await page.getByLabel("Условия работы и ставки").fill("Стоимость по согласованию");
+  await page.getByLabel("Внутренние заметки").fill("Договорились о звонке");
+  await page.getByRole("button", { name: "Сохранить исполнителя" }).click();
+  await expect(page.getByRole("heading", { name: "Анна Соколова" })).toBeVisible();
+  await expect(page.getByText("Договорились о звонке")).toBeVisible();
+  await page.getByRole("link", { name: "К списку исполнителей" }).click();
+  await page.getByRole("searchbox", { name: "Поиск исполнителей" }).fill("9105551122");
+  await page.getByRole("button", { name: "Найти" }).click();
+  const result = page.getByRole("link", { name: /Анна Соколова/ });
+  await result.click();
+  await page.getByRole("link", { name: "Редактировать" }).click();
+  await expect(page.getByLabel("Город и регионы работы")).toHaveValue("Тверь");
+  await page.getByLabel("Город и регионы работы").fill("Москва и область");
+  await page.getByRole("button", { name: "Сохранить исполнителя" }).click();
+  await expect(page.getByText("Москва и область")).toBeVisible();
+
+  await page.getByRole("button", { name: "В архив", exact: true }).click();
+  await expect(page.getByText("В архиве", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "К списку исполнителей" }).click();
+  await expect(page.getByRole("link", { name: "Архив", exact: true })).toHaveAttribute("aria-current", "page");
+  await result.click();
+  await page.getByRole("button", { name: "Вернуть из архива" }).click();
+  await expect(page.getByRole("button", { name: "В архив", exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 360, height: 740 });
+  await noHorizontalOverflow(page);
 });

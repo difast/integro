@@ -512,4 +512,30 @@ export const migrations: Migration[] = [
       CREATE INDEX finance_expenses_paid_on_idx ON finance_expenses (paid_on DESC, id DESC);
     `,
   },
+  {
+    id: "014_crm_contractors_and_weekly_reporting",
+    sql: `
+      CREATE TABLE contractors (
+        id uuid PRIMARY KEY,
+        name text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 160),
+        specialty text NOT NULL DEFAULT '' CHECK (char_length(specialty) <= 200),
+        city text NOT NULL DEFAULT '' CHECK (char_length(city) <= 160),
+        organization text NOT NULL DEFAULT '' CHECK (char_length(organization) <= 160),
+        phone text NOT NULL DEFAULT '' CHECK (char_length(phone) <= 40),
+        email text NOT NULL DEFAULT '' CHECK (char_length(email) <= 120),
+        messenger text NOT NULL DEFAULT '' CHECK (char_length(messenger) <= 200),
+        qualifications text NOT NULL DEFAULT '' CHECK (char_length(qualifications) <= 2000),
+        terms text NOT NULL DEFAULT '' CHECK (char_length(terms) <= 2000),
+        notes text NOT NULL DEFAULT '' CHECK (char_length(notes) <= 5000),
+        archived boolean NOT NULL DEFAULT false,
+        version integer NOT NULL DEFAULT 1 CHECK (version > 0),
+        updated_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE INDEX contractors_list_idx ON contractors (archived, lower(name), id);
+      CREATE INDEX chat_clients_first_seen_idx ON chat_clients (first_seen_at);
+      CREATE INDEX requests_contract_date_idx ON requests (contract_date) WHERE contract_date IS NOT NULL;
+      CREATE INDEX requests_paid_date_idx ON requests (paid_at)
+        WHERE payment_status <> 'none' AND paid_amount IS NOT NULL;
+    `,
+  },
 ];

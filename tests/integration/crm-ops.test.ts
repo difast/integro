@@ -324,7 +324,10 @@ suite("CRM: уведомления, мониторинг, копии, анали
     await source.connect();
     const expenseId = "5ae336e5-7c0f-4a71-a3e9-2b88a313d180";
     await source.query("INSERT INTO finance_expenses (id, paid_on, title, amount) VALUES ($1, '2026-11-12', 'Выезд эксперта', 1500.50)", [expenseId]);
+    const contractorId = "734bd7d6-473b-4274-a60a-c2d612c4702c";
+    await source.query("INSERT INTO contractors (id, name, notes, archived) VALUES ($1, 'Исполнитель теста', 'Условия согласованы', true)", [contractorId]);
     const dump = await backup.runDump(source);
+    await source.query("DELETE FROM contractors WHERE id = $1", [contractorId]);
     await source.query("DELETE FROM finance_expenses WHERE id = $1", [expenseId]);
     await source.end();
     expect(dump.rows).toBeGreaterThan(5);
@@ -339,6 +342,8 @@ suite("CRM: уведомления, мониторинг, копии, анали
       expect(restored.rows[0]).toEqual({ deal_amount: "12345.67", stage: "won" });
       const expense = await target.query("SELECT paid_on::text, title, amount::text FROM finance_expenses WHERE id = $1", [expenseId]);
       expect(expense.rows).toEqual([{ paid_on: "2026-11-12", title: "Выезд эксперта", amount: "1500.50" }]);
+      const contractor = await target.query("SELECT name, notes, archived FROM contractors WHERE id = $1", [contractorId]);
+      expect(contractor.rows).toEqual([{ name: "Исполнитель теста", notes: "Условия согласованы", archived: true }]);
       const hist = await target.query("SELECT id FROM request_history WHERE request_id = $1", [id]);
       expect(hist.rows.length).toBeGreaterThan(0);
       // Новые записи продолжают нумерацию после восстановленных.
