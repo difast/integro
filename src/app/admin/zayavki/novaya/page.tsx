@@ -21,7 +21,7 @@ export default async function NewRequestPage() {
         Для обращений, которые не поступили через сайт или ботов: WhatsApp (переписка в приложении в систему не
         попадает), Авито, телефон, почта. Заявки из диалогов MAX, Telegram и веб-чата создаются из карточки диалога.
       </p>
-      <section className="mt-6 rounded-[var(--radius-card)] bg-white p-5 sm:p-6">
+      <section className="mt-6 crm-panel p-5 sm:p-6">
         <ManualRequestForm channels={manualChannels.map((c) => ({ value: c.value, label: c.label }))} services={services.map((s) => ({ value: s.slug, label: s.title }))} />
       </section>
     </div>

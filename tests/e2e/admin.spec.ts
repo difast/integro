@@ -118,7 +118,7 @@ test("заявка с сайта сохраняется один раз и по�
   expect(rows).toEqual([{ name, service: "ekspertnye-issledovaniya", source_page: "/kontakty?usluga=ekspertnye-issledovaniya", status: "new" }]);
 
   await login(page);
-  await expect(page.getByRole("row", { name: new RegExp(name) })).toContainText("Оценочная деятельность");
+  await expect(page.getByRole("row", { name: new RegExp(name) })).toContainText("Экспертные исследования");
   await expect(page.getByRole("row", { name: new RegExp(name) })).toContainText("Новая");
 });
 

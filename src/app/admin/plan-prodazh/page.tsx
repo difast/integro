@@ -60,7 +60,7 @@ export default async function SalesPlanPage({ searchParams }: Props) {
 
   return (
     <div className="container-page mt-8 lg:mt-10">
-      <h1 className="text-[2rem] leading-tight">План продаж</h1>
+      <h1 className="crm-page-title">План продаж</h1>
       <p className="mt-2 max-w-3xl text-muted">
         {periodLabel(period)}. План и факт по направлениям: выручка, продажи, лиды; средний чек, конверсия и отклонения
         считаются автоматически. Факт берётся из заявок CRM («авто») или вводится вручную.
@@ -80,7 +80,7 @@ export default async function SalesPlanPage({ searchParams }: Props) {
       <div>
         <RevenueHistory history={history} directions={directions} />
 
-        <details className="mt-8 mb-28 rounded-[var(--radius-card)] bg-white p-4 sm:p-5">
+        <details className="mt-8 mb-28 crm-panel p-4 sm:p-5">
           <summary className="cursor-pointer text-[1rem] font-medium text-ink">Направления</summary>
           <p className="mt-2 text-[0.8125rem] text-muted">
             Названия можно изменить — данные и правила расчёта привязаны к направлению, а не к названию. Старые заявки

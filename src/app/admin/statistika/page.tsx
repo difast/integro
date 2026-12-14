@@ -88,7 +88,7 @@ export default async function AdminStatsPage({ searchParams }: Props) {
 
   return (
     <div className="container-page mt-8 lg:mt-10">
-      <h1 className="text-[2rem] leading-tight">Переходы в мессенджеры</h1>
+      <h1 className="crm-page-title">Переходы в мессенджеры</h1>
       <p className="mt-2 max-w-2xl text-muted">
         Сколько раз посетители нажали на кнопки мессенджеров на сайте. Учитываются только мессенджер, место кнопки,
         страница и время — без данных о посетителе. Нажатие не означает, что человек написал сообщение.
@@ -118,7 +118,7 @@ export default async function AdminStatsPage({ searchParams }: Props) {
           </dd>
         </div>
         {columns.map((key) => (
-          <div key={key} className="rounded-[var(--radius-card)] bg-white px-5 py-3 sm:min-w-40">
+          <div key={key} className="crm-panel px-5 py-3 sm:min-w-40">
             <dt className="flex items-center gap-2 text-[0.8125rem] text-muted">
               <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ backgroundColor: brandColors[key] }} />
               {messengerLabels[key]}
@@ -131,7 +131,7 @@ export default async function AdminStatsPage({ searchParams }: Props) {
       </dl>
 
       {stats.total === 0 ? (
-        <p className="mt-6 rounded-[var(--radius-card)] bg-white px-6 py-12 text-center text-muted">
+        <p className="mt-6 crm-panel px-6 py-12 text-center text-muted">
           За выбранный период переходов не было.
         </p>
       ) : (
@@ -140,7 +140,7 @@ export default async function AdminStatsPage({ searchParams }: Props) {
             <h2 id="by-placement" className="text-[1.25rem]">
               Где нажимали
             </h2>
-            <div className="relative mt-3 overflow-x-auto rounded-[var(--radius-card)] bg-white">
+            <div className="relative mt-3 overflow-x-auto crm-panel">
               <table className="w-full min-w-[420px] border-collapse text-left text-[0.9375rem]">
                 <thead>
                   <tr className="border-b border-line text-[0.8125rem] text-muted">
@@ -176,7 +176,7 @@ export default async function AdminStatsPage({ searchParams }: Props) {
             <h2 id="by-page" className="text-[1.25rem]">
               С каких страниц
             </h2>
-            <ol className="mt-3 overflow-hidden rounded-[var(--radius-card)] bg-white">
+            <ol className="mt-3 overflow-hidden crm-panel">
               {stats.topPages.map((row) => (
                 <li key={row.path} className="border-b border-line px-5 py-3 last:border-0">
                   <span className="flex items-center justify-between gap-4 text-[0.9375rem]">
@@ -203,7 +203,7 @@ export default async function AdminStatsPage({ searchParams }: Props) {
             <h2 id="by-day" className="text-[1.25rem]">
               По дням
             </h2>
-            <div className="relative mt-3 max-h-[480px] overflow-auto rounded-[var(--radius-card)] bg-white">
+            <div className="relative mt-3 max-h-[480px] overflow-auto crm-panel">
               <table className="w-full min-w-[420px] border-collapse text-left text-[0.9375rem]">
                 <thead className="sticky top-0 bg-white">
                   <tr className="border-b border-line text-[0.8125rem] text-muted">

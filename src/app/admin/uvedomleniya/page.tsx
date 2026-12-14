@@ -45,7 +45,7 @@ export default async function NotificationsPage({ searchParams }: Props) {
     <div className="container-page mt-8 lg:mt-10">
       <AutoRefresh intervalMs={20_000} />
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <h1 className="text-[2rem] leading-tight">Уведомления</h1>
+        <h1 className="crm-page-title">Уведомления</h1>
         <div className="flex flex-wrap gap-2">
           <MarkReadButton id="all" label="Отметить все прочитанными" />
           <Link href="/admin/uvedomleniya/nastroyki" className={buttonClass("outline", "min-h-10 bg-white px-4")}>
@@ -92,9 +92,9 @@ export default async function NotificationsPage({ searchParams }: Props) {
           База данных недоступна. Обновите страницу позже.
         </p>
       ) : data.items.length === 0 ? (
-        <p className="mt-6 rounded-[var(--radius-card)] bg-white px-6 py-12 text-center text-muted">Уведомлений нет.</p>
+        <p className="mt-6 crm-panel px-6 py-12 text-center text-muted">Уведомлений нет.</p>
       ) : (
-        <ul className="mt-6 divide-y divide-line overflow-hidden rounded-[var(--radius-card)] bg-white" aria-label="Список уведомлений">
+        <ul className="mt-6 divide-y divide-line overflow-hidden crm-panel" aria-label="Список уведомлений">
           {data.items.map((item) => (
             <li key={item.id} className={`flex gap-3 px-5 py-4 ${item.readAt ? "" : "bg-bronze-soft/50"}`}>
               <span aria-hidden="true" className={`mt-2 h-2 w-2 shrink-0 rounded-full ${item.readAt ? "bg-transparent" : "bg-danger"}`} />

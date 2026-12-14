@@ -42,7 +42,7 @@ const when = (date: Date | null | undefined) => (date ? `${formatMoscowDateTime(
 
 function Card({ id, title, children, aside }: { id: string; title: string; children: ReactNode; aside?: ReactNode }) {
   return (
-    <section aria-labelledby={id} className="min-w-0 rounded-[var(--radius-card)] bg-white p-5">
+    <section aria-labelledby={id} className="min-w-0 crm-panel p-5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <h2 id={id} className="text-[1.0625rem] font-medium text-ink">
           {title}
@@ -178,7 +178,7 @@ export default async function SystemPage({ searchParams }: Props) {
       <AutoRefresh intervalMs={60_000} />
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-[2rem] leading-tight">Система и интеграции</h1>
+          <h1 className="crm-page-title">Система и интеграции</h1>
           <p className="mt-2 max-w-2xl text-muted">Данные из базы сайта; к API мессенджеров страница не обращается. Подключение проверяется в фоне раз в 30 минут.</p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -262,7 +262,7 @@ export default async function SystemPage({ searchParams }: Props) {
         </Card>
       </div>
 
-      <section aria-labelledby="failed" className="mt-4 rounded-[var(--radius-card)] bg-white p-5">
+      <section aria-labelledby="failed" className="mt-4 crm-panel p-5">
         <h2 id="failed" className="text-[1.0625rem] font-medium text-ink">
           Неуспешные операции
         </h2>
@@ -290,7 +290,7 @@ export default async function SystemPage({ searchParams }: Props) {
         )}
       </section>
 
-      <section aria-labelledby="retention" className="mt-4 rounded-[var(--radius-card)] bg-white p-5">
+      <section aria-labelledby="retention" className="mt-4 crm-panel p-5">
         <h2 id="retention" className="text-[1.0625rem] font-medium text-ink">
           Сроки хранения
         </h2>

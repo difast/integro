@@ -11,12 +11,12 @@ import { buttonClass } from "@/components/ui/Button";
 
 const initial: ActionState = { status: "idle" };
 const control =
-  "mt-1.5 block w-full rounded-[var(--radius-control)] border border-line-strong bg-white px-3.5 py-2.5 text-[0.9375rem] text-ink focus:border-dark focus:outline-none";
-const label = "block text-[0.875rem] font-medium text-ink";
+  "mt-1.5 block w-full min-w-0 rounded-[var(--radius-control)] border border-line-strong bg-white px-3.5 py-2.5 text-[0.9375rem] text-ink focus:border-dark focus:outline-none";
+const label = "block min-w-0 text-[0.875rem] font-medium text-ink";
 
 function Fieldset({ legend, children }: { legend: string; children: React.ReactNode }) {
   return (
-    <fieldset className="space-y-3 border-t border-line pt-4">
+    <fieldset className="min-w-0 space-y-3 border-t border-line pt-4">
       <legend className="pr-2 text-[0.8125rem] font-medium tracking-wide text-muted uppercase">{legend}</legend>
       {children}
     </fieldset>
@@ -40,7 +40,7 @@ export function RequestWorkForm({
   const [payment, setPayment] = useState(request.paymentStatus);
 
   return (
-    <form action={action} className="space-y-4">
+    <form action={action} className="@container space-y-4">
       <input type="hidden" name="id" value={request.id} />
       <div className="grid gap-3 sm:grid-cols-2">
         <label className={label}>
@@ -112,8 +112,8 @@ export function RequestWorkForm({
           По направлению заявка учитывается в автоматических фактах плана продаж (лиды, продажи и выручка).
           {request.directionId ? "" : ` Услуга, выбранная клиентом: «${request.serviceTitle}».`}
         </p>
-        <div className="grid gap-3 sm:grid-cols-3">
-          <label className={`${label} sm:col-span-1`}>
+        <div className="grid gap-3 @sm:grid-cols-2 @lg:grid-cols-3">
+          <label className={label}>
             Сумма по договору
             <input name="dealAmount" inputMode="decimal" defaultValue={request.dealAmount ?? ""} placeholder="0" className={control} />
           </label>
@@ -136,7 +136,7 @@ export function RequestWorkForm({
       </Fieldset>
 
       <Fieldset legend="Оплата">
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 @sm:grid-cols-2 @lg:grid-cols-3">
           <label className={label}>
             Статус оплаты
             <select name="paymentStatus" value={payment} onChange={(e) => setPayment(e.target.value as typeof payment)} className={control}>
@@ -194,11 +194,13 @@ export function RequestWorkForm({
         />
       </Fieldset>
 
-      <ActionMessage state={state} />
-      <button type="submit" disabled={pending} className={buttonClass("primary", "min-h-11 w-full px-5 sm:w-auto")}>
-        {pending ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : null}
-        Сохранить
-      </button>
+      <div className="space-y-2 border-t border-line bg-white pt-3 xl:sticky xl:bottom-0 xl:z-10 xl:pb-3">
+        <ActionMessage state={state} />
+        <button type="submit" disabled={pending} className={buttonClass("primary", "min-h-11 w-full px-5 sm:w-auto")}>
+          {pending ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : null}
+          Сохранить
+        </button>
+      </div>
     </form>
   );
 }

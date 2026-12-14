@@ -63,7 +63,7 @@ export default async function AdminMarketingPage({ searchParams }: Props) {
 
   return (
     <div className="container-page mt-8 lg:mt-10">
-      <h1 className="text-[2rem] leading-tight">Маркетинг</h1>
+      <h1 className="crm-page-title">Маркетинг</h1>
       <p className="mt-2 max-w-3xl text-muted">
         Короткие ссылки для соцсетей и рекламы. Переход по ссылке засчитывается и ведёт на сайт с UTM-метками, поэтому
         заявки, отправленные после перехода, привязываются к ссылке. Хранятся только ссылка и время перехода — без данных
@@ -93,11 +93,11 @@ export default async function AdminMarketingPage({ searchParams }: Props) {
             {totals.clicks}
           </dd>
         </div>
-        <div className="rounded-[var(--radius-card)] bg-white px-5 py-3 sm:min-w-40">
+        <div className="crm-panel px-5 py-3 sm:min-w-40">
           <dt className="text-[0.8125rem] text-muted">Заявки</dt>
           <dd className="text-[1.5rem] leading-tight font-medium text-ink">{totals.requests}</dd>
         </div>
-        <div className="rounded-[var(--radius-card)] bg-white px-5 py-3 sm:min-w-40">
+        <div className="crm-panel px-5 py-3 sm:min-w-40">
           <dt className="text-[0.8125rem] text-muted">Сделки</dt>
           <dd className="text-[1.5rem] leading-tight font-medium text-ink">{totals.won}</dd>
         </div>
@@ -107,7 +107,7 @@ export default async function AdminMarketingPage({ searchParams }: Props) {
         <h2 id="links-title" className="text-[1.25rem]">
           Ссылки
         </h2>
-        <div className="mt-3 overflow-x-auto rounded-[var(--radius-card)] bg-white">
+        <div className="mt-3 overflow-x-auto crm-panel">
           <table className="w-full min-w-[860px] border-collapse text-left text-[0.9375rem]">
             <thead>
               <tr className="border-b border-line text-[0.8125rem] text-muted">
@@ -170,7 +170,7 @@ export default async function AdminMarketingPage({ searchParams }: Props) {
           <h2 id="days-title" className="text-[1.25rem]">
             Переходы по дням
           </h2>
-          <div className="mt-3 overflow-x-auto rounded-[var(--radius-card)] bg-white">
+          <div className="mt-3 overflow-x-auto crm-panel">
             <table className="w-full min-w-[480px] border-collapse text-left text-[0.9375rem]">
               <thead>
                 <tr className="border-b border-line text-[0.8125rem] text-muted">
@@ -199,7 +199,7 @@ export default async function AdminMarketingPage({ searchParams }: Props) {
         </section>
       ) : null}
 
-      <section aria-labelledby="new-link-title" className="mt-8 rounded-[var(--radius-card)] bg-white p-6 sm:p-8">
+      <section aria-labelledby="new-link-title" className="mt-8 crm-panel p-6 sm:p-8">
         <h2 id="new-link-title" className="text-[1.25rem]">
           Новая ссылка
         </h2>

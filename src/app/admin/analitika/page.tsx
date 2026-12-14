@@ -40,7 +40,7 @@ async function load(filters: AnalyticsFilters) {
 
 function Card({ title, value, hint, testId }: { title: string; value: ReactNode; hint?: ReactNode; testId?: string }) {
   return (
-    <div className="min-w-0 rounded-[var(--radius-card)] bg-white px-4 py-3 sm:px-5">
+    <div className="min-w-0 crm-panel px-4 py-3 sm:px-5">
       <dt className="text-[0.8125rem] text-muted">{title}</dt>
       <dd className="mt-0.5 text-[1.375rem] leading-tight font-medium break-words text-ink tabular-nums" data-testid={testId}>
         {value}
@@ -66,7 +66,7 @@ function Section({ id, title, children, note }: { id: string; title: string; chi
 
 function FiltersForm({ f, reasons, assignees }: { f: AnalyticsFilters; reasons: { id: number; title: string }[]; assignees: string[] }) {
   return (
-    <form method="get" className="mt-6 rounded-[var(--radius-card)] bg-white p-4 sm:p-5">
+    <form method="get" className="mt-6 crm-panel p-4 sm:p-5">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
         <label className={labelClass}>
           С
@@ -177,7 +177,7 @@ function Report({ report, f }: { report: AnalyticsReport; f: AnalyticsFilters })
   const empty = r.total === 0 && (d?.total ?? 0) === 0;
   if (empty) {
     return (
-      <p className="mt-6 rounded-[var(--radius-card)] bg-white px-6 py-12 text-center text-muted" data-testid="analytics-empty">
+      <p className="mt-6 crm-panel px-6 py-12 text-center text-muted" data-testid="analytics-empty">
         За выбранный период и с выбранными фильтрами обращений и заявок нет.
       </p>
     );
@@ -227,7 +227,7 @@ function Report({ report, f }: { report: AnalyticsReport; f: AnalyticsFilters })
       >
         <ol className="space-y-2">
           {report.funnel.map((step, index) => (
-            <li key={step.key} className="rounded-[var(--radius-card)] bg-white px-4 py-3 sm:px-5">
+            <li key={step.key} className="crm-panel px-4 py-3 sm:px-5">
               <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                 <span className="text-[0.9375rem] font-medium text-ink">
                   {index + 1}. {step.label}
@@ -256,7 +256,7 @@ function Report({ report, f }: { report: AnalyticsReport; f: AnalyticsFilters })
       <Section id="conversions" title="Конверсии">
         <ul className="grid gap-3 md:grid-cols-2">
           {report.conversions.map((c) => (
-            <li key={c.key} className="rounded-[var(--radius-card)] bg-white px-4 py-3 sm:px-5">
+            <li key={c.key} className="crm-panel px-4 py-3 sm:px-5">
               <p className="text-[0.8125rem] text-muted">{c.label}</p>
               <p className="text-[1.25rem] font-medium text-ink tabular-nums" data-testid={`conversion-${c.key}`}>
                 {formatPercent(c.ratio)} <span className="text-[0.8125rem] font-normal text-muted">({fraction(c.ratio)})</span>
@@ -273,11 +273,11 @@ function Report({ report, f }: { report: AnalyticsReport; f: AnalyticsFilters })
         note="Оплачено — сумма оплат по заявкам периода со статусом «оплачено частично» или «полностью». По договору — сумма сделок по выигранным заявкам. Средний чек — сумма по договору / число выигранных заявок с указанной суммой. Валюты не суммируются."
       >
         {report.money.length === 0 ? (
-          <p className="rounded-[var(--radius-card)] bg-white px-5 py-6 text-muted">Суммы сделок и оплаты по заявкам периода не указаны.</p>
+          <p className="crm-panel px-5 py-6 text-muted">Суммы сделок и оплаты по заявкам периода не указаны.</p>
         ) : (
           <dl className="grid gap-3 md:grid-cols-2">
             {report.money.map((m) => (
-              <div key={m.currency} className="rounded-[var(--radius-card)] bg-white px-4 py-3 sm:px-5" data-testid={`money-${m.currency}`}>
+              <div key={m.currency} className="crm-panel px-4 py-3 sm:px-5" data-testid={`money-${m.currency}`}>
                 <dt className="text-[0.8125rem] font-medium text-muted">{m.currency}</dt>
                 <dd className="mt-1 space-y-1 text-[0.9375rem] text-ink tabular-nums">
                   <p>Оплачено: {formatMoney(m.paid, m.currency)} <span className="text-muted">({m.paidCount} заяв.)</span></p>
@@ -292,12 +292,12 @@ function Report({ report, f }: { report: AnalyticsReport; f: AnalyticsFilters })
 
       <Section id="channels" title="По каналам">
         {report.channels.length === 0 ? (
-          <p className="rounded-[var(--radius-card)] bg-white px-5 py-6 text-muted">Нет данных.</p>
+          <p className="crm-panel px-5 py-6 text-muted">Нет данных.</p>
         ) : (
           <>
             <ul className="space-y-2 sm:hidden">
               {report.channels.map((c) => (
-                <li key={c.channel} className="rounded-[var(--radius-card)] bg-white px-4 py-3 text-[0.875rem]">
+                <li key={c.channel} className="crm-panel px-4 py-3 text-[0.875rem]">
                   <p className="font-medium text-ink">{c.label}</p>
                   <p className="mt-1 text-muted">
                     Диалоги: {c.dialogs ?? "—"} · Заявки: {c.requests} · Выиграно: {c.won} · Проиграно: {c.lost}
@@ -308,7 +308,7 @@ function Report({ report, f }: { report: AnalyticsReport; f: AnalyticsFilters })
                 </li>
               ))}
             </ul>
-            <div className="hidden overflow-x-auto rounded-[var(--radius-card)] bg-white sm:block">
+            <div className="hidden overflow-x-auto crm-panel sm:block">
               <table className="w-full text-left text-[0.875rem]">
                 <thead className="border-b border-line text-muted">
                   <tr>
@@ -346,9 +346,9 @@ function Report({ report, f }: { report: AnalyticsReport; f: AnalyticsFilters })
 
       <Section id="loss" title="Причины отказа" note="По проигранным заявкам периода.">
         {report.lossReasons.length === 0 ? (
-          <p className="rounded-[var(--radius-card)] bg-white px-5 py-6 text-muted">Проигранных заявок нет.</p>
+          <p className="crm-panel px-5 py-6 text-muted">Проигранных заявок нет.</p>
         ) : (
-          <ul className="divide-y divide-line rounded-[var(--radius-card)] bg-white">
+          <ul className="divide-y divide-line crm-panel">
             {report.lossReasons.map((row) => (
               <li key={row.title} className="flex items-center justify-between gap-3 px-4 py-3 text-[0.9375rem] sm:px-5">
                 <span className="min-w-0 break-words text-ink">{row.title}</span>
@@ -381,7 +381,7 @@ export default async function AnalyticsPage({ searchParams }: Props) {
     <div className="container-page mt-8 pb-12 lg:mt-10">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-[2rem] leading-tight">Аналитика заявок</h1>
+          <h1 className="crm-page-title">Аналитика заявок</h1>
           <p className="mt-2 max-w-2xl text-muted">
             Только фактические данные из базы: диалоги, заявки, этапы, суммы и оплаты, которые внесли сотрудники. Время — московское.
           </p>

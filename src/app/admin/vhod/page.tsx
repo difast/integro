@@ -19,12 +19,8 @@ export default async function LoginPage() {
 
   return (
     <div className="container-page mt-10 lg:mt-16">
-      <div className="mx-auto max-w-md rounded-[var(--radius-panel)] bg-white p-6 sm:p-10">
-        <p className="flex items-center gap-3 text-[0.875rem] font-medium text-muted">
-          <span aria-hidden="true" className="h-[2px] w-8 bg-bronze" />
-          Закрытый раздел
-        </p>
-        <h1 className="mt-4 text-[1.75rem] leading-tight">Вход в панель заявок</h1>
+      <div className="crm-panel mx-auto max-w-md p-6 sm:p-10">
+        <h1 className="crm-page-title">Вход в CRM</h1>
 
         {problems.length > 0 ? (
           <div className="mt-8 flex gap-3 rounded-[var(--radius-control)] border-l-[3px] border-bronze bg-mist p-4 text-[0.9375rem] leading-relaxed text-ink">

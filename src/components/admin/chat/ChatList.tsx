@@ -70,7 +70,7 @@ export async function ChatList({ params, basePath, fixedChannel }: { params: Par
       <AutoRefresh intervalMs={web ? 5_000 : 20_000} />
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-[2rem] leading-tight">{web ? "Веб-чат" : "Обращения из мессенджеров"}</h1>
+          <h1 className="crm-page-title">{web ? "Веб-чат" : "Обращения из мессенджеров"}</h1>
           {web ? (
             <p className="mt-2 max-w-2xl text-muted">
               Переписка с посетителями сайта в окне онлайн-консультанта. Посетитель видит ответы от имени «Анастасия»; в истории
@@ -201,7 +201,7 @@ export async function ChatList({ params, basePath, fixedChannel }: { params: Par
         </div>
       </form>
 
-      <div className="mt-6 overflow-hidden rounded-[var(--radius-card)] bg-white">
+      <div className="mt-6 overflow-hidden crm-panel">
         {list.items.length === 0 ? (
           <p className="px-6 py-12 text-center text-muted">
             {filters.q || filters.filter || filters.period || (filters.channel && !fixedChannel)

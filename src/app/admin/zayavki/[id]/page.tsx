@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Download, Paperclip } from "lucide-react";
+import { ArrowLeft, Download, Mail, MessageSquare, Paperclip, Phone } from "lucide-react";
 import { requireAdminPage } from "@/lib/admin/auth";
 import { describeDbError } from "@/lib/db";
 import { formatMoscowDateTime } from "@/lib/requests/csv";
@@ -88,55 +88,13 @@ export default async function AdminRequestPage({ params, searchParams }: Props) 
 
   const rows: { label: string; value: ReactNode }[] = [
     { label: "Поступила", value: `${formatMoscowDateTime(request.createdAt)} (МСК)` },
-    { label: "Имя", value: request.name },
-    {
-      label: "Телефон",
-      value: request.phone ? (
-        <a href={`tel:${request.phone.replace(/[^\d+]/g, "")}`} className="text-link">
-          {request.phone}
-        </a>
-      ) : (
-        "—"
-      ),
-    },
-    {
-      label: "Электронная почта",
-      value: request.email ? (
-        <a href={`mailto:${request.email}`} className="text-link break-all">
-          {request.email}
-        </a>
-      ) : (
-        "—"
-      ),
-    },
-    {
-      label: "Канал",
-      value:
-        request.channel !== "site" ? (
-          request.chatClientId ? (
-            <Link href={`/admin/obrashcheniya/${request.chatClientId}`} className="text-link">
-              {request.channel === "telegram" ? "Telegram-бот" : "Чат-бот MAX"} — открыть диалог
-            </Link>
-          ) : (
-            `${request.channel === "telegram" ? "Telegram-бот" : "Чат-бот MAX"} (карточка клиента удалена)`
-          )
-        ) : (
-          "Форма на сайте"
-        ),
-    },
-    { label: "Номер", value: requestNumberOf(request.id) },
+    { label: "Канал", value: channelLabel(request.channel) },
     { label: "Источник посещения", value: describeAttribution(request.attribution) },
     ...(request.attribution?.landing ? [{ label: "Страница входа", value: request.attribution.landing }] : []),
     { label: "Направление", value: request.serviceTitle },
     { label: "Страница отправки", value: request.sourcePage ?? "—" },
     { label: "Контекст обращения", value: request.context ?? "—" },
-    {
-      label: "Согласие на обработку ПД",
-      value:
-        request.channel !== "site"
-          ? `Дано кнопкой в боте (${request.channel === "telegram" ? "Telegram" : "MAX"}), редакция от ${request.consentRevision}`
-          : `Отмечено, редакция от ${request.consentRevision}`,
-    },
+    { label: "Редакция согласия", value: request.consentRevision },
     { label: "Изменена", value: `${formatMoscowDateTime(request.updatedAt)} (МСК)` },
   ];
 
@@ -147,41 +105,62 @@ export default async function AdminRequestPage({ params, searchParams }: Props) 
         Все заявки
       </Link>
 
-      <div className="mt-5 flex flex-wrap items-center gap-3">
-        <h1 className="text-[1.75rem] leading-tight break-words">Заявка: {request.name}</h1>
-        <StatusBadge status={request.status} />
-        <span className="rounded-full border border-line-strong px-2.5 py-1 text-[0.8125rem] font-medium text-ink">{stageLabel(request.stage)}</span>
-      </div>
+      <header className="crm-panel mt-4 p-4 sm:p-6">
+        <p className="text-sm text-muted">Заявка № {requestNumberOf(request.id)}</p>
+        <h1 className="crm-page-title mt-1 wrap-anywhere">{request.name}</h1>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <StatusBadge status={request.status} />
+          <span className="rounded-full border border-line px-2.5 py-1 text-xs font-medium text-muted">{stageLabel(request.stage)}</span>
+        </div>
+        {request.phone || request.email || request.chatClientId ? (
+          <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-line pt-3 text-sm">
+            {request.phone ? (
+              <a href={`tel:${request.phone.replace(/[^\d+]/g, "")}`} className="inline-flex min-h-8 items-center gap-2 text-link">
+                <Phone aria-hidden="true" className="h-4 w-4 shrink-0" />
+                {request.phone}
+              </a>
+            ) : null}
+            {request.email ? (
+              <a href={`mailto:${request.email}`} className="inline-flex min-h-8 min-w-0 items-center gap-2 text-link">
+                <Mail aria-hidden="true" className="h-4 w-4 shrink-0" />
+                <span className="min-w-0 wrap-anywhere">{request.email}</span>
+              </a>
+            ) : null}
+            {request.chatClientId ? (
+              <Link href={`/admin/obrashcheniya/${request.chatClientId}`} className="inline-flex min-h-8 items-center gap-2 text-link">
+                <MessageSquare aria-hidden="true" className="h-4 w-4 shrink-0" />
+                Открыть диалог
+              </Link>
+            ) : null}
+          </div>
+        ) : null}
+      </header>
       {created ? (
         <p role="status" className="mt-4 rounded-[var(--radius-control)] border-l-[3px] border-dark bg-white px-4 py-3 text-ink">
           Заявка создана.
         </p>
       ) : null}
 
-      <div className="mt-8 grid gap-4 lg:grid-cols-12">
-        <div className="min-w-0 space-y-4 lg:col-span-7">
-          <section aria-labelledby="request-data" className="rounded-[var(--radius-card)] bg-white p-6 sm:p-8">
-            <h2 id="request-data" className="text-[0.875rem] font-medium text-muted">
-              Данные заявки
-            </h2>
-            <dl className="mt-4 divide-y divide-line border-t border-line">
+      <div className="mt-5 grid items-start gap-4 xl:grid-cols-12">
+        <div className="min-w-0 space-y-4 xl:col-span-6">
+          <section aria-labelledby="request-message" className="crm-panel p-4 sm:p-6">
+            <h2 id="request-message" className="crm-panel-heading">Текст обращения</h2>
+            <p className="mt-3 whitespace-pre-wrap wrap-anywhere text-ink">{request.message}</p>
+          </section>
+          <section aria-labelledby="request-data" className="crm-panel p-4 sm:p-6">
+            <h2 id="request-data" className="crm-panel-heading">Данные заявки</h2>
+            <dl className="mt-3 divide-y divide-line border-t border-line">
               {rows.map((row) => (
-                <div key={row.label} className="grid gap-1 py-3 sm:grid-cols-[12rem_1fr] sm:gap-4">
-                  <dt className="text-[0.875rem] text-muted">{row.label}</dt>
-                  <dd className="min-w-0 text-ink">{row.value}</dd>
+                <div key={row.label} className="grid gap-1 py-2.5 sm:grid-cols-[minmax(8rem,1fr)_minmax(0,1.4fr)] sm:gap-3">
+                  <dt className="text-sm text-muted">{row.label}</dt>
+                  <dd className="min-w-0 text-sm wrap-anywhere text-ink">{row.value}</dd>
                 </div>
               ))}
             </dl>
           </section>
-          <section aria-labelledby="request-message" className="rounded-[var(--radius-card)] bg-white p-6 sm:p-8">
-            <h2 id="request-message" className="text-[0.875rem] font-medium text-muted">
-              Текст обращения
-            </h2>
-            <p className="mt-4 whitespace-pre-wrap break-words text-ink">{request.message}</p>
-          </section>
           {files.length > 0 ? (
-            <section aria-labelledby="request-files" className="rounded-[var(--radius-card)] bg-white p-6 sm:p-8">
-              <h2 id="request-files" className="text-[0.875rem] font-medium text-muted">
+            <section aria-labelledby="request-files" className="crm-panel p-4 sm:p-6">
+              <h2 id="request-files" className="crm-panel-heading">
                 Файлы клиента ({files.length})
               </h2>
               <ul className="mt-4 divide-y divide-line border-t border-line">
@@ -210,25 +189,25 @@ export default async function AdminRequestPage({ params, searchParams }: Props) 
           ) : null}
         </div>
 
-        <div className="min-w-0 space-y-4 lg:col-span-5">
-          <section aria-labelledby="request-work" className="rounded-[var(--radius-card)] bg-white p-6 sm:p-8">
-            <h2 id="request-work" className="text-[0.875rem] font-medium text-muted">
+        <div className="min-w-0 space-y-4 xl:col-span-6">
+          <section aria-labelledby="request-work" className="crm-panel p-4 sm:p-6">
+            <h2 id="request-work" className="crm-panel-heading">
               Работа с заявкой
             </h2>
             <div className="mt-4">
               <RequestWorkForm request={request} lossReasons={reasons.filter((r) => r.active || r.id === request.lossReasonId)} assignees={assignees} directions={directions} />
             </div>
           </section>
-          <section aria-labelledby="request-history" className="rounded-[var(--radius-card)] bg-white p-6 sm:p-8">
-            <h2 id="request-history" className="text-[0.875rem] font-medium text-muted">
+          <section aria-labelledby="request-history" className="crm-panel p-4 sm:p-6">
+            <h2 id="request-history" className="crm-panel-heading">
               История изменений
             </h2>
             {history.length === 0 ? (
               <p className="mt-3 text-[0.9375rem] text-muted">Изменений пока нет.</p>
             ) : (
-              <ol className="mt-3 space-y-2 text-[0.875rem]">
+              <ol className="mt-3 divide-y divide-line text-sm">
                 {history.map((h) => (
-                  <li key={h.id} className="break-words">
+                  <li key={h.id} className="wrap-anywhere py-2.5">
                     <span className="text-muted">{formatMoscowDateTime(h.changedAt)} · {actorNames[h.actor] ?? h.actor}:</span>{" "}
                     <span className="text-ink">
                       {h.field === "created"
@@ -240,8 +219,8 @@ export default async function AdminRequestPage({ params, searchParams }: Props) 
               </ol>
             )}
           </section>
-          <section aria-labelledby="request-delete" className="rounded-[var(--radius-card)] bg-white p-6 sm:p-8">
-            <h2 id="request-delete" className="text-[0.875rem] font-medium text-muted">
+          <section aria-labelledby="request-delete" className="crm-panel p-4 sm:p-6">
+            <h2 id="request-delete" className="crm-panel-heading">
               Удаление
             </h2>
             <p className="mt-2 text-[0.875rem] text-muted">

@@ -30,7 +30,7 @@ export default async function LossReasonsPage() {
       {reasons ? (
         <ul className="mt-6 space-y-3">
           {reasons.map((reason) => (
-            <li key={reason.id} className="rounded-[var(--radius-card)] bg-white p-4">
+            <li key={reason.id} className="crm-panel p-4">
               <LossReasonForm reason={reason} />
             </li>
           ))}

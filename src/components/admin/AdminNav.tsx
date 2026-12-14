@@ -2,40 +2,111 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useRef } from "react";
+import {
+  Bell, ChartNoAxesCombined, ChevronRight, ClipboardList, ExternalLink, Goal,
+  Megaphone, Menu, MessageCircle, MessagesSquare, MousePointer2, Settings,
+} from "lucide-react";
 
-const items = [
-  { href: "/admin", label: "Заявки" },
-  { href: "/admin/obrashcheniya", label: "Обращения" },
-  { href: "/admin/veb-chat", label: "Веб-чат" },
-  { href: "/admin/plan-prodazh", label: "План продаж" },
-  { href: "/admin/analitika", label: "Аналитика" },
-  { href: "/admin/statistika", label: "Переходы" },
-  { href: "/admin/marketing", label: "Маркетинг" },
-  { href: "/admin/uvedomleniya", label: "Уведомления" },
-  { href: "/admin/sistema", label: "Система" },
+const groups = [
+  { title: "Работа с клиентами", items: [
+    { href: "/admin", label: "Заявки", icon: ClipboardList },
+    { href: "/admin/obrashcheniya", label: "Обращения", icon: MessagesSquare },
+    { href: "/admin/veb-chat", label: "Веб-чат", icon: MessageCircle },
+  ] },
+  { title: "Продажи и отчёты", items: [
+    { href: "/admin/plan-prodazh", label: "План продаж", icon: Goal },
+    { href: "/admin/analitika", label: "Аналитика", icon: ChartNoAxesCombined },
+    { href: "/admin/statistika", label: "Переходы", icon: MousePointer2 },
+    { href: "/admin/marketing", label: "Маркетинг", icon: Megaphone },
+  ] },
+  { title: "Администрирование", items: [
+    { href: "/admin/uvedomleniya", label: "Уведомления", icon: Bell },
+    { href: "/admin/sistema", label: "Система", icon: Settings },
+  ] },
 ];
 
-/** Разделы панели. Раздел «Заявки» активен и на карточке заявки. */
-export function AdminNav() {
+function isActive(pathname: string, href: string) {
+  if (href === "/admin") return pathname === href || pathname.startsWith("/admin/zayavki/");
+  const legacyMax = href === "/admin/obrashcheniya" && (pathname === "/admin/max" || pathname.startsWith("/admin/max/"));
+  return pathname === href || pathname.startsWith(`${href}/`) || legacyMax;
+}
+
+export function AdminSectionName() {
   const pathname = usePathname();
-  const active = (href: string) =>
-    href === "/admin" ? pathname === "/admin" || pathname.startsWith("/admin/zayavki") : pathname.startsWith(href);
+  const section = groups.flatMap((group) => group.items).find(({ href }) => isActive(pathname, href));
+  return section?.label ?? "CRM";
+}
+
+export function AdminNav({ onNavigate }: { onNavigate?: () => void }) {
+  const pathname = usePathname();
 
   return (
-    <nav aria-label="Разделы панели" className="border-b border-line bg-white">
-      <ul className="container-page flex gap-6 overflow-x-auto">
-        {items.map((item) => (
-          <li key={item.href}>
-            <Link
-              href={item.href}
-              aria-current={active(item.href) ? "page" : undefined}
-              className="inline-flex min-h-12 items-center border-b-2 whitespace-nowrap border-transparent text-[0.9375rem] font-medium text-muted transition-colors hover:text-ink aria-[current=page]:border-bronze aria-[current=page]:text-ink"
-            >
-              {item.label}
-            </Link>
-          </li>
-        ))}
-      </ul>
+    <nav aria-label="Разделы панели" className="crm-nav">
+      {groups.map((group) => (
+        <div key={group.title} className="crm-nav-group">
+          <p className="crm-nav-title">{group.title}</p>
+          <ul className="space-y-1">
+            {group.items.map(({ href, label, icon: Icon }) => {
+              const active = isActive(pathname, href);
+              return (
+                <li key={href}>
+                  <Link href={href} onClick={onNavigate} aria-current={active ? "page" : undefined} className="crm-nav-link">
+                    <Icon aria-hidden="true" className="h-[17px] w-[17px] shrink-0" />
+                    <span>{label}</span>
+                    {active ? <ChevronRight aria-hidden="true" className="ml-auto h-4 w-4 shrink-0" /> : null}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+      <Link href="/" target="_blank" rel="noopener noreferrer" className="crm-nav-link crm-nav-site" onClick={onNavigate}>
+        <ExternalLink aria-hidden="true" className="h-[17px] w-[17px] shrink-0" />
+        На сайт
+      </Link>
     </nav>
+  );
+}
+
+export function AdminMobileNav() {
+  const menu = useRef<HTMLDetailsElement>(null);
+
+  function closeMenu() {
+    if (menu.current) menu.current.open = false;
+  }
+
+  useEffect(() => {
+    function onPointerDown(event: PointerEvent) {
+      const details = menu.current;
+      if (details?.open && event.target instanceof Node && !details.contains(event.target)) {
+        closeMenu();
+      }
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, []);
+
+  return (
+    <details
+      ref={menu}
+      className="crm-mobile-nav lg:hidden"
+      onBlur={(event) => {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) closeMenu();
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && event.currentTarget.open) {
+          event.preventDefault();
+          closeMenu();
+          event.currentTarget.querySelector("summary")?.focus();
+        }
+      }}
+    >
+      <summary className="crm-icon-button" aria-label="Меню CRM">
+        <Menu aria-hidden="true" className="h-5 w-5" />
+      </summary>
+      <AdminNav onNavigate={closeMenu} />
+    </details>
   );
 }

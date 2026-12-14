@@ -132,6 +132,18 @@ test.describe("мобильная админка 360–390 px", () => {
     const clientId = rows[0].id as string;
     await login(page);
     await noHorizontalOverflow(page);
+    const menu = page.getByLabel("Меню CRM");
+    const navigation = page.getByRole("navigation", { name: "Разделы панели" });
+    await menu.click();
+    await expect(navigation.getByRole("link", { name: "Заявки", exact: true })).toHaveAttribute("aria-current", "page");
+    await navigation.getByRole("link", { name: "Обращения", exact: true }).click();
+    await expect(page).toHaveURL(/\/admin\/obrashcheniya$/);
+    await expect(navigation).toBeHidden();
+    await menu.click();
+    await expect(navigation.getByRole("link", { name: "Обращения", exact: true })).toHaveAttribute("aria-current", "page");
+    await page.keyboard.press("Escape");
+    await expect(navigation).toBeHidden();
+    await noHorizontalOverflow(page);
     for (const path of ["/admin/obrashcheniya", "/admin/analitika", "/admin/uvedomleniya", "/admin/uvedomleniya/nastroyki", "/admin/sistema", "/admin/sistema/zhurnal", "/admin/zayavki/novaya", "/admin/statistika"]) {
       await page.goto(path);
       await noHorizontalOverflow(page);
