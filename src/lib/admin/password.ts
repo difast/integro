@@ -7,7 +7,7 @@ export const ADMIN_MANAGER_PASSWORD_MIN_LENGTH = 10;
 const accounts = [
   {
     id: "primary",
-    login: "pyatakovvv@gmail.ru",
+    login: "pyatakovvv@gmail.com",
     passwordVariable: "ADMIN_PASSWORD",
     minLength: ADMIN_PASSWORD_MIN_LENGTH,
   },

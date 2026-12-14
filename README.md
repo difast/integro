@@ -126,7 +126,7 @@ Open Graph и разметка Article.
   отдаёт `noindex` и `Disallow: /`, canonical не выводится.
 - `DATABASE_URL` — строка подключения к PostgreSQL, где хранятся заявки. TLS — параметром `sslmode` в адресе
   или `DATABASE_SSL=true`; корневой сертификат провайдера — в `DATABASE_CA_CERT`.
-- `ADMIN_PASSWORD` — действующий пароль для аккаунта `pyatakovvv@gmail.ru`, минимум 12 символов.
+- `ADMIN_PASSWORD` — действующий пароль для аккаунта `pyatakovvv@gmail.com`, минимум 12 символов.
 - `ADMIN_MANAGER_PASSWORD` — пароль для аккаунта `pog_07@mail.ru`, минимум 10 символов. Пока переменная не задана, этот аккаунт недоступен.
 - `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`, `MAIL_TO` — уведомления
   о заявках на почту. Обязательны `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD`; без `MAIL_TO` письма идут на почту
@@ -253,7 +253,7 @@ GigaChat получает только темы из заданного спис
    - `DATABASE_URL=postgresql://ПОЛЬЗОВАТЕЛЬ:ПАРОЛЬ@ХОСТ:5432/ИМЯ_БАЗЫ?sslmode=require` — пароль можно вставить
      как есть: панель Timeweb раскодирует значения переменных, поэтому сайт разбирает строку сам и принимает
      пароль и со спецсимволами, и в закодированном виде;
-   - `ADMIN_PASSWORD=` — пароль для `pyatakovvv@gmail.ru`;
+   - `ADMIN_PASSWORD=` — пароль для `pyatakovvv@gmail.com`;
    - `ADMIN_MANAGER_PASSWORD=` — отдельный пароль для `pog_07@mail.ru`;
    - при необходимости `DATABASE_CA_CERT` (см. шаг 2).
 5. **Перезапуск.** Сохраните переменные и перезапустите приложение (или запустите повторный деплой) — переменные

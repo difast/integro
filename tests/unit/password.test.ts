@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { adminAccountEnabled, adminPasswordStatus, verifyAdminCredentials } from "@/lib/admin/password";
 
-const primaryLogin = "pyatakovvv@gmail.ru";
+const primaryLogin = "pyatakovvv@gmail.com";
 const managerLogin = "pog_07@mail.ru";
 
 afterEach(() => vi.unstubAllEnvs());
@@ -29,6 +29,7 @@ describe("admin account credentials", () => {
     expect(verifyAdminCredentials(managerLogin, primaryPassword)).toBeNull();
     expect(verifyAdminCredentials(primaryLogin, managerPassword)).toBeNull();
     expect(verifyAdminCredentials(managerLogin, `${managerPassword} `)).toBeNull();
+    expect(verifyAdminCredentials("pyatakovvv@gmail.ru", primaryPassword)).toBeNull();
     expect(verifyAdminCredentials("other@example.com", primaryPassword)).toBeNull();
   });
 
