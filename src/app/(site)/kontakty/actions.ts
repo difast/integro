@@ -2,6 +2,7 @@
 
 import { after } from "next/server";
 import { company } from "@/config/company";
+import { currentServiceUrl } from "@/config/legacy-service-urls";
 import { sitePrivacyRevisionDate } from "@/config/legal";
 import { services } from "@/config/services";
 import { getClientIp } from "@/lib/client-ip";
@@ -28,7 +29,7 @@ function field(formData: FormData, key: string, max: number): string {
 /** Путь страницы с формой: только относительный адрес сайта, без протокола и домена. */
 function sourcePage(formData: FormData): string | null {
   const value = field(formData, "page", 300);
-  return /^\/(?!\/)[\w\-./?=&%~]*$/.test(value) ? value : null;
+  return /^\/(?!\/)[\w\-./?=&%~]*$/.test(value) ? currentServiceUrl(value).slice(0, 300) : null;
 }
 
 const SUBMIT_ERROR =

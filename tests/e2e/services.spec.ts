@@ -295,6 +295,22 @@ test("каталог и форма показывают два направле�
   expect(options).toEqual(["sudebnaya-ekspertiza", "ekspertnye-issledovaniya"]);
 });
 
+test("старый параметр услуги исчезает из адреса и сохраняет прочие параметры", async ({ page }) => {
+  await page.goto("/kontakty?usluga=ocenka#zayavka");
+  await expect(page).toHaveURL(/\/kontakty#zayavka$/);
+  await expect(page.getByLabel("Направление")).toHaveValue("");
+
+  await page.goto("/kontakty?usluga=ocenka-kvartiry&utm_source=yandex&usluga=sudebnaya-ekspertiza#zayavka");
+  const redirected = new URL(page.url());
+  expect(redirected.pathname + redirected.hash).toBe("/kontakty#zayavka");
+  expect(redirected.searchParams.getAll("usluga")).toEqual(["sudebnaya-ekspertiza"]);
+  expect(redirected.searchParams.get("utm_source")).toBe("yandex");
+  await expect(page.getByLabel("Направление")).toHaveValue("sudebnaya-ekspertiza");
+
+  await page.goto("/uslugi/stroitelno-tehnicheskaya-ekspertiza");
+  await expect(page.locator('[id*="ocenka"]')).toHaveCount(0);
+});
+
 test("каталог услуг: сравнение, фильтры и порядок меню на телефоне и компьютере", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/uslugi?dlya=sud");

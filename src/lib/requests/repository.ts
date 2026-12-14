@@ -1,4 +1,5 @@
 import "server-only";
+import { currentServiceUrl } from "@/config/legacy-service-urls";
 import type { PoolClient } from "pg";
 import { query, withTransaction } from "@/lib/db";
 import { recordChanges } from "./history";
@@ -93,13 +94,15 @@ function toRecord(row: Row): RequestRecord {
     message: row.message,
     status: row.status,
     notes: row.notes,
-    sourcePage: row.source_page,
+    sourcePage: row.source_page ? currentServiceUrl(row.source_page) : row.source_page,
     context: row.context,
     consentRevision: row.consent_revision,
     channel: row.channel,
     chatClientId: row.chat_client_id,
     sourceNote: row.source_note,
-    attribution: row.attribution,
+    attribution: row.attribution?.landing
+      ? { ...row.attribution, landing: currentServiceUrl(row.attribution.landing) }
+      : row.attribution,
     stage: row.stage,
     stageChangedAt: row.stage_changed_at,
     lossReasonId: row.loss_reason_id,
@@ -164,7 +167,7 @@ export async function createRequest(input: NewRequest, db?: Executor): Promise<{
       input.service,
       input.serviceTitle,
       input.message,
-      input.sourcePage,
+      input.sourcePage ? currentServiceUrl(input.sourcePage).slice(0, 300) : input.sourcePage,
       input.consentRevision,
       input.context,
       input.channel ?? "site",

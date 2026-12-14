@@ -13,7 +13,7 @@ import { analyticsRequestsToCsv } from "@/lib/analytics/csv";
 describe("атрибуция заявки (UTM)", () => {
   it("берёт только известные ключи и безопасные значения", () => {
     const raw = JSON.stringify({ utm_source: "yandex", utm_medium: "cpc", utm_campaign: "ocenka-2026", referrer: "ya.ru", landing: "/uslugi/ocenka", evil: "x" });
-    expect(parseAttribution(raw)).toEqual({ utm_source: "yandex", utm_medium: "cpc", utm_campaign: "ocenka-2026", referrer: "ya.ru", landing: "/uslugi/ocenka" });
+    expect(parseAttribution(raw)).toEqual({ utm_source: "yandex", utm_medium: "cpc", utm_campaign: "ocenka-2026", referrer: "ya.ru", landing: "/uslugi" });
   });
   it("отбрасывает разметку, неверный JSON и неверные домены", () => {
     expect(parseAttribution("{bad")).toBeNull();

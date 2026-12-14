@@ -88,7 +88,7 @@ export const servicePages: ServicePage[] = [
         ],
       },
       {
-        id: "ocenka-i-issledovanie",
+        id: "tehnicheskie-vyvody-i-stoimost",
         eyebrow: "Отличия",
         title: "Технические выводы и расчёт стоимости работ",
         paragraphs: [

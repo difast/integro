@@ -1,3 +1,5 @@
+import { currentServiceUrl } from "@/config/legacy-service-urls";
+
 /**
  * Источник посещения сайта для аналитики заявок: UTM-метки, домен перехода и страница входа.
  *
@@ -30,7 +32,7 @@ export function parseAttribution(raw: unknown): Attribution | null {
     const trimmed = value.trim().slice(0, 100);
     if (key === "landing" && !/^\/[\w\-./]*$/.test(trimmed)) continue;
     if (key === "referrer" && !/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(trimmed)) continue;
-    if (VALUE_RE.test(trimmed)) result[key] = trimmed;
+    if (VALUE_RE.test(trimmed)) result[key] = key === "landing" ? currentServiceUrl(trimmed) : trimmed;
   }
   return Object.keys(result).length ? result : null;
 }

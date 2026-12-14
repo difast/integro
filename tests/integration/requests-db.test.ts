@@ -25,7 +25,7 @@ function sample(overrides: Partial<Parameters<Repo["createRequest"]>[0]> = {}) {
     service: "ocenka",
     serviceTitle: "Оценочная деятельность",
     message: "Нужна оценка квартиры для нотариуса",
-    sourcePage: "/kontakty?usluga=ocenka",
+    sourcePage: "/kontakty?usluga=sudebnaya-ekspertiza",
     context: null,
     consentRevision: "16.10.2026",
     ...overrides,
@@ -83,8 +83,24 @@ suite("requests database", () => {
     expect(second).toEqual({ id: first.id, created: false });
 
     const stored = await repo.getRequest(first.id);
-    expect(stored).toMatchObject({ name: "Иван Петров", status: "new", notes: "", sourcePage: "/kontakty?usluga=ocenka" });
+    expect(stored).toMatchObject({ name: "Иван Петров", status: "new", notes: "", sourcePage: "/kontakty?usluga=sudebnaya-ekspertiza" });
     expect((await repo.countRequests()).total).toBe(1);
+  });
+
+  it("cleans retired service URLs from new submissions and historical records", async () => {
+    const { id } = await repo.createRequest(sample({ sourcePage: "/kontakty?usluga=ocenka&utm_source=direct" }));
+    const stored = await db.query<{ source_page: string }>("SELECT source_page FROM requests WHERE id = $1", [id]);
+    expect(stored[0]?.source_page).toBe("/kontakty?utm_source=direct");
+
+    await db.query("UPDATE requests SET source_page = $2, attribution = $3 WHERE id = $1", [
+      id,
+      "/kontakty?usluga=ocenka-kvartiry&utm_source=yandex",
+      JSON.stringify({ landing: "/uslugi/ocenka-kvartiry", utm_source: "yandex" }),
+    ]);
+    expect(await repo.getRequest(id)).toMatchObject({
+      sourcePage: "/kontakty?utm_source=yandex",
+      attribution: { landing: "/uslugi/sudebnaya-ekspertiza", utm_source: "yandex" },
+    });
   });
 
   it("handles concurrent double submission", async () => {
