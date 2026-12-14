@@ -37,8 +37,8 @@ export default function DocumentHelperPage() {
         <SectionHead
           id="kinds-title"
           eyebrow="Справка"
-          title="Три варианта и чем они различаются"
-          lead="Коротко о документах, между которыми чаще всего выбирают."
+          title="Чем отличаются заключения"
+          lead="Заключение специалиста готовится по договору, заключение эксперта — по определению суда."
         />
         <ul className="mt-10 grid gap-4 lg:grid-cols-3">
           {(["specialist", "court"] as const).map((kind) => (

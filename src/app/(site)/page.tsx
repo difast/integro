@@ -119,8 +119,8 @@ export default function HomePage() {
               <SectionHead
                 id="services-title"
                 eyebrow="Услуги"
-                title="Три направления — три итоговых документа"
-                lead="Выбор зависит от задачи: сделка, спор с другой стороной или судебный процесс."
+                title="Два направления работы"
+                lead="Помогаем обосновать претензию, проверить выводы другой стороны или ответить на вопросы суда."
               />
               <ButtonLink href="/uslugi" variant="outline" className="mt-8">
                 Все услуги

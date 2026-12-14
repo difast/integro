@@ -56,7 +56,7 @@ export default function ProcessPage() {
         </div>
       </section>
 
-      {/* Документы по направлениям — три белые колонки. */}
+      {/* Документы по направлениям. */}
       <section id="dokumenty" aria-labelledby="docs-title" className="container-page mt-20 scroll-mt-10 lg:mt-24">
         <SectionHead
           id="docs-title"

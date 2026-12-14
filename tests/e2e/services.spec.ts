@@ -42,7 +42,7 @@ test("помощник: результат, переход к заявке и к
 
   await expect(page.getByRole("heading", { level: 2, name: /Вероятно, подойдёт: заключение специалиста/ })).toBeVisible();
   await expect(page.getByText("не юридическое заключение")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Экспертные исследования" })).toHaveAttribute("href", "/uslugi/ekspertnye-issledovaniya");
+  await expect(page.getByRole("main").getByRole("link", { name: "Экспертные исследования", exact: true })).toHaveAttribute("href", "/uslugi/ekspertnye-issledovaniya");
 
   // «Перейти к заявке» открывает всплывающую форму с предвыбранным направлением.
   await page.getByRole("link", { name: "Перейти к заявке" }).click();
