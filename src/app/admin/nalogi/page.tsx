@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { requireAdminPage } from "@/lib/admin/auth";
 import { describeDbError } from "@/lib/db";
-import { periodLabel, shiftPeriod } from "@/lib/sales-plan/period";
+import { monthNames, periodLabel, shiftPeriod } from "@/lib/sales-plan/period";
 import { AddTaxEventForm, EditTaxEventForm, ReimportTaxForm, TaxSettingsForm, UploadTaxDocument } from "@/components/admin/tax-calendar/forms";
 import { control } from "@/components/admin/tax-calendar/styles";
 import { MonthCalendar } from "@/components/admin/tax-calendar/MonthCalendar";
@@ -38,9 +38,12 @@ export default async function TaxesPage({ searchParams }: { searchParams: Promis
   }) : null;
   const dueMonth = detail?.event.due.slice(0, 7);
   const current = today.slice(0, 7) < "2026-01" ? "2026-01" : today.slice(0, 7);
-  const month = monthValid(params.month) ? params.month : monthValid(dueMonth) ? dueMonth :
+  const picked = typeof params.calendarYear === "string" && typeof params.calendarMonth === "string"
+    ? `${params.calendarYear}-${params.calendarMonth}` : "";
+  const month = monthValid(picked) ? picked : monthValid(params.month) ? params.month : monthValid(dueMonth) ? dueMonth :
     (params.year === "2026" || params.year === "2027") && !current.startsWith(params.year) ? `${params.year}-01` : current;
   const year = month.slice(0, 4);
+  const yearOptions = Array.from({ length: Math.max(2028, Number(year), Number(current.slice(0, 4))) - 2025 }, (_, i) => 2026 + i);
   const ruleYear = year === "2026" ? "2026" : "2027";
   const settingsYear = params.settings === "2026" || params.settings === "2027" ? params.settings : ruleYear;
   const day = typeof params.day === "string" && params.day.startsWith(month) && isTaxDate(params.day) ? params.day : "";
@@ -108,9 +111,16 @@ export default async function TaxesPage({ searchParams }: { searchParams: Promis
     <div className="container-page min-w-0 space-y-4 py-5 lg:py-7">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <h1 className="crm-page-title">Налоги и отчётность</h1>
-        <form action={taxPath} className="flex max-w-full items-end gap-2">
+        <form action={taxPath} className="flex max-w-full flex-wrap items-end gap-2">
           <label className="min-w-0 text-sm font-medium">Месяц
-            <input className={control} name="month" type="month" min="2026-01" max="2099-12" defaultValue={month} required />
+            <select className={control} name="calendarMonth" defaultValue={month.slice(5)}>
+              {monthNames.map((name, index) => <option key={name} value={String(index + 1).padStart(2, "0")}>{name}</option>)}
+            </select>
+          </label>
+          <label className="min-w-0 text-sm font-medium">Год
+            <select className={control} name="calendarYear" defaultValue={year}>
+              {yearOptions.map(value => <option key={value} value={value}>{value}</option>)}
+            </select>
           </label>
           <button className="min-h-9 shrink-0 rounded-[var(--radius-control)] bg-dark px-3 text-sm font-medium text-white">Показать</button>
         </form>
@@ -120,10 +130,10 @@ export default async function TaxesPage({ searchParams }: { searchParams: Promis
         {[
           { title: "Обязательств в месяце", value: monthly.length },
           { title: "Требуют проверки", value: monthly.filter(row => row.status === "review").length },
-          { title: "Уплачено за месяц", value: paidAmount === null ? "Нет данных" : rubles(paidAmount) },
+          { title: "Уплачено за месяц", value: paidAmount === null ? "Нет данных" : rubles(paidAmount), anchor: "tax-history-title" },
           { title: "Подтверждённый долг", value: debts.length ? rubles(debtTotal) : "Нет записей" },
-        ].map(({ title, value }) => <div key={title} className="crm-panel min-w-0 px-3 py-2.5 sm:px-4">
-          <dt className="text-xs text-muted sm:text-sm">{title}</dt>
+        ].map(({ title, value, anchor }) => <div key={title} className="crm-panel min-w-0 px-3 py-2.5 sm:px-4">
+          <dt className="text-xs text-muted sm:text-sm">{anchor ? <a href={`#${anchor}`} className={link}>{title}</a> : title}</dt>
           <dd className="mt-1 break-words text-base font-semibold tabular-nums text-ink sm:text-lg">{value}</dd>
         </div>)}
       </dl>
@@ -146,7 +156,7 @@ export default async function TaxesPage({ searchParams }: { searchParams: Promis
             {day && <input type="hidden" name="day" value={day} />}
             <label className="min-w-0 text-xs font-medium">Статус
               <select name="status" className={control} defaultValue={filterStatus}>
-                <option value="">Применимые и на проверке</option>
+                <option value="">Кроме неприменимых</option>
                 {Object.entries(taxStatuses).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
               </select>
             </label>

@@ -21,7 +21,7 @@ export function PaymentHistory({ months, month }: { months: TaxPaymentMonth[]; m
 
   return (
     <section className="crm-panel min-w-0 p-4 sm:p-5" aria-labelledby="tax-history-title">
-      <h2 id="tax-history-title" className="crm-panel-heading">Уплачено по месяцам · {month.slice(0, 4)}</h2>
+      <h2 id="tax-history-title" className="crm-panel-heading scroll-mt-20">Уплачено по месяцам · {month.slice(0, 4)}</h2>
       <p className="mt-1 text-sm text-muted">Платежи учитываются по дате оплаты. Выберите месяц, чтобы увидеть суммы.</p>
       <ul className="my-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
         {series.map(({ id, color, title }) => <li key={id} className="inline-flex items-center gap-1.5">
