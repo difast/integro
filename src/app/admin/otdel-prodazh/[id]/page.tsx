@@ -207,6 +207,7 @@ export default async function SalesDealPage({ params }: { params: Promise<{ id: 
       </SalesForm> : null}
     </SalesPanel>
     <SalesPanel id="transfer" title="Передача координатору">
+      <Link href="/admin/koordinatsiya#section-2" className="text-link text-sm">Чек-лист приёма заказа</Link>
       <p className="text-sm">{deal.coordinator ? accountNames[deal.coordinator] : "Координатор ещё не назначен"}</p>
       {deal.handoff_return ? <p role="status" className="whitespace-pre-wrap text-sm text-danger">На уточнении · {deal.handoff_return}</p>
         : deal.accepted_at ? <p className="text-sm">Принято · {formatMoscowDateTime(deal.accepted_at)}</p>
