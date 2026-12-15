@@ -82,6 +82,36 @@ test("без авторизации данные недоступны", async ({
   expect(robots.headers()["x-robots-tag"]).toContain("noindex");
 });
 
+test("HSTS на сайте и CSP в CRM с новым nonce на каждый ответ", async ({ page, request }) => {
+  const home = await request.get("/");
+  expect(home.headers()["strict-transport-security"]).toBe("max-age=31536000");
+  expect(home.headers()["content-security-policy"]).toBeUndefined();
+
+  const api = await request.get("/api/admin/export");
+  expect(api.headers()["content-security-policy"]).toContain("default-src 'none'");
+
+  const cspErrors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error" && message.text().includes("Content Security Policy")) cspErrors.push(message.text());
+  });
+  const first = await page.goto("/admin/vhod");
+  const policy = first?.headers()["content-security-policy"];
+  const nonce = policy?.match(/script-src[^;]*'nonce-([^']+)'/)?.[1];
+  expect(nonce).toBeTruthy();
+  expect(policy).toContain("frame-ancestors 'none'");
+  expect(policy!.match(/script-src[^;]*/)?.[0]).not.toContain("'unsafe-inline'");
+  expect(await page.locator("script:not([src])").evaluateAll((scripts) => scripts.map((script) => (script as HTMLScriptElement).nonce)))
+    .toEqual(expect.arrayContaining([nonce!]));
+  const second = await request.get("/admin/vhod");
+  expect(second.headers()["content-security-policy"]).not.toContain(`'nonce-${nonce}'`);
+
+  await login(page);
+  await expect(page.getByRole("heading", { name: "Заявки", level: 1 })).toBeVisible();
+  await page.goto("/admin/analitika");
+  await expect(page).toHaveURL(/\/admin\/analitika$/);
+  expect(cspErrors).toEqual([]);
+});
+
 test("неверный пароль не даёт доступ, верный — даёт; выход завершает сессию", async ({ page, context, request }) => {
   await login(page, "wrong-password-000");
   await expect(page.getByRole("alert").filter({ hasText: "Неверный логин или пароль" })).toBeVisible();
