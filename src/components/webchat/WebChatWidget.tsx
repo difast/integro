@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { AlertCircle, ArrowDown, Check, Clock, Loader2, MessageCircle, RotateCw, Send, X } from "lucide-react";
-import { useCookieNoticeAccepted } from "@/components/layout/CookieNotice";
+import { AlertCircle, ArrowDown, Check, Clock, Loader2, RotateCw, Send, X } from "lucide-react";
+import { WebChatLauncher } from "./WebChatLauncher";
 import { webLeadConfirm } from "@/lib/webchat/lead";
 
 /**
@@ -73,12 +73,15 @@ async function postJson(url: string, body: unknown): Promise<Response> {
   return fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), credentials: "same-origin" });
 }
 
-export function WebChatWidget({ workingHours, policyHref }: { workingHours: string | null; policyHref: string }) {
+export function WebChatWidget({ workingHours, policyHref, launcherVisible, initiallyOpen }: {
+  workingHours: string | null;
+  policyHref: string;
+  launcherVisible: boolean;
+  initiallyOpen: boolean;
+}) {
   const pathname = usePathname();
   const isAdmin = pathname?.startsWith("/admin");
-  const cookieAccepted = useCookieNoticeAccepted();
-  const [ready, setReady] = useState(false);
-  const [mode, setMode] = useState<"closed" | "preview" | "active">("closed");
+  const [mode, setMode] = useState<"closed" | "preview" | "active">(initiallyOpen ? "active" : "closed");
   const open = mode !== "closed";
   const [hasDialog, setHasDialog] = useState<boolean | null>(null);
   const [automated, setAutomated] = useState(false);
@@ -91,7 +94,7 @@ export function WebChatWidget({ workingHours, policyHref }: { workingHours: stri
   const [offline, setOffline] = useState(false);
   const [text, setText] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(initiallyOpen);
   const [newBelow, setNewBelow] = useState(false);
   const showConsentNotice = hasDialog !== true;
 
@@ -100,8 +103,8 @@ export function WebChatWidget({ workingHours, policyHref }: { workingHours: stri
   const failures = useRef(0);
   const timer = useRef<number | null>(null);
   const openRef = useRef(open);
-  const openedThisVisit = useRef(false);
-  const focusOnOpen = useRef(false);
+  const openedThisVisit = useRef(initiallyOpen);
+  const focusOnOpen = useRef(initiallyOpen);
   const sending = useRef(false);
   const queue = useRef<LocalMessage[]>([]);
   const listRef = useRef<HTMLDivElement>(null);
@@ -153,10 +156,9 @@ export function WebChatWidget({ workingHours, policyHref }: { workingHours: stri
     hasDialogRef.current = hasDialog;
   }, [open, hasDialog]);
 
-  // Появление кнопки — после загрузки страницы, без резкого «выпрыгивания».
   useEffect(() => {
-    const t = window.setTimeout(() => setReady(true), 600);
     try {
+      if (initiallyOpen) sessionStorage.setItem(OPENED_KEY, "1");
       const draft = sessionStorage.getItem(DRAFT_KEY);
       // Восстановление черновика возможно только после монтирования.
       // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -164,8 +166,7 @@ export function WebChatWidget({ workingHours, policyHref }: { workingHours: stri
     } catch {
       // хранилище недоступно
     }
-    return () => window.clearTimeout(t);
-  }, []);
+  }, [initiallyOpen]);
 
   const scrollToBottom = useCallback((smooth = false) => {
     const el = listRef.current;
@@ -238,7 +239,7 @@ export function WebChatWidget({ workingHours, policyHref }: { workingHours: stri
       void run();
     };
     // Первый запрос — узнать, есть ли уже переписка в этом браузере (диалог при этом не создаётся).
-    const first = window.setTimeout(run, 1200);
+    const first = window.setTimeout(run, openRef.current ? OPEN_INTERVAL : Math.max(0, 1200 - performance.now()));
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("online", onVisible);
     return () => {
@@ -404,30 +405,9 @@ export function WebChatWidget({ workingHours, policyHref }: { workingHours: stri
   };
 
   if (isAdmin) return null;
-  // Пока в том же углу показано уведомление о cookie, кнопка чата не выводится, чтобы не перекрывать его.
-  const launcherVisible = ready && cookieAccepted;
-
   return (
     <>
-      {!open ? (
-        <button
-          type="button"
-          onClick={() => openChat(true)}
-          aria-label={unread ? `Онлайн-консультант, новых сообщений: ${unread}` : "Открыть онлайн-чат с консультантом"}
-          className={`fixed right-4 bottom-4 z-30 inline-flex h-14 items-center gap-2 rounded-full bg-dark pr-5 pl-4 text-[0.9375rem] font-medium text-white shadow-[0_12px_32px_-12px_rgba(38,55,70,0.6)] transition-[opacity,transform,background-color] duration-300 ease-out hover:bg-dark-800 sm:right-5 sm:bottom-5 ${
-            launcherVisible ? "translate-y-0 opacity-100" : "pointer-events-none invisible translate-y-3 opacity-0"
-          }`}
-          data-testid="webchat-launcher"
-        >
-          <MessageCircle aria-hidden="true" className="h-5 w-5" />
-          <span className="hidden sm:inline">Онлайн-консультант</span>
-          {unread > 0 ? (
-            <span className="absolute -top-1 -right-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-bronze px-1 text-[0.75rem] font-semibold text-dark" data-testid="webchat-unread">
-              {unread > 9 ? "9+" : unread}
-            </span>
-          ) : null}
-        </button>
-      ) : null}
+      {!open ? <WebChatLauncher visible={launcherVisible} unread={unread} onOpen={() => openChat(true)} /> : null}
 
       {open ? (
         <div

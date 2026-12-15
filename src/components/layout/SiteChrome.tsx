@@ -6,7 +6,7 @@ import { SiteHeader } from "@/components/layout/SiteHeader";
 import { AttributionCapture } from "@/components/layout/AttributionCapture";
 import { CookieNotice } from "@/components/layout/CookieNotice";
 import { RequestModalProvider } from "@/components/request/RequestModal";
-import { WebChatWidget } from "@/components/webchat/WebChatWidget";
+import { DeferredWebChat } from "@/components/webchat/DeferredWebChat";
 import { company } from "@/config/company";
 import { legalDocuments } from "@/config/legal";
 
@@ -28,7 +28,7 @@ export function SiteChrome({ children }: { children: ReactNode }) {
       <SiteFooter />
       <CookieNotice />
       <AttributionCapture />
-      <WebChatWidget workingHours={company.contacts.workingHours} policyHref={legalDocuments.policy.href} />
+      <DeferredWebChat workingHours={company.contacts.workingHours} policyHref={legalDocuments.policy.href} />
     </RequestModalProvider>
   );
 }

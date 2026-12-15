@@ -51,6 +51,6 @@ rm -f ffmpeg2pass-0.log
 
 echo "Постер…"
 POSTER_FRAME=$(printf "%06d" "$(python3 -c "print(round($POSTER_SECOND*$FPS))")")
-ffmpeg -y -loglevel error -i "output/project/$POSTER_FRAME.jpeg" -q:v 4 "$OUT/integro-poster.jpg"
+ffmpeg -y -loglevel error -i "output/project/$POSTER_FRAME.jpeg" -vf "scale=960:-2" -q:v 4 "$OUT/integro-poster.jpg"
 
 ls -lh "$OUT"

@@ -60,7 +60,7 @@ export function CookieNotice() {
       <div className="flex flex-col gap-4 rounded-[var(--radius-card)] border border-line bg-white p-4 shadow-[0_20px_50px_-24px_rgba(38,55,70,0.45)] sm:p-5">
         <p className="text-[0.8125rem] leading-relaxed text-body">
           Сайт использует технические cookie и Яндекс Метрику для анализа посещений. Подробнее — в{" "}
-          <Link href={`${legalDocuments.policy.href}#celi`} className="text-link">
+          <Link href={`${legalDocuments.policy.href}#celi`} prefetch={false} className="text-link">
             политике обработки персональных данных
           </Link>
           .

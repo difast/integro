@@ -355,7 +355,7 @@ export function RequestTrigger({
   };
 
   return (
-    <Link href={href} onClick={onClick} className={className} aria-haspopup={intercept ? "dialog" : undefined}>
+    <Link href={href} prefetch={intercept ? false : undefined} onClick={onClick} className={className} aria-haspopup={intercept ? "dialog" : undefined}>
       {children}
     </Link>
   );

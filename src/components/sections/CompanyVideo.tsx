@@ -28,6 +28,18 @@ export function CompanyVideo({ title, webm, mp4, poster, width, height, hasAudio
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry?.isIntersecting) return;
+      video.poster = poster;
+      observer.disconnect();
+    }, { rootMargin: "300px" });
+    observer.observe(video);
+    return () => observer.disconnect();
+  }, [poster]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reduceMotion) return;
 
@@ -89,7 +101,6 @@ export function CompanyVideo({ title, webm, mp4, poster, width, height, hasAudio
         className="block aspect-video h-auto w-full"
         width={width}
         height={height}
-        poster={poster}
         muted
         loop
         playsInline
