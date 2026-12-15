@@ -14,6 +14,8 @@ import { ExpenseLedger } from "@/components/admin/sales-plan/ExpenseLedger";
 import { FinanceWorkspace } from "@/components/admin/sales-plan/FinanceWorkspace";
 import { RevenueHistory } from "@/components/admin/sales-plan/RevenueHistory";
 import { SalesPlanBoard } from "@/components/admin/sales-plan/SalesPlanBoard";
+import { getTaxFinance } from "@/lib/tax-calendar/repository";
+import { rubles, taxPath } from "@/lib/tax-calendar/model";
 
 export const metadata: Metadata = { title: "Финансы" };
 
@@ -61,6 +63,10 @@ export default async function FinancePage({ searchParams }: Props) {
   }
 
   const { directions, plans, auto, history, expensesByMonth, expenseMonth, expenses, page, pages } = data;
+  const tax = view === "overview" ? await getTaxFinance(period).catch(error => {
+    console.error("[admin] failed to load tax totals:", describeDbError(error));
+    return null;
+  }) : null;
   const records = Object.fromEntries(
     Object.entries(plans).map(([id, record]) => [id, { input: record.input, version: record.version, updatedAt: record.updatedAt.toISOString() }]),
   );
@@ -105,6 +111,13 @@ export default async function FinancePage({ searchParams }: Props) {
               ))}
             </dl>
             {auto.unclassified.paid ? <p className="text-xs text-muted">Оплат без направления · {auto.unclassified.paid}. <Link className="font-medium text-bronze-deep underline underline-offset-2" href={financeUrl(period, "plan")}>Проверить в плане</Link></p> : null}
+            {tax && <div className="crm-panel flex flex-wrap items-baseline gap-x-4 gap-y-1 px-3 py-2 text-xs text-muted" aria-label="Налоги за месяц">
+              <Link className="font-medium text-bronze-deep underline underline-offset-2" href={`${taxPath}?month=${period}`}>Налоги и отчётность за месяц</Link>
+              <span>План по срокам {rubles(tax.plan)}{tax.unknown > 0 ? ` · без суммы ${tax.unknown}` : ""}</span>
+              <span>Факт по дате оплаты {rubles(tax.fact)}</span>
+              {tax.review > 0 && <span>Требуют проверки {tax.review}</span>}
+              <span>Маржа учитывает расходы из журнала</span>
+            </div>}
             {view === "overview" ? <RevenueHistory history={trend} /> : null}
           </div>
         ),

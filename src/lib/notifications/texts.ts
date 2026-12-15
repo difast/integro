@@ -10,6 +10,7 @@ export const notificationTypeLabels: Record<NotificationType, string> = {
   backup_failed: "Сбой резервной копии",
   system: "Система",
   weekly_report: "Итоги недели",
+  tax_deadline: "Налоги и отчётность",
 };
 
 const channelNames: Record<string, string> = { max: "MAX", telegram: "Telegram", web: "веб-чат", site: "сайт", system: "система", backup: "резервная копия" };

@@ -6,6 +6,7 @@ import { enqueueWeeklyDigest } from "@/lib/notifications/weekly-digest";
 import { deliverPendingNotifications } from "@/lib/notifications/delivery";
 import { syncNewSalesDeals } from "@/lib/sales-workflow/repository";
 import { enqueueSalesOverdue } from "@/lib/sales-workflow/overview";
+import { enqueueTaxReminders } from "@/lib/tax-calendar/reminders";
 import { runHealthChecks } from "./health";
 import { runRetention } from "./retention";
 
@@ -27,6 +28,7 @@ export async function maintenanceTick(now = Date.now()): Promise<void> {
       ["sales_deals", () => syncNewSalesDeals()],
       ["sales_overdue", () => enqueueSalesOverdue()],
       ["weekly_digest", () => enqueueWeeklyDigest(new Date(now))],
+      ["tax_deadlines", () => enqueueTaxReminders(new Date(now))],
       ["notifications", () => deliverPendingNotifications()],
       ["chats", () => sweepChats()],
       ["backup", () => runScheduledBackup(new Date(now))],

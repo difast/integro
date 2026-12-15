@@ -1,9 +1,9 @@
 "use client";
 
 import type { ReactNode } from "react";
-import Link from "next/link";
-import { CalendarDays, ChevronLeft, ChevronRight, SlidersHorizontal } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { financeSections, financeUrl, type FinanceSection } from "@/lib/sales-plan/finance";
+import { FinanceNav } from "./FinanceNav";
 import { isPeriod, monthNames, shiftPeriod } from "@/lib/sales-plan/period";
 
 const periodControl = "min-h-9 rounded-[var(--radius-control)] border border-line-strong bg-white px-2 text-sm text-ink";
@@ -52,22 +52,7 @@ export function FinanceWorkspace({ period, current, view, panels }: {
         </div>
       </div>
 
-      <nav aria-label="Разделы финансов" className="mt-3 flex flex-wrap gap-1.5 border-b border-line pb-2.5">
-        {financeSections.map(({ id, label }) => (
-          <Link
-            key={id}
-            href={financeUrl(period, id)}
-            aria-current={view === id ? "page" : undefined}
-            aria-label={label}
-            title={id === "directions" ? label : undefined}
-            scroll={false}
-            className={`inline-flex items-center rounded-[var(--radius-control)] px-1.5 py-2 text-xs font-medium sm:px-3 sm:text-sm ${view === id ? "bg-dark text-white" : "text-ink hover:bg-mist"}`}
-          >
-            {id === "directions" ? <SlidersHorizontal aria-hidden="true" size={16} className="sm:hidden" /> : null}
-            <span className={id === "directions" ? "hidden sm:inline" : undefined}>{label}</span>
-          </Link>
-        ))}
-      </nav>
+      <FinanceNav period={period} view={view} />
 
       {financeSections.map(({ id, label }) => (
         <section key={id} aria-label={label} hidden={view !== id} className="mt-3">

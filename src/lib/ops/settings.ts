@@ -14,6 +14,7 @@ export const notificationTypes = [
   { value: "send_failed", label: "Ошибка отправки ответа клиенту" },
   { value: "processing_failed", label: "Критическая ошибка обработки обращения" },
   { value: "backup_failed", label: "Сбой резервного копирования" },
+  { value: "tax_deadline", label: "Срок налогового платежа или отчётности" },
 ] as const;
 export type NotificationType = (typeof notificationTypes)[number]["value"] | "system" | "weekly_report";
 
@@ -32,8 +33,8 @@ const ALL_TYPES = notificationTypes.map((t) => t.value) as NotificationType[];
 export const defaultNotificationSettings: NotificationSettings = {
   transports: {
     push: ALL_TYPES,
-    telegram: ["needs_reply", "request_site", "request_bot", "send_failed", "processing_failed", "backup_failed"],
-    max: ["message", "needs_reply", "request_site", "request_bot", "send_failed", "processing_failed", "backup_failed"],
+    telegram: ["needs_reply", "request_site", "request_bot", "send_failed", "processing_failed", "backup_failed", "tax_deadline"],
+    max: ["message", "needs_reply", "request_site", "request_bot", "send_failed", "processing_failed", "backup_failed", "tax_deadline"],
   },
   messageThrottleMinutes: 15,
 };

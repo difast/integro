@@ -664,4 +664,35 @@ export const migrations: Migration[] = [
       );
     `,
   },
+  {
+    id: "018_tax_calendar",
+    sql: `
+      CREATE TABLE tax_obligations (
+        id text PRIMARY KEY, code text NOT NULL, period text NOT NULL,
+        source_due date NOT NULL, due_override date, kind text NOT NULL CHECK (kind IN ('payment','report','notice')),
+        agency text NOT NULL, condition text NOT NULL, source_amount numeric(14,2),
+        formula text, source_note text, title text,
+        applicability text NOT NULL DEFAULT 'unknown' CHECK (applicability IN ('unknown','applies','excluded')),
+        execution text NOT NULL DEFAULT 'unknown' CHECK (execution IN ('unknown','open','paid','filed')),
+        deadline_source text, execution_evidence text, checked_on date, executed_on date,
+        plan_amount numeric(14,2) CHECK (plan_amount >= 0), actual_amount numeric(14,2) CHECK (actual_amount >= 0),
+        debt_amount numeric(14,2) CHECK (debt_amount > 0),
+        inputs jsonb NOT NULL DEFAULT '{}', revision integer NOT NULL DEFAULT 1,
+        updated_at timestamptz NOT NULL DEFAULT now(), actor text,
+        CHECK (debt_amount IS NULL OR (kind='payment' AND applicability='applies' AND execution='open'
+          AND execution_evidence IS NOT NULL AND checked_on IS NOT NULL))
+      );
+      CREATE INDEX tax_due_idx ON tax_obligations ((COALESCE(due_override, source_due)));
+      CREATE TABLE tax_documents (
+        id uuid PRIMARY KEY, obligation_id text NOT NULL REFERENCES tax_obligations(id) ON DELETE CASCADE,
+        kind text NOT NULL CHECK (kind IN ('report','receipt','order')),
+        name text NOT NULL, content bytea NOT NULL CHECK (octet_length(content) BETWEEN 1 AND 5242880),
+        actor text NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE INDEX tax_documents_obligation_idx ON tax_documents (obligation_id);
+      ALTER TABLE notifications DROP CONSTRAINT notifications_type_check;
+      ALTER TABLE notifications ADD CONSTRAINT notifications_type_check CHECK (type IN
+        ('message','request_site','request_bot','needs_reply','send_failed','processing_failed','backup_failed','system','weekly_report','tax_deadline'));
+    `,
+  },
 ];

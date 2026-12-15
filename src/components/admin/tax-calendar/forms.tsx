@@ -1,0 +1,159 @@
+"use client";
+
+import { cloneElement, useActionState, useId, useState, type FormEvent, type ReactElement } from "react";
+import { useRouter } from "next/navigation";
+import { addTaxEventAction, reimportTaxAction, saveTaxEventAction, saveTaxSettingsAction } from "@/app/admin/plan-prodazh/nalogi/actions";
+import type { ActionState } from "@/app/admin/actions";
+import { ActionMessage } from "@/components/admin/RequestEditor";
+import { buttonClass } from "@/components/ui/Button";
+import { defaultFormulas, formulaName, formulaNames, formulaVariables, inputFields, rateFields, type FormulaName, type TaxSettings } from "@/lib/tax-calendar/calculation";
+import { documentKinds, kinds, type TaxDocumentKind } from "@/lib/tax-calendar/model";
+import type { TaxEvent } from "@/lib/tax-calendar/repository";
+
+const idle: ActionState = { status: "idle" };
+export const control = "mt-1 block w-full min-w-0 rounded-[var(--radius-control)] border border-line-strong bg-white px-3 py-2 text-sm text-ink";
+const grid = "grid gap-3 sm:grid-cols-2";
+const inputGroups: Record<FormulaName, (keyof typeof inputFields)[]> = {
+  usn_due: ["income","deductions","advances"], insurance_total: [], ndfl_withheld: ["withheld"],
+  injury: ["injury_base"], vat_installment: ["vat_installment"], manual: ["confirmed_amount"],
+};
+
+function Field({ label, children }: { label: string; children: ReactElement<{ id?: string }> }) {
+  const id = useId();
+  return (
+    <div className="min-w-0 text-sm font-medium text-ink">
+      <label htmlFor={id}>{label}</label>
+      {cloneElement(children, { id })}
+    </div>
+  );
+}
+
+function Submit({ label, pending }: { label: string; pending: boolean }) {
+  return <button type="submit" className={buttonClass("primary")} disabled={pending}>{pending ? "Сохраняем…" : label}</button>;
+}
+
+export function ReimportTaxForm() {
+  const [state, action, pending] = useActionState(reimportTaxAction, idle);
+  return <form action={action} className="space-y-2"><Submit label="Повторить импорт из JSON" pending={pending} /><ActionMessage state={state} /></form>;
+}
+
+export function AddTaxEventForm({ year }: { year: string }) {
+  const [state, action, pending] = useActionState(addTaxEventAction, idle);
+  return (
+    <form action={action} className="mt-3 space-y-3">
+      <div className={grid}>
+        <Field label="Название"><input name="title" className={control} required maxLength={160} /></Field>
+        <Field label="Ведомство"><input name="agency" className={control} required placeholder="ФНС, СФР или Росстат" maxLength={40} /></Field>
+        <Field label="Период"><input name="period" className={control} required defaultValue={year} pattern="202[67](-((0[1-9]|1[0-2])|Q[1-4]))?" /></Field>
+        <Field label="Срок"><input name="due" type="date" className={control} required /></Field>
+        <Field label="Тип"><select name="kind" className={control}>{Object.entries(kinds).map(([key, label]) => <option value={key} key={key}>{label}</option>)}</select></Field>
+      </div>
+      <Submit label="Добавить обязательство" pending={pending} /><ActionMessage state={state} />
+    </form>
+  );
+}
+
+export function EditTaxEventForm({ event, customFormula }: { event: TaxEvent; customFormula: boolean }) {
+  const [state, action, pending] = useActionState(saveTaxEventAction.bind(null, event.id, event.revision), idle);
+  const name = formulaName(event.formula);
+  const fields = customFormula ? Object.keys(inputFields) as (keyof typeof inputFields)[] : name ? inputGroups[name] : [];
+  return (
+    <form action={action} className="mt-3 space-y-4">
+      <div className={grid}>
+        <Field label="Применимость"><select name="applicability" className={control} defaultValue={event.applicability}>
+          <option value="unknown">Требует проверки</option><option value="applies">Применимо</option><option value="excluded">Не применимо</option>
+        </select></Field>
+        <Field label="Исполнение"><select name="execution" className={control} defaultValue={event.execution}>
+          <option value="unknown">Требует проверки</option><option value="open">В работе / не исполнено</option>
+          {event.kind === "payment" ? <option value="paid">Оплачено</option> : <option value="filed">Сдано</option>}
+        </select></Field>
+        <Field label="Уточнённый срок"><input name="due" type="date" className={control} defaultValue={event.due_override ?? ""} /></Field>
+        <Field label="Источник проверки срока"><input name="deadlineSource" className={control} maxLength={500} defaultValue={event.deadline_source ?? ""} placeholder="Норма, календарь или разъяснение ведомства" /></Field>
+        <Field label="Дата сверки"><input name="checked" type="date" className={control} defaultValue={event.checked_on ?? ""} /></Field>
+        <Field label={event.kind === "payment" ? "Дата фактической оплаты" : "Дата сдачи"}><input name="executed" type="date" className={control} defaultValue={event.executed_on ?? ""} /></Field>
+      </div>
+      <Field label="Основание сверки исполнения или неприменимости"><textarea name="evidence" className={control} rows={2} maxLength={700} defaultValue={event.execution_evidence ?? ""} placeholder="Например, квитанция, выписка ЕНС или реквизиты сверки с СФР" /></Field>
+      {event.kind !== "report" && <div className={grid}>
+        <Field label="План вручную, ₽"><input name="plan" inputMode="decimal" className={control} defaultValue={event.plan_amount ?? ""} /></Field>
+        {event.kind === "payment" && <>
+          <Field label="Фактически уплачено, ₽"><input name="actual" inputMode="decimal" className={control} defaultValue={event.actual_amount ?? ""} /></Field>
+          <Field label="Подтверждённый остаток, ₽"><input name="debt" inputMode="decimal" className={control} defaultValue={event.debt_amount ?? ""} /></Field>
+        </>}
+      </div>}
+      {name && <details className="rounded-[var(--radius-control)] border border-line p-3" open={event.kind !== "report"}>
+        <summary className="cursor-pointer text-sm font-medium text-ink">Данные для расчёта</summary>
+        <p className="mt-2 text-xs text-muted">Оставьте неизвестные значения пустыми. Введите 0, если значение проверено и равно нулю.</p>
+        {fields.length > 0 && <div className={`mt-2 ${grid}`}>{fields.map(key => <Field label={inputFields[key]} key={key}>
+          <input name={key} inputMode="decimal" className={control} defaultValue={event.inputs[key] ?? ""} />
+        </Field>)}</div>}
+        {name === "insurance_total" && <>
+          <p className="mt-3 text-xs text-muted">Одна строка на человека. База с начала года до этого месяца, база за месяц и дни полномочий директора разделяются точкой с запятой. Для сотрудника оставьте третье значение пустым.</p>
+          <Field label="Застрахованные лица"><textarea name="people" className={control} rows={3} placeholder="0; 20000; 31" defaultValue={event.inputs.people?.map(person => [person.ytd, person.base, person.directorDays ?? ""].join("; ")).join("\n") ?? ""} /></Field>
+        </>}
+      </details>}
+      <Submit label="Сохранить обязательство" pending={pending} /><ActionMessage state={state} />
+    </form>
+  );
+}
+
+export function TaxSettingsForm({ year, settings }: { year: string; settings: TaxSettings }) {
+  const [state, action, pending] = useActionState(saveTaxSettingsAction.bind(null, year, settings.revision), idle);
+  return (
+    <form action={action} className="mt-3 space-y-3">
+      <p className="text-sm text-muted">Тарифы вводятся долями. Например, для 6% укажите 0,06. Для льготного тарифа или особого режима используйте проверенную формулу или внесите рассчитанный план вручную.</p>
+      <div className={grid}>
+        {Object.entries(rateFields).map(([name, [label]]) => <Field label={label} key={name}>
+          <input name={name} inputMode="decimal" className={control} defaultValue={settings.rates[name as keyof typeof rateFields] ?? ""} />
+        </Field>)}
+      </div>
+      <div className="space-y-2">
+        {(Object.keys(defaultFormulas) as FormulaName[]).map(key => <Field label={formulaNames[key]} key={key}>
+          <input name={key} className={control} maxLength={350} defaultValue={settings.formulas[key] ?? defaultFormulas[key]} />
+        </Field>)}
+        <p className="break-words text-xs text-muted">Операции +, -, *, /, скобки, min и max. Доступны переменные {formulaVariables.join(", ")}.</p>
+      </div>
+      <Field label="Основание проверки ставок и формул"><textarea name="basis" className={control} rows={2} maxLength={700} defaultValue={settings.basis ?? ""} placeholder="Укажите применимый режим, ссылки на нормы или данные бухгалтера" /></Field>
+      <Submit label="Сохранить настройки" pending={pending} /><ActionMessage state={state} />
+    </form>
+  );
+}
+
+export function UploadTaxDocument({ eventId }: { eventId: string }) {
+  const router = useRouter();
+  const [state, setState] = useState<ActionState>(idle);
+  const [pending, setPending] = useState(false);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const file = data.get("file");
+    if (!(file instanceof File) || !file.size || file.size > 5 * 1024 * 1024) {
+      setState({ status: "error", message: "Выберите файл до 5 МБ." });
+      return;
+    }
+    setPending(true);
+    try {
+      const response = await fetch(`/api/admin/tax-documents/${encodeURIComponent(eventId)}`, {
+        method: "POST", body: file, headers: { "X-Document-Name": encodeURIComponent(file.name), "X-Document-Kind": String(data.get("kind")) },
+      });
+      const result = await response.json();
+      setState({ status: response.ok ? "success" : "error", message: result.message });
+      if (response.ok) { form.reset(); router.refresh(); }
+    } catch {
+      setState({ status: "error", message: "Документ не загрузился. Попробуйте ещё раз." });
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <form className="space-y-3" onSubmit={submit}>
+      <div className={grid}>
+        <Field label="Тип файла"><select name="kind" className={control}>{Object.entries(documentKinds).map(([key,label]) => <option value={key as TaxDocumentKind} key={key}>{label}</option>)}</select></Field>
+        <Field label="Файл PDF, XML или ZIP до 5 МБ"><input className={control} name="file" type="file" accept=".pdf,.xml,.zip" required /></Field>
+      </div>
+      <Submit label="Прикрепить файл" pending={pending} /><ActionMessage state={state} />
+    </form>
+  );
+}
