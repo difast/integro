@@ -7,9 +7,9 @@ const nextConfig: NextConfig = {
   output: process.env.NEXT_OUTPUT === "standalone" ? "standalone" : undefined,
   poweredByHeader: false,
   outputFileTracingIncludes: {
-    "/admin/otdel-prodazh": ["./integro_sales_regulation.md"],
-    "/admin/otdel-prodazh/*": ["./integro_sales_regulation.md"],
-    "/admin/koordinatsiya": ["./integro_order_coordination.md"],
+    "/admin/otdel-prodazh": ["./docs/integro_sales_regulation.md"],
+    "/admin/otdel-prodazh/*": ["./docs/integro_sales_regulation.md"],
+    "/admin/koordinatsiya": ["./docs/integro_order_coordination.md"],
   },
   images: {
     formats: ["image/avif", "image/webp"],

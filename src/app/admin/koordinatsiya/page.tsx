@@ -17,7 +17,7 @@ const markdown = new Marked({
 });
 
 async function readRegulation() {
-  const source = await readFile(join(process.cwd(), "integro_order_coordination.md"), "utf8");
+  const source = await readFile(join(process.cwd(), "docs", "integro_order_coordination.md"), "utf8");
   const [body = ""] = source.split(/^## Приложение\./m, 1);
   const document = body.replace(/\r\n/g, "\n").trimEnd().replace(/\n---$/, "");
   const headings = [...document.matchAll(/^## (\d{1,2})\. ([^\n]+)$/gm)];

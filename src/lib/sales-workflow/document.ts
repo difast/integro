@@ -10,7 +10,7 @@ export function isProposalId(value: unknown): value is ProposalId {
 }
 
 export async function getSalesDocument() {
-  const text = await readFile(join(process.cwd(), "integro_sales_regulation.md"), "utf8");
+  const text = await readFile(join(process.cwd(), "docs", "integro_sales_regulation.md"), "utf8");
   const beforeSpec = text.split(/^## 11\./m)[0]!;
   const scripts = beforeSpec.split(/^## 6\. .*\n/m)[1]!.split(/^## 7\./m)[0]!.split(/^### /m).slice(1).map(section => {
     const end = section.indexOf("\n");
