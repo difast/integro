@@ -1,8 +1,8 @@
 import "server-only";
 import { query } from "@/lib/db";
 import calendar from "../../../docs/integro_tax_calendar_2026_2027.json";
-import { calculatedAmount, type TaxInputs, type TaxSettings } from "./calculation";
-import { taxStatus, type TaxKind } from "./model";
+import { calculatedAmount, formulaName, type TaxInputs, type TaxSettings } from "./calculation";
+import { taxStatus, type TaxKind, type TaxPaymentMonth } from "./model";
 import { supersededBasis, supersededReport } from "./sources";
 
 export type TaxEvent = {
@@ -53,10 +53,16 @@ async function ensureTaxCalendar() {
   if (!imported) await importTaxCalendar();
 }
 
-export async function listTaxEvents(year: string) {
+export async function listTaxEvents(month: string) {
   await ensureTaxCalendar();
-  return query<TaxEvent>(`SELECT ${columns} FROM tax_obligations WHERE left(period,4)=$1 OR
-    (left(period,4)<$1 AND extract(year FROM COALESCE(due_override,source_due))=$1::int) ORDER BY due,id`, [year]);
+  return query<TaxEvent>(`SELECT ${columns} FROM tax_obligations
+    WHERE COALESCE(due_override,source_due) >= $1::date AND COALESCE(due_override,source_due) < $1::date + interval '1 month'
+    ORDER BY due,id`, [`${month}-01`]);
+}
+
+export async function listTaxDebts(today: string) {
+  const candidates = await query<TaxEvent>(`SELECT ${columns} FROM tax_obligations WHERE debt_amount > 0 ORDER BY due,id`);
+  return candidates.filter(event => taxStatus(event, today) === "overdue");
 }
 
 export type TaxDocument = { id: string; name: string; kind: "report" | "receipt" | "order" };
@@ -119,4 +125,25 @@ export async function getTaxFinance(period: string) {
     }
   }
   return { plan: planned ? planKopecks / 100 : null, fact: paid ? factKopecks / 100 : null, unknown, review };
+}
+
+export async function getTaxPaymentHistory(year: string): Promise<TaxPaymentMonth[]> {
+  const rows = await query<{ period: string; formula: string | null; total: string }>(
+    `SELECT to_char(executed_on, 'YYYY-MM') AS period, formula, sum(actual_amount) AS total
+     FROM tax_obligations
+     WHERE kind='payment' AND applicability='applies' AND actual_amount IS NOT NULL
+       AND executed_on >= $1::date AND executed_on < $1::date + interval '1 year'
+     GROUP BY 1,2`, [`${year}-01-01`],
+  );
+  const months = Array.from({ length: 12 }, (_, i): TaxPaymentMonth => ({
+    period: `${year}-${String(i + 1).padStart(2, "0")}`, taxes: null, insurance: null, other: null,
+  }));
+  for (const row of rows) {
+    const month = months[Number(row.period.slice(5)) - 1]!;
+    const formula = formulaName(row.formula);
+    const category = formula === "injury" || formula === "insurance_total" ? "insurance"
+      : formula === "usn_due" || formula === "vat_installment" || formula === "ndfl_withheld" ? "taxes" : "other";
+    month[category] = (Math.round((month[category] ?? 0) * 100) + Math.round(Number(row.total) * 100)) / 100;
+  }
+  return months;
 }

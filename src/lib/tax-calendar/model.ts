@@ -1,4 +1,6 @@
-export const taxPath = "/admin/plan-prodazh/nalogi";
+import { periodLabel } from "@/lib/sales-plan/period";
+
+export const taxPath = "/admin/nalogi";
 export const taxStatuses = {
   review: "Требует проверки",
   expected: "Ожидается",
@@ -12,6 +14,12 @@ export type TaxKind = "payment" | "report" | "notice";
 export const kinds = { payment: "Платёж", report: "Отчёт", notice: "Уведомление" } as const;
 export const documentKinds = { report: "Отчётность", receipt: "Квитанция", order: "Платёжное поручение" } as const;
 export type TaxDocumentKind = keyof typeof documentKinds;
+export type TaxPaymentMonth = { period: string; taxes: number | null; insurance: number | null; other: number | null };
+
+export function taxPaymentTotal({ taxes, insurance, other }: TaxPaymentMonth): number | null {
+  const values = [taxes, insurance, other].filter(value => value !== null);
+  return values.length ? values.reduce((sum, value) => sum + Math.round(value * 100), 0) / 100 : null;
+}
 
 const titles: Record<string, string> = {
   efs1_service: "ЕФС-1 · страховой стаж", ndfl_notice: "Уведомление по НДФЛ", ndfl_payment: "Уплата НДФЛ",
@@ -41,7 +49,25 @@ export const conditions: Record<string, string> = {
 };
 
 export function taxTitle(event: { code: string; title: string | null }) {
-  return event.title ?? titles[event.code] ?? event.code;
+  return event.title ?? titles[event.code] ?? "Налоговое обязательство";
+}
+
+export const dateLabel = (date: string) => date.split("-").reverse().join(".");
+const inflectedMonth = new Intl.DateTimeFormat("ru-RU", { month: "long", day: "numeric", timeZone: "UTC" });
+const romanQuarters = ["I", "II", "III", "IV"];
+
+export function taxPeriodLabel(period: string): string {
+  if (/^20\d{2}$/.test(period)) return `${period} год`;
+  if (/^20\d{2}-Q[1-4]$/.test(period)) return `${romanQuarters[Number(period.at(-1)) - 1]} квартал ${period.slice(0, 4)}`;
+  if (/^20\d{2}-(0[1-9]|1[0-2])$/.test(period)) return periodLabel(period);
+  if (isTaxDate(period)) return dateLabel(period);
+  const range = /^(20\d{2})-(0[1-9]|1[0-2])-(01_22|23_end)$/.exec(period);
+  if (!range) return "Период требует уточнения";
+  const year = Number(range[1]);
+  const month = Number(range[2]);
+  const firstPeriod = range[3] === "01_22";
+  const end = firstPeriod ? 22 : new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return `${firstPeriod ? 1 : 23}–${inflectedMonth.format(new Date(Date.UTC(year, month - 1, end)))} ${year}`;
 }
 
 export const taxDate = (now = new Date()) => new Intl.DateTimeFormat("en-CA", {

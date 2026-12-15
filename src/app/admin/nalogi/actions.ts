@@ -8,7 +8,7 @@ import { evaluateFormula, defaultFormulas, rateFields, inputFields, type Formula
 import { isTaxDate, taxDate, taxPath } from "@/lib/tax-calendar/model";
 import { importTaxCalendar } from "@/lib/tax-calendar/repository";
 import { supersededReport } from "@/lib/tax-calendar/sources";
-import type { ActionState } from "../../actions";
+import type { ActionState } from "../actions";
 
 const ok = (message: string): ActionState => ({ status: "success", message });
 const error = (message: string): ActionState => ({ status: "error", message });
@@ -41,21 +41,24 @@ function parseInputs(form: FormData): TaxInputs {
     const value = number(text(form, key), label);
     if (value !== null) inputs[key] = value;
   }
-  const people = text(form, "people");
-  if (people) {
-    const lines = people.split(/\r?\n/).filter(line => line.trim());
-    if (lines.length > 100) throw new Error("За один период можно указать до 100 застрахованных лиц.");
-    inputs.people = lines.map(line => {
-      const values = line.split(";").map(value => value.trim());
-      const ytd = number(values[0] ?? "", "База с начала года");
-      const base = number(values[1] ?? "", "База за месяц");
-      const directorDays = number(values[2] ?? "", "Дни полномочий", 31);
-      if (ytd === null || base === null || values.length > 3 || (directorDays !== null && !Number.isInteger(directorDays))) {
-        throw new Error("На каждой строке укажите базу до месяца, базу за месяц и для директора число дней полномочий.");
-      }
-      return { ytd, base, directorDays };
-    });
+  const values = (key: string) => form.getAll(key).map(value => typeof value === "string" ? value.trim() : "");
+  const before = values("personYtd");
+  const monthly = values("personBase");
+  const days = values("personDays");
+  if (before.length > 100 || before.length !== monthly.length || before.length !== days.length) {
+    throw new Error("Проверьте список застрахованных. Можно указать до 100 человек за период.");
   }
+  const people = before.flatMap((prior, index) => {
+    if (!prior && !monthly[index] && !days[index]) return [];
+    const ytd = number(prior, "База до начала месяца");
+    const base = number(monthly[index]!, "База за месяц");
+    const directorDays = number(days[index]!, "Дни полномочий директора", 31);
+    if (ytd === null || base === null || (directorDays !== null && !Number.isInteger(directorDays))) {
+      throw new Error(`Проверьте данные для застрахованного ${index + 1}. Укажите обе базы и целое число дней для директора.`);
+    }
+    return [{ ytd, base, directorDays }];
+  });
+  if (people.length) inputs.people = people;
   return inputs;
 }
 
@@ -177,7 +180,11 @@ export async function saveTaxSettingsAction(year: string, revision: number, _pre
   const formulas: Partial<Record<FormulaName, string>> = {};
   const rates: TaxRates = {};
   try {
-    for (const [key, [label, max]] of Object.entries(rateFields)) rates[key as keyof TaxRates] = number(text(form, key), label, max, 6);
+    for (const [key, [label, max]] of Object.entries(rateFields)) {
+      const percent = max === 1;
+      const value = number(text(form, key), label, percent ? 100 : max, percent ? 4 : 2);
+      rates[key as keyof TaxRates] = value === null ? null : percent ? value / 100 : value;
+    }
     for (const key of Object.keys(defaultFormulas) as FormulaName[]) {
       const expression = text(form, key);
       if (!expression) continue;

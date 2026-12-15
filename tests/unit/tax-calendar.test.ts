@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { calculatedAmount, evaluateFormula, insuranceForMonth, type TaxSettings } from "@/lib/tax-calendar/calculation";
-import { taxStatus } from "@/lib/tax-calendar/model";
+import { taxPaymentTotal, taxPeriodLabel, taxStatus } from "@/lib/tax-calendar/model";
 
 const settings: TaxSettings = {
   basis: "Проверенные параметры для теста", revision: 1, formulas: {},
@@ -41,5 +41,19 @@ describe("проверка исполнения", () => {
     expect(taxStatus({ ...event, checked_on: "2026-12-26" }, "2026-12-26")).toBe("overdue");
     expect(taxStatus({ ...event, deadline_source: null }, "2026-12-25")).toBe("review");
     expect(taxStatus({ ...event, execution: "paid" }, "2026-12-26")).toBe("paid");
+  });
+});
+
+describe("представление налогового календаря", () => {
+  it("показывает месяцы, кварталы и интервалы НДФЛ без служебных кодов", () => {
+    expect(taxPeriodLabel("2027-02")).toBe("Февраль 2027");
+    expect(taxPeriodLabel("2027-Q4")).toBe("IV квартал 2027");
+    expect(taxPeriodLabel("2027-02-23_end")).toBe("23–28 февраля 2027");
+    expect(taxPeriodLabel("2028-02-23_end")).toBe("23–29 февраля 2028");
+  });
+
+  it("отличает отсутствие фактических платежей от подтверждённого нуля", () => {
+    expect(taxPaymentTotal({ period: "2027-01", taxes: null, insurance: null, other: null })).toBeNull();
+    expect(taxPaymentTotal({ period: "2027-01", taxes: 0, insurance: null, other: null })).toBe(0);
   });
 });

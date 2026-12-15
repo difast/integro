@@ -34,12 +34,25 @@ export const formulaNames: Record<FormulaName, string> = {
   usn_due: "УСН «доходы»", insurance_total: "Страховые взносы", ndfl_withheld: "НДФЛ",
   injury: "Травматизм", vat_installment: "НДС", manual: "Ручное обязательство",
 };
+export const formulaDescription: Record<FormulaName, string> = {
+  usn_due: "Налог с доходов с начала года за вычетом допустимых взносов и ранее начисленных авансов.",
+  insurance_total: "Взносы рассчитываются по каждому человеку с учётом тарифа, предельной базы и МРОТ директора.",
+  ndfl_withheld: "К уплате берётся НДФЛ, фактически удержанный за этот период.",
+  injury: "Облагаемая база умножается на тариф по травматизму, установленный для компании.",
+  vat_installment: "Сумма конкретного платежа берётся из декларации по НДС.",
+  manual: "Сумма берётся из подтверждённого расчёта.",
+};
 export function formulaName(value: string | null): FormulaName | null {
   if (value === "injury_base * injury_rate") return "injury";
   return value && Object.hasOwn(defaultFormulas, value) ? value as FormulaName : null;
 }
 
 export const formulaVariables = [...Object.keys(inputFields), ...Object.keys(rateFields), "insurance_total"];
+export const formulaVariableLabels: Record<string, string> = {
+  ...inputFields,
+  ...Object.fromEntries(Object.entries(rateFields).map(([key, [label]]) => [key, label])),
+  insurance_total: "Взносы, рассчитанные по застрахованным лицам",
+};
 
 export function evaluateFormula(expression: string, values: Record<string, number | null | undefined>): number | null {
   if (expression.length > 350) throw new Error("Формула слишком длинная.");

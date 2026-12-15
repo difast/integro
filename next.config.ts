@@ -17,6 +17,7 @@ const nextConfig: NextConfig = {
   // Устаревшие адреса ведут к действующим материалам и направлениям.
   async redirects() {
     return [
+      { source: "/admin/plan-prodazh/nalogi", destination: "/admin/nalogi", permanent: true },
       ...Object.entries(legacyServicePaths).map(([source, destination]) => ({ source, destination, permanent: true })),
       { source: "/stati/dokumenty-dlya-ocenki-nedvizhimosti", destination: "/stati/chto-podgotovit-dlya-stroitelnoy-ekspertizy", permanent: true },
       { source: "/stati/kak-prohodit-rabota-s-ocenshchikom", destination: "/poryadok-raboty", permanent: true },

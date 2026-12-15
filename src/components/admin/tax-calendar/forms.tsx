@@ -1,17 +1,17 @@
 "use client";
 
-import { cloneElement, useActionState, useId, useState, type FormEvent, type ReactElement } from "react";
+import { cloneElement, useActionState, useId, useRef, useState, type FormEvent, type ReactElement } from "react";
 import { useRouter } from "next/navigation";
-import { addTaxEventAction, reimportTaxAction, saveTaxEventAction, saveTaxSettingsAction } from "@/app/admin/plan-prodazh/nalogi/actions";
+import { addTaxEventAction, reimportTaxAction, saveTaxEventAction, saveTaxSettingsAction } from "@/app/admin/nalogi/actions";
 import type { ActionState } from "@/app/admin/actions";
 import { ActionMessage } from "@/components/admin/RequestEditor";
 import { buttonClass } from "@/components/ui/Button";
-import { defaultFormulas, formulaName, formulaNames, formulaVariables, inputFields, rateFields, type FormulaName, type TaxSettings } from "@/lib/tax-calendar/calculation";
-import { documentKinds, kinds, type TaxDocumentKind } from "@/lib/tax-calendar/model";
+import { defaultFormulas, formulaDescription, formulaName, formulaNames, formulaVariableLabels, inputFields, rateFields, type FormulaName, type TaxInputs, type TaxSettings } from "@/lib/tax-calendar/calculation";
+import { documentKinds, kinds, taxPeriodLabel, type TaxDocumentKind } from "@/lib/tax-calendar/model";
 import type { TaxEvent } from "@/lib/tax-calendar/repository";
+import { control } from "./styles";
 
 const idle: ActionState = { status: "idle" };
-export const control = "mt-1 block w-full min-w-0 rounded-[var(--radius-control)] border border-line-strong bg-white px-3 py-2 text-sm text-ink";
 const grid = "grid gap-3 sm:grid-cols-2";
 const inputGroups: Record<FormulaName, (keyof typeof inputFields)[]> = {
   usn_due: ["income","deductions","advances"], insurance_total: [], ndfl_withheld: ["withheld"],
@@ -34,17 +34,21 @@ function Submit({ label, pending }: { label: string; pending: boolean }) {
 
 export function ReimportTaxForm() {
   const [state, action, pending] = useActionState(reimportTaxAction, idle);
-  return <form action={action} className="space-y-2"><Submit label="Повторить импорт из JSON" pending={pending} /><ActionMessage state={state} /></form>;
+  return <form action={action} className="space-y-2"><Submit label="Обновить календарь" pending={pending} /><ActionMessage state={state} /></form>;
 }
 
 export function AddTaxEventForm({ year }: { year: string }) {
   const [state, action, pending] = useActionState(addTaxEventAction, idle);
+  const periods = [year, ...Array.from({ length: 4 }, (_, i) => `${year}-Q${i + 1}`),
+    ...Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, "0")}`)];
   return (
     <form action={action} className="mt-3 space-y-3">
       <div className={grid}>
         <Field label="Название"><input name="title" className={control} required maxLength={160} /></Field>
         <Field label="Ведомство"><input name="agency" className={control} required placeholder="ФНС, СФР или Росстат" maxLength={40} /></Field>
-        <Field label="Период"><input name="period" className={control} required defaultValue={year} pattern="202[67](-((0[1-9]|1[0-2])|Q[1-4]))?" /></Field>
+        <Field label="Период"><select name="period" className={control} defaultValue={year}>
+          {periods.map(period => <option key={period} value={period}>{taxPeriodLabel(period)}</option>)}
+        </select></Field>
         <Field label="Срок"><input name="due" type="date" className={control} required /></Field>
         <Field label="Тип"><select name="kind" className={control}>{Object.entries(kinds).map(([key, label]) => <option value={key} key={key}>{label}</option>)}</select></Field>
       </div>
@@ -53,7 +57,30 @@ export function AddTaxEventForm({ year }: { year: string }) {
   );
 }
 
-export function EditTaxEventForm({ event, customFormula }: { event: TaxEvent; customFormula: boolean }) {
+function InsuranceInputs({ people }: { people: TaxInputs["people"] }) {
+  const [rows, setRows] = useState(() => (people?.length ? people : [null]).map((person, id) => ({ person, id })));
+  const nextId = useRef(rows.length);
+  return (
+    <div className="mt-3 space-y-3">
+      <p className="text-sm text-muted">Укажите базы по каждому застрахованному. Поле с днями полномочий заполняется для директора.</p>
+      {rows.map(({ person, id }, index) => <fieldset key={id} className="rounded-md border border-line p-3">
+        <legend className="px-1 text-xs font-medium text-muted">Застрахованный {index + 1}</legend>
+        <div className="grid gap-2 md:grid-cols-3">
+          <Field label="База до начала месяца, ₽"><input name="personYtd" className={control} inputMode="decimal" defaultValue={person?.ytd ?? ""} /></Field>
+          <Field label="База за месяц, ₽"><input name="personBase" className={control} inputMode="decimal" defaultValue={person?.base ?? ""} /></Field>
+          <Field label="Дни полномочий директора"><input name="personDays" type="number" min={0} max={31} className={control} defaultValue={person?.directorDays ?? ""} /></Field>
+        </div>
+        {rows.length > 1 && <button type="button" className="mt-2 text-sm text-bronze-deep underline" onClick={() => setRows(rows.filter(row => row.id !== id))}>Убрать строку</button>}
+      </fieldset>)}
+      {rows.length < 100 && <button type="button" className={buttonClass("outline")} onClick={() => {
+        const id = nextId.current++;
+        setRows(current => [...current, { person: null, id }]);
+      }}>Добавить застрахованного</button>}
+    </div>
+  );
+}
+
+export function EditTaxEventForm({ event, customFormula, description }: { event: TaxEvent; customFormula: boolean; description?: string }) {
   const [state, action, pending] = useActionState(saveTaxEventAction.bind(null, event.id, event.revision), idle);
   const name = formulaName(event.formula);
   const fields = customFormula ? Object.keys(inputFields) as (keyof typeof inputFields)[] : name ? inputGroups[name] : [];
@@ -82,14 +109,12 @@ export function EditTaxEventForm({ event, customFormula }: { event: TaxEvent; cu
       </div>}
       {name && <details className="rounded-[var(--radius-control)] border border-line p-3" open={event.kind !== "report"}>
         <summary className="cursor-pointer text-sm font-medium text-ink">Данные для расчёта</summary>
+        {description && <p className="mt-2 text-sm text-ink">{description}</p>}
         <p className="mt-2 text-xs text-muted">Оставьте неизвестные значения пустыми. Введите 0, если значение проверено и равно нулю.</p>
         {fields.length > 0 && <div className={`mt-2 ${grid}`}>{fields.map(key => <Field label={inputFields[key]} key={key}>
           <input name={key} inputMode="decimal" className={control} defaultValue={event.inputs[key] ?? ""} />
         </Field>)}</div>}
-        {name === "insurance_total" && <>
-          <p className="mt-3 text-xs text-muted">Одна строка на человека. База с начала года до этого месяца, база за месяц и дни полномочий директора разделяются точкой с запятой. Для сотрудника оставьте третье значение пустым.</p>
-          <Field label="Застрахованные лица"><textarea name="people" className={control} rows={3} placeholder="0; 20000; 31" defaultValue={event.inputs.people?.map(person => [person.ytd, person.base, person.directorDays ?? ""].join("; ")).join("\n") ?? ""} /></Field>
-        </>}
+        {name === "insurance_total" && <InsuranceInputs people={event.inputs.people} />}
       </details>}
       <Submit label="Сохранить обязательство" pending={pending} /><ActionMessage state={state} />
     </form>
@@ -100,18 +125,36 @@ export function TaxSettingsForm({ year, settings }: { year: string; settings: Ta
   const [state, action, pending] = useActionState(saveTaxSettingsAction.bind(null, year, settings.revision), idle);
   return (
     <form action={action} className="mt-3 space-y-3">
-      <p className="text-sm text-muted">Тарифы вводятся долями. Например, для 6% укажите 0,06. Для льготного тарифа или особого режима используйте проверенную формулу или внесите рассчитанный план вручную.</p>
+      <p className="text-sm text-muted">Ставки и тарифы вводятся в процентах. Для льготного тарифа или особого режима проверьте формулу расчёта.</p>
       <div className={grid}>
-        {Object.entries(rateFields).map(([name, [label]]) => <Field label={label} key={name}>
-          <input name={name} inputMode="decimal" className={control} defaultValue={settings.rates[name as keyof typeof rateFields] ?? ""} />
-        </Field>)}
+        {Object.entries(rateFields).map(([name, [label, max]]) => {
+          const value = settings.rates[name as keyof typeof rateFields];
+          return <Field label={max === 1 ? `${label}, %` : label} key={name}>
+            <input name={name} inputMode="decimal" className={control} defaultValue={value == null ? "" : max === 1 ? Number((value * 100).toFixed(4)) : value} />
+          </Field>;
+        })}
       </div>
-      <div className="space-y-2">
-        {(Object.keys(defaultFormulas) as FormulaName[]).map(key => <Field label={formulaNames[key]} key={key}>
-          <input name={key} className={control} maxLength={350} defaultValue={settings.formulas[key] ?? defaultFormulas[key]} />
-        </Field>)}
-        <p className="break-words text-xs text-muted">Операции +, -, *, /, скобки, min и max. Доступны переменные {formulaVariables.join(", ")}.</p>
-      </div>
+      <details className="rounded-md border border-line p-3">
+        <summary className="cursor-pointer font-medium text-ink">Редактировать формулы</summary>
+        <div className="mt-3 space-y-3">
+          {(Object.keys(defaultFormulas) as FormulaName[]).map(key => <div key={key}>
+            <Field label={formulaNames[key]}>
+              <input name={key} className={`${control} font-mono`} maxLength={350} defaultValue={settings.formulas[key] ?? defaultFormulas[key]} />
+            </Field>
+            <p className="mt-1 text-xs text-muted">{formulaDescription[key]}</p>
+          </div>)}
+          <details>
+            <summary className="cursor-pointer text-sm font-medium">Обозначения и операции</summary>
+            <p className="my-2 text-xs text-muted">Допустимы +, -, *, /, скобки, min и max. В формулах ставки используются в долях.</p>
+            <dl className="grid gap-1 text-xs sm:grid-cols-2">
+              {Object.entries(formulaVariableLabels).map(([key, label]) => <div key={key}>
+                <dt className="font-medium text-ink">{label}</dt>
+                <dd className="break-words font-mono text-muted">{key}</dd>
+              </div>)}
+            </dl>
+          </details>
+        </div>
+      </details>
       <Field label="Основание проверки ставок и формул"><textarea name="basis" className={control} rows={2} maxLength={700} defaultValue={settings.basis ?? ""} placeholder="Укажите применимый режим, ссылки на нормы или данные бухгалтера" /></Field>
       <Submit label="Сохранить настройки" pending={pending} /><ActionMessage state={state} />
     </form>

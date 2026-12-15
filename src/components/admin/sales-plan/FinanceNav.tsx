@@ -1,16 +1,14 @@
 import Link from "next/link";
 import { SlidersHorizontal } from "lucide-react";
 import { financeSections, financeUrl, type FinanceSection } from "@/lib/sales-plan/finance";
-import { taxPath } from "@/lib/tax-calendar/model";
 
-export function FinanceNav({ period, view }: { period: string; view: FinanceSection | "taxes" }) {
-  const sections = [...financeSections, { id: "taxes", label: "Налоги и отчётность" }] as const;
+export function FinanceNav({ period, view }: { period: string; view: FinanceSection }) {
   return (
     <nav aria-label="Разделы финансов" className="mt-3 flex flex-wrap gap-1.5 border-b border-line pb-2.5">
-      {sections.map(({ id, label }) => (
+      {financeSections.map(({ id, label }) => (
         <Link
           key={id}
-          href={id === "taxes" ? `${taxPath}?month=${period}` : financeUrl(period, id)}
+          href={financeUrl(period, id)}
           aria-current={view === id ? "page" : undefined}
           aria-label={label}
           title={id === "directions" ? label : undefined}

@@ -29,7 +29,7 @@ suite("календарь налогов в PostgreSQL", () => {
   });
 
   it("загружает календарь и сохраняет состояние, фактические данные и вложения при повторном импорте", async () => {
-    const events = await repo.listTaxEvents("2026");
+    const events = await repo.listTaxEvents("2026-12");
     const draft = events.find(event => event.id === id)!;
     const settings = await repo.getTaxSettings("2026");
     expect(repo.taxAmounts(draft,settings,"2027-01-01")).toMatchObject({ status: "review", actual: null, plan: null, debt: null });
@@ -41,10 +41,10 @@ suite("календарь налогов в PostgreSQL", () => {
     const after = await repo.getTaxEvent(id);
     expect(after?.event).toMatchObject({ plan_amount:"1000.00", due:"2026-12-29", revision:2 });
     expect(after?.documents[0]).toMatchObject({ kind:"receipt", name:"test.pdf" });
-    const nextYear = await repo.listTaxEvents("2027");
-    expect(nextYear.find(event => event.id === "usn_return:2027")?.due).toMatch(/^2028/);
+    const nextYear = await repo.listTaxEvents("2027-03");
+    expect((await repo.listTaxEvents("2028-03")).find(event => event.id === "usn_return:2027")?.due).toMatch(/^2028/);
     expect(nextYear.find(event => event.id === "injury_payment:2027-01")?.agency).toBe("ФНС");
-    expect(nextYear.find(event => event.id === "efs1_section2:2027-Q1")?.applicability).toBe("excluded");
+    expect((await repo.listTaxEvents("2027-04")).find(event => event.id === "efs1_section2:2027-Q1")?.applicability).toBe("excluded");
     expect((await repo.getTaxSettings("2027")).rates).toMatchObject({ mrot: 28935, insurance_limit: 3311000, injury_rate: null });
   });
 
@@ -66,5 +66,8 @@ suite("календарь налогов в PostgreSQL", () => {
     expect(repo.taxAmounts(event,await repo.getTaxSettings("2026"),"2027-01-04")).toMatchObject({ status:"overdue", debt:750 });
     expect(await repo.getTaxFinance("2026-12")).toMatchObject({ plan:1000, fact:null });
     expect(await repo.getTaxFinance("2027-01")).toMatchObject({ fact:250 });
+    const months = await repo.getTaxPaymentHistory("2027");
+    expect(months[0]).toEqual({ period:"2027-01", taxes:null, insurance:250, other:null });
+    expect(months[1]).toEqual({ period:"2027-02", taxes:null, insurance:null, other:null });
   });
 });

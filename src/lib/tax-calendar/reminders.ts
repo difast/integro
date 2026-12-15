@@ -1,7 +1,7 @@
 import "server-only";
 import { withTransaction } from "@/lib/db";
 import { notify } from "@/lib/notifications/service";
-import { taxDate, taxPath, taxTitle } from "./model";
+import { dateLabel, taxDate, taxPath, taxPeriodLabel, taxTitle } from "./model";
 
 export async function enqueueTaxReminders(now: Date) {
   const today = taxDate(now);
@@ -17,7 +17,7 @@ export async function enqueueTaxReminders(now: Date) {
     for (const event of rows) {
       await notify({
         type: "tax_deadline", channel: "system", title: `Налоги и отчётность · за ${event.days} дн.`,
-        body: `${taxTitle(event)} за ${event.period}. Срок ${event.due.split("-").reverse().join(".")}.`,
+        body: `${taxTitle(event)} · ${taxPeriodLabel(event.period)}. Срок ${dateLabel(event.due)}.`,
         link: `${taxPath}?event=${encodeURIComponent(event.id)}`,
         dedupeKey: `tax:${event.id}:${event.due}:${event.days}`,
       }, db);
