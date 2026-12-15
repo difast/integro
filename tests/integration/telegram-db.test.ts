@@ -82,6 +82,15 @@ suite("Telegram-бот и база", () => {
     await db?.closePool();
   });
 
+  it("на вопрос об оценке Telegram присылает действующие направления и по запросу сообщает телефон", async () => {
+    await deliver(text("Сколько стоит оценка квартиры?"));
+    await deliver(text("Какой номер телефона?"));
+    const replies = sends().map(({ params }) => params.text);
+    expect(replies).toHaveLength(2);
+    expect(replies[0]).toMatch(/судебной экспертизой или экспертным исследованием/);
+    expect(replies[1]).toContain("+7 (495) 741-94-01");
+  });
+
   it("/start: карточка клиента Telegram, приветствие с inline-меню отправлено через sendMessage", async () => {
     await deliver(text("/start"));
     expect(await client()).toMatchObject({ channel: "telegram", first_name: "Мария", username: "m_orlova", mode: "bot" });

@@ -105,6 +105,15 @@ suite("чат-бот MAX и база (общая система обращени
     ]);
   });
 
+  it("на вопрос об оценке MAX присылает действующие направления и по запросу сообщает телефон", async () => {
+    await deliver(message("Сколько стоит оценка квартиры?"));
+    await deliver(message("Какой номер телефона?"));
+    const replies = sent().map(({ body }) => (body as { text: string }).text);
+    expect(replies).toHaveLength(2);
+    expect(replies[0]).toMatch(/судебной экспертизой или экспертным исследованием/);
+    expect(replies[1]).toContain("+7 (495) 741-94-01");
+  });
+
   it("повторная доставка события: без дублей и без второго ответа", async () => {
     const update = message("Привет");
     const first = await deliver(update);

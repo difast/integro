@@ -18,7 +18,7 @@ function run(steps: BotInput[], context = ctx(), initial: unknown = {}) {
   return last;
 }
 
-describe("чат-бот MAX: сценарий", () => {
+describe("чат-боты MAX и Telegram: общий сценарий", () => {
   it("первый запуск: приветствие от имени компании, описание и меню из четырёх пунктов", () => {
     const result = runScenario({}, { type: "start" }, ctx());
     expect(result.replies).toHaveLength(1);
@@ -157,7 +157,7 @@ describe("чат-бот MAX: сценарий", () => {
   });
 
   it("вопрос о цене или сроках: без цифр, предложение связаться со специалистом", () => {
-    for (const text of ["Сколько стоит рецензия?", "Какая цена оценки квартиры", "Какие сроки экспертизы"]) {
+    for (const text of ["Сколько стоит рецензия?", "Какие сроки экспертизы"]) {
       const r = runScenario({ step: "menu" }, { type: "text", text }, ctx());
       expect(r.replies[0]!.text).toBe(botTexts.priceQuestion);
       expect(r.replies[0]!.text).not.toMatch(/\d/);
@@ -172,9 +172,22 @@ describe("чат-бот MAX: сценарий", () => {
   });
 
   it("ключевые слова ведут в разделы", () => {
-    expect(runScenario({ step: "menu" }, { type: "text", text: "нужна рецензия на отчёт" }, ctx()).replies[0]!.text).toBe(botTexts.issled);
-    expect(runScenario({ step: "menu" }, { type: "text", text: "судебная экспертиза" }, ctx()).replies[0]!.text).toBe(botTexts.sudeb);
-    expect(runScenario({ step: "menu" }, { type: "text", text: "оценка дома" }, ctx()).replies[0]!.text).toBe(botTexts.unknown);
+    expect(runScenario({ step: "menu" }, { type: "text", text: "нужна рецензия на отчёт об оценке" }, ctx()).replies[0]!.text).toBe(botTexts.issled);
+    expect(runScenario({ step: "menu" }, { type: "text", text: "судебная экспертиза по оценке здания" }, ctx()).replies[0]!.text).toBe(botTexts.sudeb);
+  });
+
+  it.each(["Оценка дома", "Какая цена оценки квартиры?", "Сколько стоит оценить квартиру?", "Занимаетесь оценочной деятельностью?"])(
+    "на запрос «%s» показывает действующие направления",
+    (text) => {
+      const reply = runScenario({ step: "menu" }, { type: "text", text }, ctx()).replies[0]!;
+      expect(reply.text).toBe(botTexts.currentServices);
+      expect(payloads(reply.buttons).slice(0, 2)).toEqual(["sec:sudeb", "sec:issled"]);
+    },
+  );
+
+  it("по запросу контактов сообщает актуальный номер компании", () => {
+    const reply = runScenario({ step: "menu" }, { type: "text", text: "По какому номеру можно позвонить?" }, ctx()).replies[0]!;
+    expect(reply.text).toContain("+7 (495) 741-94-01");
   });
 
   it("связаться со специалистом: отметка «нужен ответ», подтверждение пересылки — один раз", () => {

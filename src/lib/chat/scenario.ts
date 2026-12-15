@@ -60,6 +60,7 @@ export type BotContext = {
 };
 
 const CONTACT_TIME_MAX = 200;
+const STANDALONE_APPRAISAL = /(?:^|[^\p{L}])(?:оценк(?:а|и|е|у|ой|ою)|оценить|оценщик\p{L}*|оценочн\p{L}*\s+деятельност\p{L}*)(?=$|[^\p{L}])/u;
 
 const cb = (text: string, payload: string): BotButton => ({ type: "callback", text, payload });
 
@@ -184,6 +185,12 @@ function freeText(text: string, state: FlowState, context: BotContext): BotResul
     // Клиент ждёт специалиста: сообщения передаются ему, подтверждение — один раз.
     if (state.forwarded) return { state, replies: [], needsReply: true };
     return { state: { ...state, forwarded: true }, replies: [{ text: botTexts.forwarded }], needsReply: true };
+  }
+  if (/^(?:контакты|телефон|номер телефона)[?!.]*$/.test(lower) || matches(lower, botKeywords.contacts)) {
+    return { state: { step: "menu" }, replies: [menuReply(botTexts.contacts)] };
+  }
+  if (STANDALONE_APPRAISAL.test(lower) && !matches(lower, ["экспертиз", "рецензи", "исследован"])) {
+    return { state: { step: "menu" }, replies: [menuReply(botTexts.currentServices)] };
   }
   if (matches(`${lower} `, botKeywords.price)) {
     return { state: { step: "menu" }, replies: [{ text: botTexts.priceQuestion, buttons: keyboards.unknown() }] };
