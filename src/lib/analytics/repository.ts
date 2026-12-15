@@ -1,4 +1,5 @@
 import "server-only";
+import type { Attribution } from "@/lib/requests/attribution";
 import { query } from "@/lib/db";
 import { channelLabel, requestChannels, type RequestChannel } from "@/lib/requests/funnel";
 import { ratio, type AnalyticsFilters, type Ratio } from "./filters";
@@ -296,7 +297,7 @@ export type AnalyticsRequestRow = {
   paymentStatus: string;
   paidAmount: string | null;
   paidAt: string | null;
-  attribution: Record<string, string> | null;
+  attribution: Attribution | null;
 };
 
 /** Заявки для выгрузки аналитики — без имени, телефона, почты и текста обращения. */
@@ -316,7 +317,7 @@ export async function listAnalyticsRequests(f: AnalyticsFilters): Promise<Analyt
     payment_status: string;
     paid_amount: string | null;
     paid_at: string | null;
-    attribution: Record<string, string> | null;
+    attribution: Attribution | null;
   }>(
     `SELECT r.id, r.created_at, r.channel, r.service_title, r.status, r.stage, lr.title AS loss_reason, r.assignee,
             r.deal_amount::text AS deal_amount, r.currency, r.payment_status, r.paid_amount::text AS paid_amount,

@@ -1,4 +1,4 @@
-import { describeAttribution, type Attribution } from "@/lib/requests/attribution";
+import { describeAttribution } from "@/lib/requests/attribution";
 import { csvCell, formatMoscowDateTime } from "@/lib/requests/csv";
 import { channelLabel, paymentLabel, stageLabel } from "@/lib/requests/funnel";
 import { requestNumberOf } from "@/lib/requests/number";
@@ -65,7 +65,7 @@ export function analyticsRequestsToCsv(rows: AnalyticsRequestRow[]): string {
     ]),
   ];
   for (const row of rows) {
-    const a = row.attribution as Attribution | null;
+    const a = row.attribution;
     lines.push(
       line([
         requestNumberOf(row.id),

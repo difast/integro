@@ -75,3 +75,46 @@ test("всплывающая заявка отправляется с телеф
     await db.end();
   }
 });
+
+test("карточка заявки показывает поисковый источник и маршрут от входа до отправки", async ({ page }) => {
+  const db = new Client({ connectionString: databaseUrl });
+  await db.connect();
+  const name = `Тест маршрута ${Date.now()}`;
+  try {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto("/uslugi", { referer: "https://www.yandex.ru/search/?text=private-query" });
+    await page.getByRole("link", { name: "Подробнее: Судебная экспертиза" }).click();
+    await page.waitForURL("/uslugi/sudebnaya-ekspertiza");
+    await page.getByRole("navigation", { name: "Основная навигация" }).getByRole("link", { name: "Контакты", exact: true }).click();
+    await page.waitForURL("/kontakty");
+
+    const main = page.getByRole("main");
+    await main.getByLabel("Как к вам обращаться").fill(name);
+    await main.getByLabel("Телефон").fill("+7 900 555-52-36");
+    await main.getByRole("checkbox").check();
+    await page.waitForTimeout(3_100);
+    await main.getByRole("button", { name: "Отправить заявку", exact: true }).click();
+    await expect(main.getByText(/Заявка отправлена/)).toBeVisible();
+    const { rows } = await db.query("SELECT id, attribution FROM requests WHERE name=$1", [name]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].attribution).toMatchObject({ landing: "/uslugi", referrer: "www.yandex.ru", pageViews: 3 });
+    expect(rows[0].attribution.journey.map(({ path }: { path: string }) => path)).toEqual([
+      "/uslugi", "/uslugi/sudebnaya-ekspertiza", "/kontakty",
+    ]);
+    expect(JSON.stringify(rows[0].attribution)).not.toContain("private-query");
+
+    await page.goto("/admin/vhod");
+    await page.getByLabel("Логин").fill(E2E_ADMIN_LOGIN);
+    await page.getByLabel("Пароль").fill(E2E_ADMIN_PASSWORD);
+    await page.getByRole("button", { name: "Войти" }).click();
+    await page.waitForURL(/\/admin$/);
+    await page.goto(`/admin/zayavki/${rows[0].id}`);
+    const visit = page.getByRole("region", { name: "Переходы на сайте" });
+    await expect(visit.getByText("Переход из поиска · Яндекс")).toBeVisible();
+    await expect(visit.getByRole("list", { name: "Страницы по порядку" }).getByRole("listitem")).toHaveCount(3);
+    await expect(visit.getByText(/До отправки с первого записанного просмотра/)).toBeVisible();
+  } finally {
+    await db.query("DELETE FROM requests WHERE name=$1", [name]);
+    await db.end();
+  }
+});

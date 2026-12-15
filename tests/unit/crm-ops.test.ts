@@ -22,9 +22,41 @@ describe("атрибуция заявки (UTM)", () => {
     expect(parseAttribution("x".repeat(3000))).toBeNull();
   });
   it("без данных источник — «Не определён»", () => {
-    expect(describeAttribution(null)).toBe("Не определён");
-    expect(describeAttribution({ referrer: "google.com" })).toBe("Переход с google.com");
-    expect(describeAttribution({ landing: "/" })).toBe("Прямой заход");
+    expect(describeAttribution(null)).toBe("Источник не определён");
+    expect(describeAttribution({ referrer: "google.com" })).toBe("Переход из поиска · Google");
+    expect(describeAttribution({ landing: "/" })).toBe("Источник не определён");
+  });
+});
+
+describe("маршрут посетителя", () => {
+  it("принимает посещённые пути и отбрасывает внешние адреса, параметры и обратный порядок", () => {
+    expect(parseAttribution(JSON.stringify({
+      landing: "/",
+      journey: [
+        { path: "/", at: 1000 },
+        { path: "//elsewhere.test", at: 1500 },
+        { path: "/uslugi?phone=123", at: 1800 },
+        { path: "/uslugi/ocenka-kvartiry", at: 2000 },
+        { path: "/stati", at: 1100 },
+        { path: "/kontakty", at: 3000 },
+      ],
+      pageViews: 3,
+      submittedAt: 5000,
+    }))).toEqual({
+      landing: "/",
+      journey: [
+        { path: "/", at: 1000 },
+        { path: "/uslugi/sudebnaya-ekspertiza", at: 2000 },
+        { path: "/kontakty", at: 3000 },
+      ],
+      pageViews: 3,
+      submittedAt: 5000,
+    });
+  });
+
+  it("распознаёт поисковый домен по имени хоста", () => {
+    expect(describeAttribution({ referrer: "www.yandex.ru" })).toBe("Переход из поиска · Яндекс");
+    expect(describeAttribution({ referrer: "google.com.example.org" })).toBe("Переход с google.com.example.org");
   });
 });
 

@@ -6,7 +6,7 @@ import { ArrowLeft, Mail, MessageSquare, Phone } from "lucide-react";
 import { requireAdminPage } from "@/lib/admin/auth";
 import { describeDbError } from "@/lib/db";
 import { formatMoscowDateTime } from "@/lib/requests/csv";
-import { describeAttribution } from "@/lib/requests/attribution";
+import { RequestVisit } from "@/components/admin/RequestVisit";
 import { channelLabel, paymentLabel, stageLabel } from "@/lib/requests/funnel";
 import { listRequestHistory, type HistoryRecord } from "@/lib/requests/history";
 import { requestNumberOf } from "@/lib/requests/number";
@@ -82,13 +82,12 @@ export default async function AdminRequestPage({ params, searchParams }: Props) 
   }
   if (!request) notFound();
 
+  const hasVisit = request.channel === "site" || Boolean(request.attribution);
   const rows: { label: string; value: ReactNode }[] = [
     { label: "Поступила", value: `${formatMoscowDateTime(request.createdAt)} (МСК)` },
     { label: "Канал", value: channelLabel(request.channel) },
-    { label: "Источник посещения", value: describeAttribution(request.attribution) },
-    ...(request.attribution?.landing ? [{ label: "Страница входа", value: request.attribution.landing }] : []),
     { label: "Направление", value: request.serviceTitle },
-    { label: "Страница отправки", value: request.sourcePage ?? "—" },
+    ...(hasVisit ? [] : [{ label: "Страница отправки", value: request.sourcePage ?? "—" }]),
     { label: "Контекст обращения", value: request.context ?? "—" },
     { label: "Редакция согласия", value: request.consentRevision },
     { label: "Изменена", value: `${formatMoscowDateTime(request.updatedAt)} (МСК)` },
@@ -143,6 +142,9 @@ export default async function AdminRequestPage({ params, searchParams }: Props) 
             <h2 id="request-message" className="crm-panel-heading">Текст обращения</h2>
             <p className="mt-3 whitespace-pre-wrap wrap-anywhere text-ink">{request.message || "Описание не указано."}</p>
           </section>
+          {hasVisit ? (
+            <RequestVisit attribution={request.attribution} sourcePage={request.sourcePage} />
+          ) : null}
           <section aria-labelledby="request-data" className="crm-panel p-4 sm:p-6">
             <h2 id="request-data" className="crm-panel-heading">Данные заявки</h2>
             <dl className="mt-3 divide-y divide-line border-t border-line">
