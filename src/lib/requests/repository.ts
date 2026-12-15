@@ -276,6 +276,8 @@ export type RequestWorkChanges = {
   directionId: string | null;
 };
 
+export class SalesWorkflowManagedError extends Error {}
+
 /** Сохраняет изменения и записывает в историю каждое изменённое поле (кроме заметок). */
 export async function updateRequestWork(id: string, changes: RequestWorkChanges): Promise<boolean> {
   if (!isUuid(id)) return false;
@@ -283,6 +285,26 @@ export async function updateRequestWork(id: string, changes: RequestWorkChanges)
     const { rows } = await db.query<Row>(`SELECT ${FULL_COLUMNS} FROM requests WHERE id = $1 FOR UPDATE`, [id]);
     const before = rows[0];
     if (!before) return false;
+    const money = (v: string | null) => (v === null ? null : Number(v).toFixed(2));
+    let paymentStatus = changes.paymentStatus;
+    const managed = await db.query("SELECT responsible FROM sales_deals WHERE request_id=$1", [id]);
+    if (managed.rowCount) {
+      if (changes.stage !== before.stage || (changes.stage === "lost" &&
+          (changes.lossReasonId !== before.loss_reason_id || changes.lossComment !== before.loss_comment))) {
+        throw new SalesWorkflowManagedError("Измените этап и причину отказа в отделе продаж.");
+      }
+      if (managed.rows[0]?.responsible && changes.assignee !== before.assignee) {
+        throw new SalesWorkflowManagedError("Измените ответственного в отделе продаж.");
+      }
+      const ledger = await db.query("SELECT 1 FROM sales_payments WHERE request_id=$1 LIMIT 1", [id]);
+      if (ledger.rowCount) {
+        if (changes.currency !== before.currency || changes.paidAt !== before.paid_at || paymentStatus !== before.payment_status ||
+            money(changes.paidAmount) !== money(before.paid_amount)) {
+          throw new SalesWorkflowManagedError("Платежи ведутся в отделе продаж. Обновите карточку, если платёж уже внесён.");
+        }
+        paymentStatus = changes.dealAmount !== null && Number(before.paid_amount) >= Number(changes.dealAmount) ? "paid" : "partial";
+      }
+    }
     await db.query(
       `UPDATE requests SET status = $2, notes = $3, stage = $4,
          stage_changed_at = CASE WHEN stage <> $4 THEN now() ELSE stage_changed_at END,
@@ -303,13 +325,12 @@ export async function updateRequestWork(id: string, changes: RequestWorkChanges)
         changes.dealAmount,
         changes.currency,
         changes.contractDate,
-        changes.paymentStatus,
+        paymentStatus,
         changes.paidAmount,
         changes.paidAt,
         changes.directionId,
       ],
     );
-    const money = (v: string | null) => (v === null ? null : Number(v).toFixed(2));
     await recordChanges(db, id, [
       { field: "status", oldValue: before.status, newValue: changes.status },
       { field: "stage", oldValue: before.stage, newValue: changes.stage },
@@ -320,7 +341,7 @@ export async function updateRequestWork(id: string, changes: RequestWorkChanges)
       { field: "deal_amount", oldValue: money(before.deal_amount), newValue: money(changes.dealAmount) },
       { field: "currency", oldValue: before.currency, newValue: changes.currency },
       { field: "contract_date", oldValue: before.contract_date, newValue: changes.contractDate },
-      { field: "payment_status", oldValue: before.payment_status, newValue: changes.paymentStatus },
+      { field: "payment_status", oldValue: before.payment_status, newValue: paymentStatus },
       { field: "paid_amount", oldValue: money(before.paid_amount), newValue: money(changes.paidAmount) },
       { field: "paid_at", oldValue: before.paid_at, newValue: changes.paidAt },
       { field: "direction", oldValue: before.direction_id, newValue: changes.directionId },

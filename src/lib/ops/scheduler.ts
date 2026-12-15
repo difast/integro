@@ -4,6 +4,8 @@ import { sweepChats } from "@/lib/chat/processor";
 import { describeDbError, isDatabaseConfigured } from "@/lib/db";
 import { enqueueWeeklyDigest } from "@/lib/notifications/weekly-digest";
 import { deliverPendingNotifications } from "@/lib/notifications/delivery";
+import { syncNewSalesDeals } from "@/lib/sales-workflow/repository";
+import { enqueueSalesOverdue } from "@/lib/sales-workflow/overview";
 import { runHealthChecks } from "./health";
 import { runRetention } from "./retention";
 
@@ -22,6 +24,8 @@ export async function maintenanceTick(now = Date.now()): Promise<void> {
   ticking = true;
   try {
     const tasks: [string, () => Promise<unknown>][] = [
+      ["sales_deals", () => syncNewSalesDeals()],
+      ["sales_overdue", () => enqueueSalesOverdue()],
       ["weekly_digest", () => enqueueWeeklyDigest(new Date(now))],
       ["notifications", () => deliverPendingNotifications()],
       ["chats", () => sweepChats()],

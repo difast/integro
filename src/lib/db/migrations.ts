@@ -574,4 +574,94 @@ export const migrations: Migration[] = [
       ALTER TABLE requests ADD CONSTRAINT requests_message_check CHECK (char_length(message) <= 3000);
     `,
   },
+  {
+    id: "017_sales_regulation",
+    sql: `
+      CREATE TABLE sales_deals (
+        request_id uuid PRIMARY KEY REFERENCES requests(id) ON DELETE CASCADE,
+        stage text NOT NULL CHECK (stage IN ('new','contact','qualification','documents','expert','proposal_ready','proposal_sent','negotiation','contract','payment','won','lost','deferred')),
+        revision integer NOT NULL DEFAULT 1,
+        details jsonb NOT NULL DEFAULT '{}',
+        responsible text CHECK (responsible IN ('primary', 'manager')),
+        next_at timestamptz,
+        next_action text NOT NULL DEFAULT '',
+        first_contact_at timestamptz,
+        qualified_at timestamptz,
+        coordinator text CHECK (coordinator IN ('primary', 'manager')),
+        assigned_at timestamptz,
+        accepted_at timestamptz,
+        handoff_return text,
+        no_contact boolean NOT NULL DEFAULT false,
+        manager_loss boolean NOT NULL DEFAULT false,
+        related_request uuid REFERENCES requests(id) ON DELETE SET NULL,
+        relation text CHECK (relation IN ('duplicate','new_task')),
+        won_at timestamptz
+      );
+      CREATE INDEX sales_deals_stage_idx ON sales_deals(stage, next_at);
+      CREATE TABLE sales_tasks (
+        request_id uuid NOT NULL REFERENCES sales_deals(request_id) ON DELETE CASCADE,
+        key text NOT NULL,
+        kind text NOT NULL,
+        label text NOT NULL,
+        due_at timestamptz NOT NULL,
+        completed_at timestamptz,
+        cancelled_at timestamptz,
+        PRIMARY KEY (request_id, key)
+      );
+      CREATE INDEX sales_tasks_due_idx ON sales_tasks(due_at) WHERE cancelled_at IS NULL AND completed_at IS NULL;
+      CREATE TABLE sales_proposals (
+        request_id uuid NOT NULL REFERENCES sales_deals(request_id) ON DELETE CASCADE,
+        version integer NOT NULL,
+        template text NOT NULL,
+        fields jsonb NOT NULL,
+        body text NOT NULL,
+        complete boolean NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        actor text NOT NULL,
+        sent_at timestamptz,
+        sent_channel text,
+        PRIMARY KEY (request_id, version)
+      );
+      CREATE TABLE sales_events (
+        id bigserial PRIMARY KEY,
+        request_id uuid NOT NULL REFERENCES sales_deals(request_id) ON DELETE CASCADE,
+        actor text NOT NULL,
+        kind text NOT NULL,
+        note text NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE INDEX sales_events_request_idx ON sales_events(request_id, id DESC);
+      CREATE TABLE sales_documents (
+        id uuid PRIMARY KEY,
+        request_id uuid NOT NULL REFERENCES sales_deals(request_id) ON DELETE CASCADE,
+        name text NOT NULL,
+        content bytea NOT NULL CHECK (octet_length(content) <= 5242880),
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE INDEX sales_documents_request_idx ON sales_documents(request_id);
+      CREATE TABLE sales_revenue (
+        reference text PRIMARY KEY,
+        recognized_on date NOT NULL,
+        amount numeric(14, 2) NOT NULL CHECK (amount > 0),
+        currency text NOT NULL,
+        updated_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE TABLE sales_payments (
+        request_id uuid NOT NULL REFERENCES sales_deals(request_id) ON DELETE CASCADE,
+        reference text NOT NULL,
+        paid_on date NOT NULL,
+        amount numeric(14, 2) NOT NULL CHECK (amount > 0),
+        currency text NOT NULL,
+        actor text NOT NULL CHECK (actor IN ('primary','manager','system')),
+        PRIMARY KEY (request_id, reference)
+      );
+      CREATE INDEX sales_payments_date_idx ON sales_payments(paid_on);
+      CREATE TABLE sales_reconciliation (
+        month date PRIMARY KEY,
+        found integer NOT NULL CHECK (found >= 0),
+        registered integer NOT NULL CHECK (registered BETWEEN 0 AND found),
+        updated_at timestamptz NOT NULL DEFAULT now()
+      );
+    `,
+  },
 ];

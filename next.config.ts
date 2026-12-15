@@ -6,6 +6,10 @@ const nextConfig: NextConfig = {
   // При обычном запуске через `npm start` переменная не задаётся.
   output: process.env.NEXT_OUTPUT === "standalone" ? "standalone" : undefined,
   poweredByHeader: false,
+  outputFileTracingIncludes: {
+    "/admin/otdel-prodazh": ["./integro_sales_regulation.md"],
+    "/admin/otdel-prodazh/*": ["./integro_sales_regulation.md"],
+  },
   images: {
     formats: ["image/avif", "image/webp"],
   },

@@ -28,12 +28,15 @@ export function RequestWorkForm({
   request,
   lossReasons,
   assignees,
-  directions,
+  directions, salesManaged = false, salesAssigned = false, salesPayments = false,
 }: {
   request: RequestRecord;
   lossReasons: { id: number; title: string }[];
   assignees: string[];
   directions: { id: string; title: string }[];
+  salesManaged?: boolean;
+  salesAssigned?: boolean;
+  salesPayments?: boolean;
 }) {
   const [state, action, pending] = useActionState(saveRequest, initial);
   const [stage, setStage] = useState(request.stage);
@@ -55,7 +58,7 @@ export function RequestWorkForm({
         </label>
         <label className={label}>
           Ответственный
-          <input name="assignee" list="assignees" maxLength={100} defaultValue={request.assignee ?? ""} placeholder="Имя сотрудника" className={control} />
+          <input name="assignee" list="assignees" maxLength={100} defaultValue={request.assignee ?? ""} readOnly={salesAssigned} placeholder="Имя сотрудника" className={control} />
           <datalist id="assignees">
             {assignees.map((a) => (
               <option key={a} value={a} />
@@ -65,6 +68,15 @@ export function RequestWorkForm({
       </div>
 
       <Fieldset legend="Воронка">
+        {salesManaged ? (
+          <div className="space-y-2 text-sm">
+            <input type="hidden" name="stage" value={request.stage} />
+            <input type="hidden" name="lossReasonId" value={request.lossReasonId ?? ""} />
+            <input type="hidden" name="lossComment" value={request.lossComment ?? ""} />
+            <p>{requestStages.find(item => item.value === request.stage)?.label}</p>
+            <a className="text-link" href={`/admin/otdel-prodazh/${request.id}`}>Управлять этапом в отделе продаж</a>
+          </div>
+        ) : <>
         <label className={label}>
           Этап
           <select name="stage" value={stage} onChange={(e) => setStage(e.target.value as typeof stage)} className={control}>
@@ -94,6 +106,7 @@ export function RequestWorkForm({
             </label>
           </div>
         ) : null}
+        </>}
       </Fieldset>
 
       <Fieldset legend="Сделка">
@@ -119,13 +132,13 @@ export function RequestWorkForm({
           </label>
           <label className={label}>
             Валюта
-            <select name="currency" defaultValue={request.currency} className={control}>
+            {salesPayments ? <input name="currency" value={request.currency} readOnly className={control} /> : <select name="currency" defaultValue={request.currency} className={control}>
               {CURRENCIES.map((c) => (
                 <option key={c} value={c}>
                   {c}
                 </option>
               ))}
-            </select>
+            </select>}
           </label>
           <label className={label}>
             Дата договора
@@ -139,7 +152,9 @@ export function RequestWorkForm({
         <div className="grid gap-3 @sm:grid-cols-2 @lg:grid-cols-3">
           <label className={label}>
             Статус оплаты
-            <select name="paymentStatus" value={payment} onChange={(e) => setPayment(e.target.value as typeof payment)} className={control}>
+            {salesPayments ? <input type="hidden" name="paymentStatus" value={request.paymentStatus} /> : null}
+            <select name={salesPayments ? undefined : "paymentStatus"} value={salesPayments ? request.paymentStatus : payment}
+              disabled={salesPayments} onChange={(e) => setPayment(e.target.value as typeof payment)} className={control}>
               {paymentStatuses.map((p) => (
                 <option key={p.value} value={p.value}>
                   {p.label}
@@ -149,13 +164,14 @@ export function RequestWorkForm({
           </label>
           <label className={label}>
             Получено
-            <input name="paidAmount" inputMode="decimal" defaultValue={request.paidAmount ?? ""} required={payment !== "none"} placeholder="0" className={control} />
+            <input name="paidAmount" inputMode="decimal" defaultValue={request.paidAmount ?? ""} readOnly={salesPayments} required={payment !== "none"} placeholder="0" className={control} />
           </label>
           <label className={label}>
             Дата поступления
-            <input name="paidAt" type="date" defaultValue={request.paidAt ?? ""} required={payment !== "none"} className={control} />
+            <input name="paidAt" type="date" defaultValue={request.paidAt ?? ""} readOnly={salesPayments} required={payment !== "none"} className={control} />
           </label>
         </div>
+        {salesPayments ? <a href={`/admin/otdel-prodazh/${request.id}#payments`} className="text-link text-sm">Управлять платежами в отделе продаж</a> : null}
       </Fieldset>
 
       <Fieldset legend="Источник">

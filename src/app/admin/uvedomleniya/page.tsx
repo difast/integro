@@ -16,7 +16,7 @@ type Props = { searchParams: Promise<Record<string, string | string[] | undefine
 
 const chip =
   "inline-flex min-h-10 items-center rounded-full border border-line-strong bg-white px-4 text-[0.875rem] font-medium text-ink aria-[current=page]:border-dark aria-[current=page]:bg-dark aria-[current=page]:text-white";
-const channelNames: Record<string, string> = { max: "MAX", telegram: "Telegram", site: "Сайт", system: "Система", backup: "Резервная копия" };
+const channelNames: Record<string, string> = { max: "MAX", telegram: "Telegram", site: "Сайт", sales: "Отдел продаж", system: "Система", backup: "Резервная копия" };
 
 function search(params: { type?: string; status?: string; page?: number }) {
   const q = new URLSearchParams();

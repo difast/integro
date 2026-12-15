@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import {
-  Bell, ChartNoAxesCombined, ChevronRight, ClipboardList, ExternalLink, Wallet,
+  Bell, BriefcaseBusiness, ChartNoAxesCombined, ChevronRight, ClipboardList, ExternalLink, Wallet,
   Megaphone, Menu, MessageCircle, MessagesSquare, MousePointer2, Settings, UsersRound,
 } from "lucide-react";
 
@@ -15,6 +15,7 @@ const groups = [
     { href: "/admin/veb-chat", label: "Веб-чат", icon: MessageCircle },
   ] },
   { title: "Продажи и отчёты", items: [
+    { href: "/admin/otdel-prodazh", label: "Отдел продаж", icon: BriefcaseBusiness },
     { href: "/admin/plan-prodazh", label: "Финансы", icon: Wallet },
     { href: "/admin/analitika", label: "Аналитика", icon: ChartNoAxesCombined },
     { href: "/admin/statistika", label: "Переходы", icon: MousePointer2 },

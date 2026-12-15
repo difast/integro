@@ -15,7 +15,7 @@ import { CURRENCIES, isPaymentStatus, isRequestChannel, isRequestStage, manualCh
 import { listDirections } from "@/lib/sales-plan/repository";
 import { recordRequestCreated } from "@/lib/requests/history";
 import { parseDate, parseMoney } from "@/lib/requests/parse";
-import { createRequest, deleteRequest, isUuid, listLossReasons, saveLossReason, updateRequestWork } from "@/lib/requests/repository";
+import { createRequest, deleteRequest, isUuid, listLossReasons, SalesWorkflowManagedError, saveLossReason, updateRequestWork } from "@/lib/requests/repository";
 import { isRequestStatus, NOTES_MAX_LENGTH } from "@/lib/requests/statuses";
 
 export type ActionState = { status: "idle" | "success" | "error"; message?: string };
@@ -139,6 +139,7 @@ export async function saveRequest(_prev: ActionState, formData: FormData): Promi
     });
     if (!updated) return { status: "error", message: "Заявка не найдена — возможно, она удалена." };
   } catch (error) {
+    if (error instanceof SalesWorkflowManagedError) return { status: "error", message: error.message };
     console.error("[admin] update failed:", describeDbError(error));
     return { status: "error", message: GENERIC_ERROR };
   }

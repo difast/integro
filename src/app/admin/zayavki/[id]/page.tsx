@@ -16,6 +16,7 @@ import { DeleteRequest } from "@/components/admin/RequestEditor";
 import { RequestWorkForm } from "@/components/admin/RequestWorkForm";
 import { listDirections, type SalesDirection } from "@/lib/sales-plan/repository";
 import { StatusBadge } from "@/components/admin/StatusBadge";
+import { getSalesDeal, listSalesPayments, salesPath, type Deal } from "@/lib/sales-workflow/repository";
 
 export const metadata: Metadata = { title: "Заявка" };
 
@@ -60,14 +61,18 @@ export default async function AdminRequestPage({ params, searchParams }: Props) 
   let reasons: LossReason[] = [];
   let assignees: string[] = [];
   let directions: SalesDirection[] = [];
+  let salesDeal: Deal | null = null;
+  let salesPayments: Awaited<ReturnType<typeof listSalesPayments>> = [];
   try {
     request = await getRequest(id);
     if (request)
-      [history, reasons, assignees, directions] = await Promise.all([
+      [history, reasons, assignees, directions, salesDeal, salesPayments] = await Promise.all([
         listRequestHistory(request.id),
         listLossReasons(true),
         listAssignees(),
         listDirections(),
+        getSalesDeal(request.id),
+        listSalesPayments(request.id),
       ]);
   } catch (error) {
     console.error("[admin] failed to load request:", describeDbError(error));
@@ -106,6 +111,7 @@ export default async function AdminRequestPage({ params, searchParams }: Props) 
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <StatusBadge status={request.status} />
           <span className="rounded-full border border-line px-2.5 py-1 text-xs font-medium text-muted">{stageLabel(request.stage)}</span>
+          <Link href={salesPath + "/" + request.id} className="text-link text-sm">Отдел продаж</Link>
         </div>
         {request.phone || request.email || request.chatClientId ? (
           <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-line pt-3 text-sm">
@@ -164,7 +170,9 @@ export default async function AdminRequestPage({ params, searchParams }: Props) 
               Работа с заявкой
             </h2>
             <div className="mt-4">
-              <RequestWorkForm request={request} lossReasons={reasons.filter((r) => r.active || r.id === request.lossReasonId)} assignees={assignees} directions={directions} />
+              <RequestWorkForm request={request} lossReasons={reasons.filter((r) => r.active || r.id === request.lossReasonId)}
+                assignees={assignees} directions={directions} salesManaged={Boolean(salesDeal)} salesAssigned={Boolean(salesDeal?.responsible)}
+                salesPayments={salesPayments.length > 0} />
             </div>
           </section>
           <section aria-labelledby="request-history" className="crm-panel p-4 sm:p-6">
