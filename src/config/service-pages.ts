@@ -1,3 +1,6 @@
+import { getServiceCatalog } from "./service-details";
+import { serviceTopics } from "./service-topic-content";
+
 /**
  * Отдельные страницы по видам экспертизы (адреса /uslugi/<slug>).
  *
@@ -34,6 +37,7 @@ export type ServicePage = {
   metaDescription: string;
   lead: string;
   summary: string;
+  commonTask: string;
   facts: { label: string; value: string }[];
   situationsTitle: string;
   situations: TextItem[];
@@ -52,6 +56,90 @@ export type ServicePage = {
   articleServices: BaseServiceSlug[];
 };
 
+function buildTopicPages(): ServicePage[] {
+  return getServiceCatalog().flatMap((service) => {
+    const parent = service.slug as BaseServiceSlug;
+    const court = parent === "sudebnaya-ekspertiza";
+
+    return service.catalog
+      .filter(({ pageSlug }) => pageSlug !== "stroitelno-tehnicheskaya-ekspertiza")
+      .map(({ pageSlug, title, text }) => {
+        const topic = serviceTopics[pageSlug];
+        if (!topic) throw new Error(`Missing service page content: ${pageSlug}`);
+
+        return {
+          slug: pageSlug,
+          parent,
+          formService: parent,
+          title,
+          shortTitle: title,
+          metaTitle: title,
+          metaDescription: topic.metaDescription,
+          lead: topic.lead,
+          summary: text,
+          commonTask: topic.commonTask,
+          facts: [
+            { label: "Предмет", value: topic.scope },
+            { label: "Основание", value: service.startsWith },
+            { label: "Результат", value: service.resultTitle },
+          ],
+          situationsTitle: "Когда обращаются за исследованием",
+          situations: topic.situations,
+          blocks: [
+            { id: "proverka", eyebrow: "Предмет", title: court ? "Что проверяет эксперт" : "Что проверяет специалист", list: topic.checks },
+            { id: "rezultat", eyebrow: "Результат", title: "Что входит в итоговый документ", paragraphs: [topic.result] },
+          ],
+          objectInfo: {
+            title: "Что уточнить при обращении",
+            items: [
+              "Какой объект, документ или расчёт нужно проверить",
+              court ? "Рассматривается ли дело судом и сформулированы ли вопросы" : "Для чего нужен результат и какие вопросы нужно решить",
+              "Какие материалы сохранились и доступен ли объект, если потребуется осмотр",
+            ],
+          },
+          documents: {
+            title: "Какие материалы пригодятся",
+            intro: court
+              ? "Материалы судебной экспертизы передаёт суд. При подготовке ходатайства полезно собрать документы по объекту и спору."
+              : "Перечень зависит от объекта и вопроса. Для первичного обсуждения пригодятся материалы, которые уже у вас есть.",
+            items: topic.documents,
+          },
+          steps: court
+            ? [
+                { title: "Уточнение задачи", text: "При подготовке ходатайства можно уточнить, выполнимо ли исследование и какие материалы понадобятся." },
+                { title: "Суд назначает экспертизу", text: "Суд определяет вопросы, назначает эксперта и передаёт материалы." },
+                { title: "Исследование и заключение", text: "Эксперт изучает материалы, при необходимости осматривает объект и направляет заключение в суд." },
+              ]
+            : [
+                { title: "Обсуждение задачи", text: "Заказчик описывает ситуацию и передаёт имеющиеся материалы." },
+                { title: "Согласование и исследование", text: "Стороны согласуют вопросы и границы работы. Специалист изучает документацию и при необходимости осматривает объект." },
+                { title: "Передача результата", text: "Заказчик получает письменный результат с описанием исследования и выводами по согласованным вопросам." },
+              ],
+          factors: {
+            title: "От чего зависят стоимость и сроки",
+            intro: "Условия уточняются после предварительного изучения задачи.",
+            items: ["Перечень и сложность вопросов", "Объём и полнота исходных материалов", "Необходимость осмотра, замеров или дополнительных расчётов"],
+          },
+          differences: {
+            title: "Как выбрать формат исследования",
+            items: court
+              ? [
+                  { title: "Судебная экспертиза", text: "Суд назначает экспертизу, определяет вопросы и получает заключение эксперта." },
+                  { title: "Экспертные исследования", text: "Для претензии или переговоров можно заказать исследование по договору.", href: "/uslugi/ekspertnye-issledovaniya" },
+                ]
+              : [
+                  { title: "Экспертное исследование", text: "Специалист отвечает на вопросы, согласованные в договоре с заказчиком." },
+                  { title: "Судебная экспертиза", text: "Если нужны ответы эксперта на вопросы суда, стороны могут заявить ходатайство о назначении экспертизы.", href: "/uslugi/sudebnaya-ekspertiza" },
+                ],
+          },
+          faq: topic.faq,
+          related: topic.related,
+          articleServices: [parent],
+        };
+      });
+  });
+}
+
 export const servicePages: ServicePage[] = [
   {
     slug: "stroitelno-tehnicheskaya-ekspertiza",
@@ -63,6 +151,7 @@ export const servicePages: ServicePage[] = [
     metaDescription:
       "Строительно-техническое исследование до суда и судебная экспертиза: качество и объём строительных и ремонтных работ, дефекты, причины залива. Какие материалы нужны и что уточнить заранее.",
     lead: "Когда спор касается качества строительных или ремонтных работ, дефектов здания или причины аварии, нужны специальные строительные знания. Объясняем, какие вопросы решает такое исследование и как к нему подготовиться.",
+    commonTask: "Разобраться в качестве и объёме строительных работ",
     summary: "Качество и объём строительных и ремонтных работ, дефекты, причины повреждений.",
     facts: [
       { label: "До суда", value: "Заключение специалиста" },
@@ -160,6 +249,7 @@ export const servicePages: ServicePage[] = [
     related: ["sudebnaya-ekspertiza", "ekspertnye-issledovaniya"],
     articleServices: ["sudebnaya-ekspertiza", "ekspertnye-issledovaniya"],
   },
+  ...buildTopicPages(),
 ];
 
 export function getServicePage(slug: string): ServicePage | undefined {

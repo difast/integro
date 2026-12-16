@@ -58,12 +58,12 @@ export default function ServicesPage() {
 
       <section aria-labelledby="kinds-title" className="container-page mt-12 lg:mt-16">
         <SectionHead id="kinds-title" title="Частые задачи" />
-        <ul className="mt-5 space-y-3">
+        <ul className="mt-5 grid gap-3 sm:grid-cols-2">
           {servicePages.map((page) => (
             <li key={page.slug} className="surface">
-              <Link href={`/uslugi/${page.slug}`} className="group flex items-center justify-between gap-4 rounded-[var(--radius-card)] p-5 transition-colors hover:bg-white/80 sm:px-7">
+              <Link href={`/uslugi/${page.slug}`} className="group flex h-full items-center justify-between gap-4 rounded-[var(--radius-card)] p-5 transition-colors hover:bg-white/80 sm:px-7">
                 <span>
-                  <span className="block text-[1.125rem] font-medium text-ink group-hover:text-bronze-deep">{page.shortTitle}</span>
+                  <span className="block text-[1.125rem] font-medium text-ink group-hover:text-bronze-deep">{page.commonTask}</span>
                   <span className="mt-1.5 block text-[0.9375rem] text-muted">{page.summary}</span>
                 </span>
                 <ArrowRight size={18} className="shrink-0 text-bronze-deep" aria-hidden="true" />

@@ -1,13 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { formServiceFor, servicePages } from "@/config/service-pages";
+import { getServiceCatalog } from "@/config/service-details";
+import { formServiceFor, getServicePage, servicePages } from "@/config/service-pages";
 import { services } from "@/config/services";
 
 const allSlugs = new Set([...services.map((s) => s.slug), ...servicePages.map((p) => p.slug)]);
 
 describe("service pages", () => {
-  it("keeps two service directions and the construction expertise page", () => {
+  it("gives every catalog entry a unique page under its direction", () => {
     expect(services.map((s) => s.slug)).toEqual(["sudebnaya-ekspertiza", "ekspertnye-issledovaniya"]);
-    expect(servicePages.map((p) => p.slug)).toEqual(["stroitelno-tehnicheskaya-ekspertiza"]);
+    expect(servicePages).toHaveLength(14);
+    expect(getServicePage("stroitelno-tehnicheskaya-ekspertiza")?.parent).toBe("sudebnaya-ekspertiza");
+    const catalog = getServiceCatalog();
+    expect(new Set(catalog.flatMap((service) => service.catalog.map((item) => item.pageSlug))))
+      .toEqual(new Set(servicePages.map((page) => page.slug)));
+    for (const service of catalog) {
+      for (const item of service.catalog) {
+        expect(getServicePage(item.pageSlug)?.title).toBe(item.title);
+        expect(getServicePage(item.pageSlug)?.parent).toBe(service.slug);
+        expect(formServiceFor(item.pageSlug)).toBe(service.slug);
+      }
+    }
     for (const key of ["slug", "title", "metaTitle", "metaDescription"] as const) {
       const values = [...servicePages.map((p) => p[key]), ...services.map((s) => (key === "metaTitle" ? s.title : (s as never)[key]))].filter(Boolean);
       expect(new Set(values).size).toBe(values.length);

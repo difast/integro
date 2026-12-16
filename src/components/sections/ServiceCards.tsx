@@ -16,9 +16,13 @@ export function ServiceCards({ services, audience }: { services: CatalogService[
             ) : null}
             <p className="mt-2.5 text-[0.9375rem] leading-relaxed text-muted">{service.summary}</p>
             <ul className="mt-5 flex-1 divide-y divide-line border-y border-line">
-              {service.catalog.map(({ id, title, text }) => (
+              {service.catalog.map(({ id, pageSlug, title, text }) => (
                 <li id={id} key={id} className="scroll-mt-24 py-3.5 lg:scroll-mt-8">
-                  <h4 className="text-base leading-snug">{title}</h4>
+                  <h4 className="text-base leading-snug">
+                    <Link href={`/uslugi/${pageSlug}`} className="text-link">
+                      {title}
+                    </Link>
+                  </h4>
                   <p className="mt-1 text-[0.9375rem] leading-relaxed text-muted">{text}</p>
                 </li>
               ))}

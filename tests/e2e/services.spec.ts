@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import JSZip from "jszip";
 import { Client } from "pg";
+import { getServiceCatalog } from "../../src/config/service-details";
 
 const DATABASE_URL = process.env.TEST_DATABASE_URL;
 test.skip(!DATABASE_URL, "TEST_DATABASE_URL is not set");
@@ -240,12 +241,15 @@ test("шаблон ходатайства: свой кодекс для кажд
 });
 
 test("SEO-страницы: один H1, уникальные title и description, canonical, ссылка на заявку", async ({ page }) => {
-  const slugs = ["stroitelno-tehnicheskaya-ekspertiza"];
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 360, height: 740 });
+  const slugs = getServiceCatalog().flatMap((service) => service.catalog.map((item) => item.pageSlug));
   const titles = new Set<string>();
   const descriptions = new Set<string>();
   for (const slug of slugs) {
     const response = await page.goto(`/uslugi/${slug}`);
     expect(response?.status()).toBe(200);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(361);
     await expect(page.locator("h1")).toHaveCount(1);
     titles.add(await page.title());
     descriptions.add((await page.locator('meta[name="description"]').getAttribute("content"))!);
@@ -259,6 +263,10 @@ test("SEO-страницы: один H1, уникальные title и descripti
 
   await page.goto("/kontakty?usluga=stroitelno-tehnicheskaya-ekspertiza");
   await expect(page.getByLabel("Направление")).toHaveValue("sudebnaya-ekspertiza");
+
+  await page.goto("/uslugi/ekspertiza-remonta-kvartiry");
+  await page.getByRole("main").getByRole("link", { name: "Оставить заявку" }).first().click();
+  await expect(page.getByRole("dialog").getByLabel("Направление")).toHaveValue("ekspertnye-issledovaniya");
 
   const sitemap = await (await page.request.get("/sitemap.xml")).text();
   for (const slug of slugs) expect(sitemap).toContain(`/uslugi/${slug}</loc>`);
@@ -324,6 +332,11 @@ test("каталог услуг: две колонки, выбор аудито�
   await expect(court.getByRole("heading", { level: 4 })).toHaveCount(5);
   await expect(research.getByRole("heading", { level: 4 })).toHaveCount(9);
   const subcategories = await catalog.getByRole("heading", { level: 4 }).allTextContents();
+  const serviceLinks = getServiceCatalog().flatMap((service) => service.catalog.map((item) => `/uslugi/${item.pageSlug}`));
+  expect(await catalog.locator("h4 a").evaluateAll((links) => links.map((link) => link.getAttribute("href")))).toEqual(serviceLinks);
+  const commonTasks = page.getByRole("region", { name: "Частые задачи" });
+  const taskLinks = await commonTasks.getByRole("link").evaluateAll((links) => links.map((link) => link.getAttribute("href")));
+  expect(taskLinks.sort()).toEqual(serviceLinks.slice().sort());
   expect(subcategories.join(" ")).not.toMatch(/геодези|геотехническ|ультразвуков|аварийност/i);
   await expect(court.getByText("Подходит выбранной аудитории")).toBeVisible();
   await expect(research.getByText("Подходит выбранной аудитории")).toHaveCount(0);
@@ -357,6 +370,7 @@ test("каталог услуг: две колонки, выбор аудито�
   await page.goto("/");
   const homeCatalog = page.getByRole("region", { name: "Услуги", exact: true });
   expect(await homeCatalog.getByRole("heading", { level: 4 }).allTextContents()).toEqual(subcategories);
+  expect(await homeCatalog.locator("h4 a").evaluateAll((links) => links.map((link) => link.getAttribute("href")))).toEqual(serviceLinks);
   await page.setViewportSize({ width: 1280, height: 800 });
   const homeCards = homeCatalog.getByRole("article");
   expect((await homeCards.first().boundingBox())!.x).toBeLessThan((await homeCards.last().boundingBox())!.x);

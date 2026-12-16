@@ -22,7 +22,7 @@ export type FaqItem = { question: string; answer: string };
 
 export type ServiceDetails = {
   audiences: AudienceKey[];
-  catalog: { id: string; title: string; text: string }[];
+  catalog: { id: string; pageSlug?: string; title: string; text: string }[];
   /** Основание для начала работы */
   startsWith: string;
   /** Задача клиента — короткий абзац */
@@ -38,11 +38,11 @@ export const serviceDetails: Record<string, ServiceDetails> = {
   "sudebnaya-ekspertiza": {
     audiences: ["sud"],
     catalog: [
-      { id: "stroitelno-tehnicheskaya", title: "Строительно-техническая экспертиза", text: "Проверяем качество и объём работ, изучаем дефекты и причины повреждений." },
+      { id: "stroitelno-tehnicheskaya", pageSlug: "stroitelno-tehnicheskaya-ekspertiza", title: "Строительно-техническая экспертиза", text: "Проверяем качество и объём работ, изучаем дефекты и причины повреждений." },
       { id: "sudebnaya-ekspertiza-remonta", title: "Судебная экспертиза ремонта квартиры или дома", text: "По вопросам суда исследуем дефекты ремонта, соответствие работ договору и варианты устранения недостатков." },
       { id: "sudebnaya-ekspertiza-konstruktsiy", title: "Судебная экспертиза зданий и конструкций", text: "Исследуем повреждения конструкций и устанавливаем их причины в пределах вопросов суда." },
-      { id: "stoimostnaya", title: "Оценочная (стоимостная) экспертиза", text: "Обосновываем стоимость строительных объектов, работ и восстановления недвижимости." },
-      { id: "tovarovedcheskaya", title: "Товароведческая экспертиза", text: "Исследуем качество, состояние и дефекты товаров разных категорий." },
+      { id: "stoimostnaya", pageSlug: "stoimostnaya-ekspertiza", title: "Оценочная (стоимостная) экспертиза", text: "Обосновываем стоимость строительных объектов, работ и восстановления недвижимости." },
+      { id: "tovarovedcheskaya", pageSlug: "tovarovedcheskaya-ekspertiza", title: "Товароведческая экспертиза", text: "Исследуем качество, состояние и дефекты товаров разных категорий." },
     ],
     startsWith: "Определение суда о назначении экспертизы",
     task: "Судебная экспертиза помогает ответить на вопросы, требующие специальных знаний. Частые задачи — спор с подрядчиком о качестве работ, причины повреждения здания и обоснование стоимости недвижимости для суда.",
@@ -160,7 +160,7 @@ export function getServiceCatalog() {
       startsWith: details.startsWith,
       resultTitle: service.result.title,
       audiences: details.audiences,
-      catalog: details.catalog,
+      catalog: details.catalog.map((item) => ({ ...item, pageSlug: item.pageSlug ?? item.id })),
     };
   });
 }
