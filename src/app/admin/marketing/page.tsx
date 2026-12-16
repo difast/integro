@@ -64,7 +64,7 @@ export default async function AdminMarketingPage({ searchParams }: Props) {
   }));
 
   return (
-    <div className="container-page mt-8 overflow-x-clip lg:mt-10">
+    <div className="container-page mt-8 lg:mt-10">
       <h1 className="crm-page-title">Маркетинг</h1>
       <CampaignWorkspace params={params} />
       <h2 id="links-title" className="crm-panel-heading mt-8 scroll-mt-20">Короткие ссылки</h2>
@@ -114,7 +114,7 @@ export default async function AdminMarketingPage({ searchParams }: Props) {
         <h2 id="link-report-title" className="text-[1.25rem]">
           Ссылки
         </h2>
-        <div className="mt-3 overflow-x-auto crm-panel">
+        <div className="relative mt-3 overflow-x-auto crm-panel">
           <table className="w-full min-w-[860px] border-collapse text-left text-[0.9375rem]">
             <thead>
               <tr className="border-b border-line text-[0.8125rem] text-muted">
