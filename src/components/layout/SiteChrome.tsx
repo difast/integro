@@ -21,11 +21,13 @@ const serviceMap: Record<string, string> = {
 export function SiteChrome({ children }: { children: ReactNode }) {
   return (
     <RequestModalProvider services={serviceOptions} serviceMap={serviceMap}>
-      <SiteHeader />
-      <main id="main" className="flex-1">
-        {children}
-      </main>
-      <SiteFooter />
+      <div className="site-shell contents">
+        <SiteHeader />
+        <main id="main" className="flex-1">
+          {children}
+        </main>
+        <SiteFooter />
+      </div>
       <CookieNotice />
       <AttributionCapture />
       <DeferredWebChat workingHours={company.contacts.workingHours} policyHref={legalDocuments.policy.href} />

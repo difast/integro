@@ -108,7 +108,7 @@ export function LegalDocument({ title, lead, sections, showRevision = true, revi
                 <span className="mr-3 text-steel tabular-nums">{index + 1}.</span>
                 {section.title}
               </h2>
-              <div className="mt-6 space-y-5 text-[1rem] leading-[1.7] sm:text-[1.0625rem]">{section.content}</div>
+              <div className="mt-6 max-w-[68ch] space-y-5 text-[1rem] leading-[1.7] sm:text-[1.0625rem]">{section.content}</div>
             </section>
           ))}
           <p className="border-t border-line pt-6 text-[0.875rem] text-muted">
