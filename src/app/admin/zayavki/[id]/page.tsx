@@ -14,6 +14,8 @@ import { getRequest, listAssignees, listLossReasons, type LossReason, type Reque
 import { statusLabel } from "@/lib/requests/statuses";
 import { DeleteRequest } from "@/components/admin/RequestEditor";
 import { RequestWorkForm } from "@/components/admin/RequestWorkForm";
+import { RequestCampaignForm } from "@/components/admin/marketing/CampaignForms";
+import { listCampaigns, requestCampaignSource } from "@/lib/marketing/campaign-repository";
 import { listDirections, type SalesDirection } from "@/lib/sales-plan/repository";
 import { StatusBadge } from "@/components/admin/StatusBadge";
 import { getSalesDeal, listSalesPayments, salesPath, type Deal } from "@/lib/sales-workflow/repository";
@@ -86,6 +88,10 @@ export default async function AdminRequestPage({ params, searchParams }: Props) 
     );
   }
   if (!request) notFound();
+  const advertising = await Promise.all([listCampaigns(),requestCampaignSource(request.id)]).catch(error => {
+    console.error("[admin] request campaign source:", describeDbError(error));
+    return null;
+  });
 
   const hasVisit = request.channel === "site" || Boolean(request.attribution);
   const rows: { label: string; value: ReactNode }[] = [
@@ -175,6 +181,19 @@ export default async function AdminRequestPage({ params, searchParams }: Props) 
                 salesPayments={salesPayments.length > 0} />
             </div>
           </section>
+          {advertising && (advertising[0].length > 0 || advertising[1]?.selected === "exclude") && (
+            <section aria-labelledby="request-ad-source" className="crm-panel p-4 sm:p-6">
+              <h2 id="request-ad-source" className="crm-panel-heading">Рекламная кампания</h2>
+              <p className="mt-2 text-sm text-muted">{advertising[1]?.campaign_id ?
+                <Link className="text-bronze-deep underline" href={`/admin/marketing#campaign-${advertising[1].campaign_id}`}>
+                  {advertising[1].title}
+                </Link> : "Кампания не определена"}
+                {advertising[1]?.title ? advertising[1].selected === "auto" ? " · по UTM" : " · вручную" : ""}
+              </p>
+              <RequestCampaignForm request={request.id} campaigns={advertising[0].map(({id,title,platform}) => ({id,title,platform}))}
+                selected={advertising[1]?.selected ?? "auto"} contact={advertising[1]?.contact_type ?? null} />
+            </section>
+          )}
           <section aria-labelledby="request-history" className="crm-panel p-4 sm:p-6">
             <h2 id="request-history" className="crm-panel-heading">
               История изменений

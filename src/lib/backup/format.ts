@@ -47,6 +47,10 @@ export const BACKUP_TABLES = [
   "contractors",
   "marketing_links",
   "marketing_link_clicks",
+  "ad_campaigns",
+  "ad_budgets",
+  "ad_expenses",
+  "ad_request_sources",
 ] as const;
 
 /**

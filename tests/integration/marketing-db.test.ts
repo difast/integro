@@ -11,18 +11,21 @@ type Requests = typeof import("@/lib/requests/repository");
 let db: Db;
 let repo: Repo;
 let requests: Requests;
+let ads: typeof import("@/lib/marketing/campaign-repository");
 
 suite("marketing links database", () => {
   beforeAll(async () => {
     process.env.DATABASE_URL = url;
     db = await import("@/lib/db");
     repo = await import("@/lib/marketing/repository");
+    ads = await import("@/lib/marketing/campaign-repository");
     requests = await import("@/lib/requests/repository");
     await db.ensureSchema();
   });
 
   beforeEach(async () => {
     await db.query("TRUNCATE requests CASCADE");
+    await db.query("TRUNCATE ad_campaigns CASCADE");
     await db.query("DELETE FROM marketing_link_clicks");
     await db.query("DELETE FROM marketing_links WHERE slug NOT IN ('threads', 'threads-vera')");
     await db.query("UPDATE marketing_links SET active = true");
@@ -85,4 +88,53 @@ suite("marketing links database", () => {
     expect(await repo.setMarketingLinkActive(created.id, false)).toBe(true);
     expect(await repo.getActiveLinkBySlug("vk-vera")).toBeNull();
   });
+  it("сохраняет кампании и расходы без дублей и разделяет месяц размещения и платежа", async () => {
+    const id = randomUUID();
+    const campaign = {
+      title: "Тестовая кампания", platform: "yandex_business", status: "active", service: "",
+      starts_on: "2026-12-01", ends_on: "2027-02-01", placement: "", publication_url: null, published_on: null,
+    } as const;
+    await Promise.all([ads.saveCampaign(id,null,campaign,"/"),ads.saveCampaign(id,null,campaign,"/")]);
+    const [saved] = await ads.listCampaigns();
+    expect(saved?.id).toBe(id);
+    expect(await ads.listCampaigns()).toHaveLength(1);
+    await ads.setCampaignBudget(id,"2027-01","8000");
+    const expense = randomUUID();
+    await ads.saveAdExpense(expense,id,null,"2027-01","2026-12-20","3500","Часть подписки");
+    await ads.saveAdExpense(expense,id,null,"2027-01","2026-12-20","3500","Часть подписки");
+    expect(await ads.listAdExpenses("2027-01")).toHaveLength(1);
+    expect((await ads.campaignMetrics("2027-01")).get(id)).toMatchObject({ plan:8000,spend:3500,cash:null });
+    expect((await ads.campaignMetrics("2026-12")).get(id)).toMatchObject({ plan:null,spend:null,cash:3500 });
+  });
+
+  it("назначает один источник для каждого обращения и учитывает рублёвые оплаты без дублей", async () => {
+    const ids = [randomUUID(),randomUUID()];
+    for (const [index,id] of ids.entries()) await ads.saveCampaign(id,null,{
+      title: `Кампания ${index}`, platform: index ? "avito" : "yandex_direct", status: "active", service: "",
+      starts_on:"2026-12-01", ends_on:null, placement:"", publication_url:null, published_on:null,
+    },"/");
+    const link = (await ads.listCampaigns()).find(campaign => campaign.id===ids[0])!;
+    const sameUtm = { utm_source:link.utm_source,utm_campaign:link.utm_campaign };
+    const site = await request(sameUtm,"won");
+    const offline = await request(null);
+    const wrongSource = await request({ ...sameUtm, utm_source:"vk" });
+    await db.query("UPDATE requests SET created_at='2026-11-30 21:30+00' WHERE id=ANY($1::uuid[])", [[site,offline,wrongSource]]);
+    await db.query("INSERT INTO sales_deals (request_id,stage) VALUES ($1,'won')", [site]);
+    await db.query(`INSERT INTO sales_payments (request_id,reference,paid_on,amount,currency,actor)
+      VALUES ($1,'paid-rub','2027-01-10',1200,'RUB','primary'),($1,'paid-usd','2027-01-10',500,'USD','primary')`, [site]);
+    await ads.setRequestCampaign(offline,ids[1]!,"call");
+    expect(await ads.requestCampaignSource(site)).toMatchObject({ selected:"auto", campaign_id:ids[0] });
+    expect(await ads.requestCampaignSource(wrongSource)).toMatchObject({ selected:"auto",campaign_id:null });
+    const december = await ads.campaignMetrics("2026-12");
+    expect(december.get(ids[0]!)).toMatchObject({ leads:1,won:1,revenue:1200 });
+    expect(december.get(ids[1]!)).toMatchObject({ leads:1,won:0 });
+    expect((await ads.campaignMetrics("2027-01")).get(ids[0]!)).toMatchObject({ leads:0,revenue:0 });
+    await ads.setRequestCampaign(site,ids[1]!,"message");
+    expect((await ads.campaignMetrics("2026-12")).get(ids[1]!)).toMatchObject({ leads:2,won:1,revenue:1200 });
+    await ads.setRequestCampaign(site,"exclude",null);
+    expect(await ads.requestCampaignSource(site)).toMatchObject({ selected:"exclude",campaign_id:null });
+    await ads.setRequestCampaign(site,"auto",null);
+    expect((await ads.campaignMetrics("2026-12")).get(ids[0]!)).toMatchObject({ leads:1 });
+  });
+
 });

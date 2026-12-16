@@ -8,6 +8,7 @@ import { formatMoscowDateTime } from "@/lib/requests/csv";
 import { absoluteUrl } from "@/lib/site";
 import { parseStatsPeriod, statsPeriods, type StatsPeriod } from "@/lib/stats/clicks";
 import { CopyLinkButton, CreateLinkForm, ToggleLinkForm } from "@/components/admin/MarketingLinkControls";
+import { CampaignWorkspace } from "@/components/admin/marketing/CampaignWorkspace";
 
 export const metadata: Metadata = { title: "Маркетинг" };
 
@@ -36,7 +37,8 @@ function linkUrl(link: LinkStats): string {
 
 export default async function AdminMarketingPage({ searchParams }: Props) {
   await requireAdminPage();
-  const period = parseStatsPeriod((await searchParams).period);
+  const params = await searchParams;
+  const period = parseStatsPeriod(params.period);
   const data = await load(period);
 
   if (data.failed) {
@@ -62,8 +64,10 @@ export default async function AdminMarketingPage({ searchParams }: Props) {
   }));
 
   return (
-    <div className="container-page mt-8 lg:mt-10">
+    <div className="container-page mt-8 overflow-x-clip lg:mt-10">
       <h1 className="crm-page-title">Маркетинг</h1>
+      <CampaignWorkspace params={params} />
+      <h2 id="links-title" className="crm-panel-heading mt-8 scroll-mt-20">Короткие ссылки</h2>
       <p className="mt-2 max-w-3xl text-muted">
         Короткие ссылки для соцсетей и рекламы. Переход по ссылке засчитывается и ведёт на сайт с UTM-метками, поэтому
         заявки, отправленные после перехода, привязываются к ссылке. Хранятся только ссылка и время перехода — без данных
@@ -75,7 +79,10 @@ export default async function AdminMarketingPage({ searchParams }: Props) {
           {statsPeriods.map((item) => (
             <li key={item.value}>
               <Link
-                href={item.value === "30" ? "/admin/marketing" : `/admin/marketing?period=${item.value}`}
+                href={`/admin/marketing?${new URLSearchParams({
+                  period: item.value, ...(typeof params.adMonth === "string" && typeof params.adYear === "string" ?
+                    { adMonth:params.adMonth,adYear:params.adYear } : typeof params.month === "string" ? { month:params.month } : {}),
+                })}#links-title`}
                 aria-current={item.value === period.value ? "page" : undefined}
                 className="inline-flex min-h-10 items-center rounded-full border border-line-strong bg-white px-4 text-[0.875rem] font-medium text-ink aria-[current=page]:border-dark aria-[current=page]:bg-dark aria-[current=page]:text-white"
               >
@@ -103,8 +110,8 @@ export default async function AdminMarketingPage({ searchParams }: Props) {
         </div>
       </dl>
 
-      <section aria-labelledby="links-title" className="mt-8">
-        <h2 id="links-title" className="text-[1.25rem]">
+      <section aria-labelledby="link-report-title" className="mt-8">
+        <h2 id="link-report-title" className="text-[1.25rem]">
           Ссылки
         </h2>
         <div className="mt-3 overflow-x-auto crm-panel">

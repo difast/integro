@@ -695,4 +695,39 @@ export const migrations: Migration[] = [
         ('message','request_site','request_bot','needs_reply','send_failed','processing_failed','backup_failed','system','weekly_report','tax_deadline'));
     `,
   },
+  {
+    id: "019_ad_campaigns",
+    sql: `
+      CREATE TABLE ad_campaigns (
+        id uuid PRIMARY KEY, link_id integer NOT NULL UNIQUE REFERENCES marketing_links(id),
+        platform text NOT NULL CHECK (platform IN ('avito','yandex_business','yandex_direct','social_post')),
+        status text NOT NULL CHECK (status IN ('planned','active','paused','completed')),
+        service text NOT NULL DEFAULT '', starts_on date NOT NULL, ends_on date,
+        placement text NOT NULL DEFAULT '', publication_url text, published_on date,
+        revision integer NOT NULL DEFAULT 1,
+        CHECK (ends_on IS NULL OR ends_on >= starts_on)
+      );
+      CREATE TABLE ad_budgets (
+        campaign_id uuid NOT NULL REFERENCES ad_campaigns(id) ON DELETE CASCADE,
+        month date NOT NULL CHECK (extract(day FROM month) = 1),
+        planned numeric(14,2) NOT NULL CHECK (planned >= 0),
+        PRIMARY KEY (campaign_id, month)
+      );
+      CREATE TABLE ad_expenses (
+        id uuid PRIMARY KEY, campaign_id uuid NOT NULL REFERENCES ad_campaigns(id) ON DELETE CASCADE,
+        month date NOT NULL CHECK (extract(day FROM month) = 1),
+        paid_on date NOT NULL, amount numeric(14,2) NOT NULL CHECK (amount >= 0),
+        description text NOT NULL DEFAULT '', revision integer NOT NULL DEFAULT 1
+      );
+      CREATE INDEX ad_expenses_month_idx ON ad_expenses(month, campaign_id);
+      CREATE INDEX ad_expenses_paid_idx ON ad_expenses(paid_on);
+      CREATE TABLE ad_request_sources (
+        request_id uuid PRIMARY KEY REFERENCES requests(id) ON DELETE CASCADE,
+        campaign_id uuid REFERENCES ad_campaigns(id),
+        contact_type text CHECK (contact_type IN ('call','message','other')),
+        CHECK ((campaign_id IS NULL) = (contact_type IS NULL))
+      );
+      CREATE INDEX ad_request_sources_campaign_idx ON ad_request_sources(campaign_id);
+    `,
+  },
 ];

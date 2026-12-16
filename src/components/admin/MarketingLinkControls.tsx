@@ -13,7 +13,7 @@ const buttonDark =
   "inline-flex min-h-10 items-center justify-center rounded-[var(--radius-control)] bg-dark px-4 text-[0.875rem] font-medium text-white hover:bg-ink disabled:opacity-50";
 
 /** Копирование короткой ссылки в буфер обмена. */
-export function CopyLinkButton({ url, label }: { url: string; label: string }) {
+export function CopyLinkButton({ url, label, buttonText = "Скопировать" }: { url: string; label: string; buttonText?: string }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     try {
@@ -32,7 +32,7 @@ export function CopyLinkButton({ url, label }: { url: string; label: string }) {
       className="inline-flex min-h-9 items-center gap-1.5 rounded-[var(--radius-control)] border border-line-strong bg-white px-3 text-[0.8125rem] font-medium text-ink hover:border-dark"
     >
       {copied ? <Check aria-hidden="true" className="h-4 w-4" /> : <Copy aria-hidden="true" className="h-4 w-4" />}
-      <span aria-live="polite">{copied ? "Скопировано" : "Скопировать"}</span>
+      <span aria-live="polite">{copied ? "Скопировано" : buttonText}</span>
     </button>
   );
 }
