@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, ChevronRight } from "lucide-react";
 import type { AudienceKey, CatalogService } from "@/config/service-details";
 
 export function ServiceCards({ services, audience }: { services: CatalogService[]; audience?: AudienceKey }) {
@@ -19,19 +19,26 @@ export function ServiceCards({ services, audience }: { services: CatalogService[
               </p>
             ) : null}
             <p className="mt-2.5 text-[0.9375rem] leading-relaxed text-muted">{service.summary}</p>
-            <ul className="mt-5 flex-1 divide-y divide-line border-y border-line">
-              {service.catalog.map(({ id, pageSlug, title, text }) => (
-                <li id={id} key={id} className="scroll-mt-24 py-3.5 lg:scroll-mt-8">
+            <ul className="mt-5 divide-y divide-line border-y border-line">
+              {service.catalog.map(({ id, pageSlug, title }) => (
+                <li id={id} key={id} className="scroll-mt-24 lg:scroll-mt-8">
                   <h4 className="text-base leading-snug">
-                    <Link href={`/uslugi/${pageSlug}`} className="text-link">
+                    <Link
+                      href={`/uslugi/${pageSlug}`}
+                      className="group flex min-h-11 items-center justify-between gap-3 px-2 py-2.5 font-medium text-ink transition-colors hover:bg-mist hover:text-bronze-deep focus-visible:bg-mist"
+                    >
                       {title}
+                      <ChevronRight
+                        size={16}
+                        aria-hidden="true"
+                        className="shrink-0 text-bronze-deep transition-transform group-hover:translate-x-0.5"
+                      />
                     </Link>
                   </h4>
-                  <p className="mt-1 text-[0.9375rem] leading-relaxed text-muted">{text}</p>
                 </li>
               ))}
             </ul>
-            <dl className="mt-5 grid gap-3 lg:grid-cols-2">
+            <dl className="mt-auto grid gap-3 pt-5 lg:grid-cols-2">
               <div>
                 <dt className="text-[0.8125rem] text-muted">Основание</dt>
                 <dd className="font-medium text-ink">{service.startsWith}</dd>

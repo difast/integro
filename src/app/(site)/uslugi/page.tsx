@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { ArrowDown, ArrowRight } from "lucide-react";
+import { ArrowDown } from "lucide-react";
 import { clientLinks } from "@/config/content";
-import { servicePages } from "@/config/service-pages";
 import { audienceLabels, getServiceCatalog, type AudienceKey } from "@/config/service-details";
 import { pageMetadata } from "@/lib/metadata";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { CommonServiceTaskLinks } from "@/components/sections/CommonServiceTaskLinks";
 import { CtaBand } from "@/components/sections/CtaBand";
 import { ServiceCards } from "@/components/sections/ServiceCards";
 import { ServicesBrowser } from "@/components/sections/ServicesBrowser";
@@ -58,19 +58,7 @@ export default function ServicesPage() {
 
       <section aria-labelledby="kinds-title" className="container-page mt-12 lg:mt-16">
         <SectionHead id="kinds-title" title="Частые задачи" />
-        <ul className="mt-5 grid gap-3 sm:grid-cols-2">
-          {servicePages.map((page) => (
-            <li key={page.slug} className="surface">
-              <Link href={`/uslugi/${page.slug}`} className="group flex h-full items-center justify-between gap-4 rounded-[var(--radius-card)] p-5 transition-colors hover:bg-white/80 sm:px-7">
-                <span>
-                  <span className="block text-[1.125rem] font-medium text-ink group-hover:text-bronze-deep">{page.commonTask}</span>
-                  <span className="mt-1.5 block text-[0.9375rem] text-muted">{page.summary}</span>
-                </span>
-                <ArrowRight size={18} className="shrink-0 text-bronze-deep" aria-hidden="true" />
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <CommonServiceTaskLinks />
       </section>
 
       <nav aria-labelledby="clients-title" className="container-page mt-10 lg:mt-12">
