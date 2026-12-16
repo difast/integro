@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, ArrowUpRight } from "lucide-react";
 import { audiences, principles } from "@/config/content";
-import { audienceLabels } from "@/config/service-details";
+import { audienceLabels, getServiceCatalog } from "@/config/service-details";
 import { companyVideo } from "@/config/video";
 import { articleCategories, getArticles } from "@/lib/articles";
 import { getSiteUrl } from "@/lib/site";
@@ -18,6 +18,7 @@ import { CtaBand } from "@/components/sections/CtaBand";
 import { HeroVisual } from "@/components/sections/HeroVisual";
 import { ProcessSteps } from "@/components/sections/ProcessSteps";
 import { RussiaMap } from "@/components/sections/RussiaMap";
+import { ServiceCards } from "@/components/sections/ServiceCards";
 
 export const metadata: Metadata = {
   alternates: getSiteUrl() ? { canonical: "/" } : undefined,
@@ -29,13 +30,6 @@ const quickActions = [
   { title: "Судебная экспертиза", note: "По определению суда", href: "/uslugi/sudebnaya-ekspertiza" },
   { title: "Экспертные исследования", note: "Заключение специалиста", href: "/uslugi/ekspertnye-issledovaniya" },
   { title: "Какой документ нужен?", note: "Помощник: четыре вопроса", href: "/kakoy-dokument-nuzhen" },
-];
-
-const clientTasks = [
-  { title: "Дефекты ремонта", text: "Проверим качество работ и определим, какие недостатки нужно устранить.", href: "/uslugi/stroitelno-tehnicheskaya-ekspertiza#situatsii" },
-  { title: "Спор с подрядчиком по объёму и стоимости работ", text: "Сверим смету, акты и то, что выполнено на объекте.", href: "/uslugi#proverka-raschetov" },
-  { title: "Повреждения после залива или пожара", text: "Исследуем повреждения и обоснуем объём восстановительных работ.", href: "/uslugi#dosudebnaya-pretenziya" },
-  { title: "Спорное заключение эксперта", text: "Проверим исходные данные, методику и обоснованность выводов.", href: "/uslugi#retsenzirovanie" },
 ];
 
 export default function HomePage() {
@@ -118,37 +112,12 @@ export default function HomePage() {
       </section>
 
       <section aria-labelledby="services-title" className="container-page mt-20 lg:mt-28">
-        <div className="grid gap-10 lg:grid-cols-12 lg:gap-8">
-          <div className="lg:col-span-4">
-            <div className="lg:sticky lg:top-10">
-              <SectionHead
-                id="services-title"
-                eyebrow="Услуги"
-                title="С какими задачами помогаем"
-              />
-              <ButtonLink href="/uslugi#napravleniya" variant="outline" className="mt-8">
-                Все услуги
-                <ArrowRight aria-hidden="true" className="h-4 w-4" />
-              </ButtonLink>
-            </div>
-          </div>
-          <ul className="grid gap-4 sm:grid-cols-2 lg:col-span-8">
-            {clientTasks.map((task) => (
-              <li key={task.href}>
-                <Link
-                  href={task.href}
-                  className="group flex h-full items-start justify-between gap-4 rounded-[var(--radius-card)] bg-white p-6 transition-shadow hover:shadow-[0_18px_40px_-28px_rgba(38,55,70,0.5)]"
-                >
-                  <div>
-                    <h3 className="text-[1.125rem] leading-snug sm:text-[1.25rem]">{task.title}</h3>
-                    <p className="mt-2 text-[0.9375rem] leading-relaxed text-muted">{task.text}</p>
-                  </div>
-                  <ArrowRight aria-hidden="true" className="mt-1 h-5 w-5 shrink-0 text-bronze-deep" />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </div>
+        <SectionHead id="services-title" title="Услуги" />
+        <ServiceCards services={getServiceCatalog()} />
+        <ButtonLink href="/uslugi#napravleniya" variant="outline" className="mt-6">
+          Перейти в каталог
+          <ArrowRight aria-hidden="true" className="h-4 w-4" />
+        </ButtonLink>
       </section>
 
       <div className="mt-20 lg:mt-28">

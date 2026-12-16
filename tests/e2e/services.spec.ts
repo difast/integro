@@ -311,7 +311,7 @@ test("старый параметр услуги исчезает из адре�
   await expect(page.locator('[id*="ocenka"]')).toHaveCount(0);
 });
 
-test("каталог услуг: семь подкатегорий, выбор аудитории и мобильная навигация", async ({ page }) => {
+test("каталог услуг: две колонки, выбор аудитории и мобильная навигация", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/uslugi?dlya=sud");
   const desktopNav = page.getByRole("navigation", { name: "Основная навигация" });
@@ -321,8 +321,10 @@ test("каталог услуг: семь подкатегорий, выбор �
   const court = catalog.getByRole("article").filter({ has: page.getByRole("heading", { name: "Судебная экспертиза", exact: true }) });
   const research = catalog.getByRole("article").filter({ has: page.getByRole("heading", { name: "Экспертные исследования", exact: true }) });
   await expect(catalog.getByRole("button", { name: "Судам и сторонам процесса" })).toHaveAttribute("aria-pressed", "true");
-  await expect(court.getByRole("heading", { level: 4 })).toHaveCount(3);
-  await expect(research.getByRole("heading", { level: 4 })).toHaveCount(4);
+  await expect(court.getByRole("heading", { level: 4 })).toHaveCount(5);
+  await expect(research.getByRole("heading", { level: 4 })).toHaveCount(9);
+  const subcategories = await catalog.getByRole("heading", { level: 4 }).allTextContents();
+  expect(subcategories.join(" ")).not.toMatch(/геодези|геотехническ|ультразвуков|аварийност/i);
   await expect(court.getByText("Подходит выбранной аудитории")).toBeVisible();
   await expect(research.getByText("Подходит выбранной аудитории")).toHaveCount(0);
   expect((await court.boundingBox())!.x).toBeLessThan((await research.boundingBox())!.x);
@@ -346,19 +348,40 @@ test("каталог услуг: семь подкатегорий, выбор �
   await expect(mobileFilter).toHaveValue("sud");
   await mobileFilter.selectOption("chastnym");
   await expect(research.getByText("Подходит выбранной аудитории")).toBeVisible();
-  await expect(catalog.getByRole("heading", { level: 4 })).toHaveCount(7);
+  await expect(catalog.getByRole("heading", { level: 4 })).toHaveCount(14);
   expect((await court.boundingBox())!.x).toBe((await research.boundingBox())!.x);
   await mobileFilter.selectOption("all");
   await catalog.getByRole("link", { name: "Подробнее: Судебная экспертиза" }).click();
   await expect(page).toHaveURL(/\/uslugi\/sudebnaya-ekspertiza$/);
 
   await page.goto("/");
-  const tasks = page.getByRole("region", { name: "С какими задачами помогаем" });
-  await expect(tasks.getByRole("heading", { level: 3 })).toHaveCount(4);
-  const review = tasks.getByRole("link", { name: /Спорное заключение эксперта/ });
-  await review.click();
-  await expect(page).toHaveURL(/\/uslugi#retsenzirovanie$/);
-  await expect(page.locator("#retsenzirovanie")).toBeVisible();
+  const homeCatalog = page.getByRole("region", { name: "Услуги", exact: true });
+  expect(await homeCatalog.getByRole("heading", { level: 4 }).allTextContents()).toEqual(subcategories);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const homeCards = homeCatalog.getByRole("article");
+  expect((await homeCards.first().boundingBox())!.x).toBeLessThan((await homeCards.last().boundingBox())!.x);
+  await homeCatalog.getByRole("link", { name: "Перейти в каталог" }).click();
+  await expect(page).toHaveURL(/\/uslugi#napravleniya$/);
+});
+
+test("уведомление о cookie появляется слева при первом посещении", async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, viewport: { width: 1280, height: 800 } });
+  try {
+    const page = await context.newPage();
+    await page.goto("/");
+    const notice = page.getByRole("region", { name: "Уведомление о файлах cookie" });
+    await expect(notice).toBeVisible();
+    expect((await notice.boundingBox())!.x).toBeLessThan(32);
+    await page.setViewportSize({ width: 360, height: 740 });
+    const mobile = (await notice.boundingBox())!;
+    expect(mobile.x).toBeLessThan(20);
+    expect(mobile.x + mobile.width).toBeLessThanOrEqual(360);
+    await notice.getByRole("button", { name: "Понятно" }).click();
+    await page.reload();
+    await expect(notice).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
 });
 
 test("страницы услуг: переходы к материалам и вопросам не скрываются под мобильным меню", async ({ page }) => {

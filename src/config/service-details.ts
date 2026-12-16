@@ -7,6 +7,8 @@
  * примеры, когда документ может понадобиться.
  */
 
+import { services } from "./services";
+
 export type AudienceKey = "chastnym" | "organizaciyam" | "sud";
 
 export const audienceLabels: Record<AudienceKey, string> = {
@@ -37,6 +39,8 @@ export const serviceDetails: Record<string, ServiceDetails> = {
     audiences: ["sud"],
     catalog: [
       { id: "stroitelno-tehnicheskaya", title: "Строительно-техническая экспертиза", text: "Проверяем качество и объём работ, изучаем дефекты и причины повреждений." },
+      { id: "sudebnaya-ekspertiza-remonta", title: "Судебная экспертиза ремонта квартиры или дома", text: "По вопросам суда исследуем дефекты ремонта, соответствие работ договору и варианты устранения недостатков." },
+      { id: "sudebnaya-ekspertiza-konstruktsiy", title: "Судебная экспертиза зданий и конструкций", text: "Исследуем повреждения конструкций и устанавливаем их причины в пределах вопросов суда." },
       { id: "stoimostnaya", title: "Оценочная (стоимостная) экспертиза", text: "Обосновываем стоимость строительных объектов, работ и восстановления недвижимости." },
       { id: "tovarovedcheskaya", title: "Товароведческая экспертиза", text: "Исследуем качество, состояние и дефекты товаров разных категорий." },
     ],
@@ -95,6 +99,11 @@ export const serviceDetails: Record<string, ServiceDetails> = {
     audiences: ["chastnym", "organizaciyam"],
     catalog: [
       { id: "dosudebnaya-pretenziya", title: "Обоснование требований в досудебной претензии", text: "Фиксируем дефекты ремонта или повреждения после залива и пожара, определяем объём восстановления." },
+      { id: "ekspertiza-remonta-kvartiry", title: "Экспертиза ремонта квартиры", text: "Фиксируем дефекты отделки, проверяем качество и соответствие работ договору." },
+      { id: "ekspertiza-remonta-doma", title: "Экспертиза ремонта частных и многоквартирных домов", text: "Изучаем качество работ и дефекты на участках дома, указанных заказчиком." },
+      { id: "obsledovanie-konstruktsiy", title: "Обследование строительных конструкций", text: "Исследуем трещины и другие повреждения стен, перекрытий и фундаментов в объёме согласованной задачи." },
+      { id: "proverka-smet", title: "Проверка сметной документации", text: "Сверяем перечень, объёмы и стоимость работ в смете с договором, актами и фактическим выполнением." },
+      { id: "sootvetstvie-proektu", title: "Проверка соответствия работ проекту", text: "Сопоставляем выполненные работы с предоставленными чертежами и технической документацией." },
       { id: "proverka-raschetov", title: "Проверка расчётов и выводов другой стороны", text: "Сверяем смету и акты с фактически выполненными работами, проверяем, чем обоснованы выводы." },
       { id: "retsenzirovanie", title: "Рецензирование отчётов об оценке и заключений экспертов", text: "Проверяем исходные данные, методику и обоснованность выводов." },
       { id: "podgotovka-k-sudu", title: "Подготовка позиции к судебному процессу", text: "Разбираем материалы спора и помогаем сформулировать вопросы эксперту." },
@@ -140,3 +149,20 @@ export const serviceDetails: Record<string, ServiceDetails> = {
 export function getServiceDetails(slug: string): ServiceDetails | undefined {
   return serviceDetails[slug];
 }
+
+export function getServiceCatalog() {
+  return services.map((service) => {
+    const details = serviceDetails[service.slug]!;
+    return {
+      slug: service.slug,
+      title: service.title,
+      summary: service.summary,
+      startsWith: details.startsWith,
+      resultTitle: service.result.title,
+      audiences: details.audiences,
+      catalog: details.catalog,
+    };
+  });
+}
+
+export type CatalogService = ReturnType<typeof getServiceCatalog>[number];

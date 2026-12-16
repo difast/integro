@@ -30,7 +30,7 @@ function subscribe(callback: () => void) {
   };
 }
 
-/** Принято ли уведомление (для элементов в том же углу экрана, например кнопки онлайн-чата). */
+/** Принято ли уведомление о файлах cookie. */
 export function useCookieNoticeAccepted(): boolean {
   return useSyncExternalStore(subscribe, readAccepted, () => true);
 }
@@ -55,7 +55,7 @@ export function CookieNotice() {
     <div
       role="region"
       aria-label="Уведомление о файлах cookie"
-      className="fixed inset-x-3 bottom-3 z-50 sm:inset-x-auto sm:right-5 sm:bottom-5 sm:max-w-[380px]"
+      className="fixed bottom-3 left-3 z-50 w-[calc(100%_-_1.5rem)] max-w-[380px] sm:bottom-5 sm:left-5"
     >
       <div className="flex flex-col gap-4 rounded-[var(--radius-card)] border border-line bg-white p-4 shadow-[0_20px_50px_-24px_rgba(38,55,70,0.45)] sm:p-5">
         <p className="text-[0.8125rem] leading-relaxed text-body">

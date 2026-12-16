@@ -3,12 +3,12 @@ import { Suspense } from "react";
 import { ArrowDown, ArrowRight } from "lucide-react";
 import { clientLinks } from "@/config/content";
 import { servicePages } from "@/config/service-pages";
-import { audienceLabels, getServiceDetails, type AudienceKey } from "@/config/service-details";
-import { services } from "@/config/services";
+import { audienceLabels, getServiceCatalog, type AudienceKey } from "@/config/service-details";
 import { pageMetadata } from "@/lib/metadata";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { CtaBand } from "@/components/sections/CtaBand";
-import { ServiceCards, ServicesBrowser } from "@/components/sections/ServicesBrowser";
+import { ServiceCards } from "@/components/sections/ServiceCards";
+import { ServicesBrowser } from "@/components/sections/ServicesBrowser";
 import { ButtonLink, buttonClass } from "@/components/ui/Button";
 import { SectionHead } from "@/components/ui/SectionHead";
 
@@ -20,18 +20,7 @@ export const metadata = pageMetadata({
 });
 
 export default function ServicesPage() {
-  const items = services.map((service) => {
-    const details = getServiceDetails(service.slug)!;
-    return {
-      slug: service.slug,
-      title: service.title,
-      summary: service.summary,
-      startsWith: details.startsWith,
-      resultTitle: service.result.title,
-      audiences: details.audiences,
-      catalog: details.catalog,
-    };
-  });
+  const items = getServiceCatalog();
   const audiences = (Object.keys(audienceLabels) as AudienceKey[]).map((key) => ({ key, label: audienceLabels[key] }));
 
   return (
