@@ -1,5 +1,6 @@
 import { company } from "@/config/company";
 import { mainNav } from "@/config/content";
+import { services } from "@/config/services";
 import { audienceLabels, type AudienceKey } from "@/config/service-details";
 import { phoneHref } from "@/lib/site";
 import { RequestButton } from "@/components/request/RequestButton";
@@ -14,6 +15,7 @@ import { DesktopNav, MobileMenu } from "./HeaderNav";
  */
 export function SiteHeader() {
   const { phone, email, workingHours } = company.contacts;
+  const serviceLinks = services.map(({ title, slug }) => ({ label: title, href: `/uslugi/${slug}` }));
   const audiences = (Object.keys(audienceLabels) as AudienceKey[]).map((key) => ({
     label: audienceLabels[key],
     href: `/uslugi?dlya=${key}`,
@@ -42,6 +44,7 @@ export function SiteHeader() {
           </div>
           <MobileMenu
             items={mainNav}
+            serviceLinks={serviceLinks}
             audiences={audiences}
             phone={phone}
             email={email}
@@ -52,7 +55,7 @@ export function SiteHeader() {
       </div>
       <div className="hidden border-t border-line lg:block">
         <div className="container-page flex h-[56px] items-stretch justify-between gap-6">
-          <DesktopNav items={mainNav} />
+          <DesktopNav items={mainNav} serviceLinks={serviceLinks} />
           {workingHours ? (
             <p className="hidden max-w-[17rem] items-center gap-2 text-[0.8125rem] leading-tight text-muted xl:flex">
               <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-bronze" />

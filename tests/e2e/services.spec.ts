@@ -319,6 +319,41 @@ test("старый параметр услуги исчезает из адре�
   await expect(page.locator('[id*="ocenka"]')).toHaveCount(0);
 });
 
+test("переходы к двум категориям услуг из шапки и заголовков каталога", async ({ page }) => {
+  const categories = getServiceCatalog();
+  await page.setViewportSize({ width: 1024, height: 800 });
+  await page.goto("/kontakty");
+  const desktopNav = page.getByRole("navigation", { name: "Основная навигация" });
+  await expect(desktopNav.getByRole("link", { name: "Услуги", exact: true })).toHaveAttribute("href", "/uslugi");
+  await desktopNav.getByLabel("Категории услуг", { exact: true }).click();
+  for (const category of categories) {
+    await expect(desktopNav.getByRole("link", { name: category.title, exact: true })).toHaveAttribute("href", `/uslugi/${category.slug}`);
+  }
+  await desktopNav.getByRole("link", { name: "Судебная экспертиза", exact: true }).focus();
+  await page.keyboard.press("Escape");
+  await expect(desktopNav.getByRole("link", { name: "Судебная экспертиза", exact: true })).toBeHidden();
+  await expect(desktopNav.getByLabel("Категории услуг", { exact: true })).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1025);
+
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.getByRole("button", { name: "Открыть меню" }).click();
+  const mobileNav = page.getByRole("navigation", { name: "Мобильная навигация" });
+  for (const category of categories) {
+    await expect(mobileNav.getByRole("link", { name: category.title, exact: true })).toHaveAttribute("href", `/uslugi/${category.slug}`);
+  }
+  await mobileNav.getByRole("link", { name: "Экспертные исследования", exact: true }).click();
+  await expect(page).toHaveURL(/\/uslugi\/ekspertnye-issledovaniya$/);
+  await expect(mobileNav).toBeHidden();
+
+  for (const path of ["/", "/uslugi"]) {
+    await page.goto(path);
+    for (const category of categories) {
+      const heading = page.getByRole("heading", { level: 3, name: category.title, exact: true });
+      await expect(heading.getByRole("link")).toHaveAttribute("href", `/uslugi/${category.slug}`);
+    }
+  }
+});
+
 test("каталог услуг: две колонки, выбор аудитории и мобильная навигация", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/uslugi?dlya=sud");

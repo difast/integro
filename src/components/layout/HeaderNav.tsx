@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useId, useState } from "react";
-import { Menu, X } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import { ChevronDown, Menu, X } from "lucide-react";
 import type { NavItem } from "@/config/content";
 import { RequestTrigger } from "@/components/request/RequestModal";
 import { MessengerLinks, type MessengerItem } from "@/components/ui/MessengerLinks";
@@ -12,8 +12,28 @@ function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-export function DesktopNav({ items }: { items: NavItem[] }) {
+function ServiceLinks({ items, pathname, onNavigate }: { items: NavItem[]; pathname: string; onNavigate?: () => void }) {
+  return (
+    <ul>
+      {items.map((item) => (
+        <li key={item.href}>
+          <Link
+            href={item.href}
+            aria-current={pathname === item.href ? "page" : undefined}
+            onClick={onNavigate}
+            className="flex min-h-11 items-center rounded-[var(--radius-control)] px-3 py-2 text-[0.9375rem] text-body hover:bg-mist hover:text-ink aria-[current=page]:font-medium aria-[current=page]:text-bronze-deep"
+          >
+            {item.label}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function DesktopNav({ items, serviceLinks }: { items: NavItem[]; serviceLinks: NavItem[] }) {
   const pathname = usePathname();
+  const serviceMenu = useRef<HTMLDetailsElement>(null);
 
   return (
     <nav aria-label="Основная навигация" className="h-full">
@@ -24,13 +44,47 @@ export function DesktopNav({ items }: { items: NavItem[] }) {
             <li key={item.href} className="flex">
               <Link
                 href={item.href}
-                aria-current={active ? "page" : undefined}
+                aria-current={pathname === item.href ? "page" : undefined}
                 className={`relative flex items-center text-[0.9375rem] whitespace-nowrap transition-colors xl:text-[1rem] after:absolute after:inset-x-0 after:-bottom-px after:h-[2px] after:transition-colors ${
                   active ? "font-medium text-ink after:bg-bronze" : "text-body after:bg-transparent hover:text-ink hover:after:bg-line-strong"
                 }`}
               >
                 {item.label}
               </Link>
+              {item.href === "/uslugi" ? (
+                <details
+                  ref={serviceMenu}
+                  className="group relative h-full"
+                  onBlur={(event) => {
+                    if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape" && event.currentTarget.open) {
+                      event.currentTarget.querySelector("summary")?.focus();
+                      event.currentTarget.open = false;
+                    }
+                  }}
+                >
+                  <summary
+                    aria-label="Категории услуг"
+                    className="flex h-full w-8 cursor-pointer list-none items-center justify-center text-muted hover:text-ink [&::-webkit-details-marker]:hidden"
+                  >
+                    <ChevronDown aria-hidden="true" className="h-4 w-4 transition-transform group-open:rotate-180" />
+                  </summary>
+                  <div className="absolute top-full z-50 w-64 rounded-[var(--radius-control)] border border-line bg-white p-1 shadow-lg">
+                    <ServiceLinks
+                      items={serviceLinks}
+                      pathname={pathname}
+                      onNavigate={() => {
+                        if (serviceMenu.current) {
+                          serviceMenu.current.querySelector("summary")?.focus();
+                          serviceMenu.current.open = false;
+                        }
+                      }}
+                    />
+                  </div>
+                </details>
+              ) : null}
             </li>
           );
         })}
@@ -41,6 +95,7 @@ export function DesktopNav({ items }: { items: NavItem[] }) {
 
 type MobileMenuProps = {
   items: NavItem[];
+  serviceLinks: NavItem[];
   audiences: NavItem[];
   phone: string | null;
   email: string | null;
@@ -48,7 +103,7 @@ type MobileMenuProps = {
   messengers: MessengerItem[];
 };
 
-export function MobileMenu({ items, audiences, phone, email, workingHours, messengers }: MobileMenuProps) {
+export function MobileMenu({ items, serviceLinks, audiences, phone, email, workingHours, messengers }: MobileMenuProps) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
   const panelId = useId();
@@ -106,11 +161,16 @@ export function MobileMenu({ items, audiences, phone, email, workingHours, messe
               <li key={item.href}>
                 <Link
                   href={item.href}
-                  aria-current={isActive(pathname, item.href) ? "page" : undefined}
+                  aria-current={pathname === item.href ? "page" : undefined}
                   className={linkClass}
                 >
                   {item.label}
                 </Link>
+                {item.href === "/uslugi" ? (
+                  <div className="-mt-2 mb-2 ml-1 border-l border-line pl-2">
+                    <ServiceLinks items={serviceLinks} pathname={pathname} onNavigate={() => setOpen(false)} />
+                  </div>
+                ) : null}
               </li>
             ))}
           </ul>
