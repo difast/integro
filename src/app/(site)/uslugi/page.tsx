@@ -29,6 +29,7 @@ export default function ServicesPage() {
       startsWith: details.startsWith,
       resultTitle: service.result.title,
       audiences: details.audiences,
+      catalog: details.catalog,
     };
   });
   const audiences = (Object.keys(audienceLabels) as AudienceKey[]).map((key) => ({ key, label: audienceLabels[key] }));
@@ -43,7 +44,7 @@ export default function ServicesPage() {
       >
         <div className="mt-6 flex flex-wrap items-center gap-3">
           <a href="#napravleniya" className={buttonClass("primary", "min-h-11 px-4 py-2.5")}>
-            Сравнить услуги <ArrowDown size={16} aria-hidden="true" />
+            Смотреть все услуги <ArrowDown size={16} aria-hidden="true" />
           </a>
           <ButtonLink href="/kakoy-dokument-nuzhen" variant="outline" className="min-h-11 px-4 py-2.5">
             Какой документ мне нужен?
@@ -52,7 +53,7 @@ export default function ServicesPage() {
       </PageHeader>
 
       <section id="napravleniya" aria-labelledby="dir-title" className="container-page mt-10 scroll-mt-24 lg:mt-12 lg:scroll-mt-8">
-        <SectionHead id="dir-title" title="Выберите направление" />
+        <SectionHead id="dir-title" title="Каталог услуг" />
         <div className="mt-3">
           <Suspense fallback={<ServiceCards services={items} />}>
             <ServicesBrowser services={items} audiences={audiences} />
