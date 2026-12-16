@@ -18,7 +18,6 @@ import { CtaBand } from "@/components/sections/CtaBand";
 import { HeroVisual } from "@/components/sections/HeroVisual";
 import { ProcessSteps } from "@/components/sections/ProcessSteps";
 import { RussiaMap } from "@/components/sections/RussiaMap";
-import { CommonServiceTaskLinks } from "@/components/sections/CommonServiceTaskLinks";
 import { ServiceCards } from "@/components/sections/ServiceCards";
 
 export const metadata: Metadata = {
@@ -119,10 +118,6 @@ export default function HomePage() {
           Перейти в каталог
           <ArrowRight aria-hidden="true" className="h-4 w-4" />
         </ButtonLink>
-        <section aria-labelledby="home-tasks-title" className="mt-10 lg:mt-12">
-          <h3 id="home-tasks-title" className="text-2xl font-medium leading-snug">Частые задачи</h3>
-          <CommonServiceTaskLinks />
-        </section>
       </section>
 
       <div className="mt-20 lg:mt-28">

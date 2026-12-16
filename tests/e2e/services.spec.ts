@@ -413,8 +413,7 @@ test("каталог услуг: две колонки, выбор аудито�
   expect(await homeCatalog.getByRole("heading", { level: 4 }).allTextContents()).toEqual(subcategories);
   expect(await homeCatalog.locator("h4 a").evaluateAll((links) => links.map((link) => link.getAttribute("href")))).toEqual(serviceLinks);
   await expect(homeCatalog.locator("li:has(> h4) > p")).toHaveCount(0);
-  const homeTasks = homeCatalog.getByRole("region", { name: "Частые задачи" });
-  expect(await homeTasks.getByRole("link").evaluateAll((links) => links.map((link) => link.getAttribute("href")))).toEqual(taskLinks);
+  await expect(page.getByRole("heading", { name: "Частые задачи", exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(361);
   await page.setViewportSize({ width: 1280, height: 800 });
   const homeCards = homeCatalog.getByRole("article");
