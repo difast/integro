@@ -556,7 +556,6 @@ export function WebChatWidget({ workingHours, policyHref, launcherVisible, initi
           >
             {automated ? (
               <div className="mb-2 flex gap-2 text-sm font-medium">
-                <Link href="/kontakty#zayavka" onClick={() => setMode("closed")} className="inline-flex min-h-11 flex-1 items-center justify-center rounded-[var(--radius-control)] border border-line px-2 text-center text-bronze-deep hover:bg-mist">Форма заявки</Link>
                 <Link href="/kontakty" onClick={() => setMode("closed")} className="inline-flex min-h-11 flex-1 items-center justify-center rounded-[var(--radius-control)] border border-line px-2 text-center text-bronze-deep hover:bg-mist">Контакты</Link>
               </div>
             ) : null}
