@@ -80,10 +80,20 @@ test("посетитель пишет, оператор отвечает: «пе
   // Оператор видит новый диалог в разделе «Веб-чат» без ручного обновления.
   const admin = await adminPage(browser, baseURL!);
   await admin.getByRole("link", { name: "Веб-чат" }).click();
+  await admin.getByRole("link", { name: /Очередь ответов/ }).click();
+  await expect(admin).toHaveURL(/filter=needs_reply$/);
+  await admin.getByLabel("Поиск по диалогам").fill("для наследства");
+  await admin.getByRole("button", { name: "Найти", exact: true }).click();
+  await expect(admin.getByRole("region", { name: "Список диалогов" })).toContainText("Найдено: 1");
   const item = admin.locator(`a[href="/admin/obrashcheniya/${clientId}"]`);
   await expect(item).toContainText("Нужна оценка квартиры");
   await expect(item).toContainText("Нужен ответ");
   await expect(item.locator("[title='Непрочитанные сообщения']")).toHaveText("1");
+  const viewport = admin.viewportSize()!;
+  await admin.setViewportSize({ width: 360, height: 740 });
+  await expect(item).toBeVisible();
+  expect(await admin.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  await admin.setViewportSize(viewport);
   await item.click();
   await expect(admin.getByText("Нужна оценка квартиры").first()).toBeVisible();
 

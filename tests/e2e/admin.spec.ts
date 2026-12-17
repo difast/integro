@@ -299,6 +299,13 @@ test("переходы в мессенджеры учитываются и ви�
   await expect(page.getByTestId("clicks-total")).toHaveText("2");
   await expect(page.getByTestId("clicks-whatsapp")).toHaveText("1");
   await expect(page.getByTestId("clicks-telegram")).toHaveText("1");
+  const trend = page.getByRole("region", { name: "Динамика по дням" });
+  await expect(trend).toContainText("Максимум за день");
+  await trend.getByText("Показать данные по дням").click();
+  await expect(trend.getByRole("row", { name: /\d{2}\.\d{2}\.\d{4}/ }).first()).toBeVisible();
+  await page.getByRole("navigation", { name: "Период", exact: true }).getByRole("link", { name: "7 дней" }).click();
+  await expect(page).toHaveURL(/period=7$/);
+  await expect(page.getByTestId("clicks-total")).toHaveText("2");
   await expect(page.getByRole("row", { name: /Подвал сайта/ })).toContainText("1");
   await expect(page.getByRole("link", { name: "/kontakty" })).toBeVisible();
 

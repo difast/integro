@@ -385,7 +385,14 @@ export default async function AdminChatDialogPage({ params, searchParams }: Prop
         {visitorOnline ? <span className="text-[0.8125rem] font-medium text-success">● посетитель в чате</span> : null}
       </div>
 
-      {!fromWebChat ? (
+      {fromWebChat ? (
+        <nav aria-label="Разделы диалога" className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm">
+          <a href="#reply-section" className="text-link">Ответить</a>
+          <a href="#dialog-controls" className="text-link">Управление</a>
+          <a href="#requests" className="text-link">Заявки</a>
+          <a href="#notes-section" className="text-link">Заметки</a>
+        </nav>
+      ) : (
         <nav aria-label="Разделы диалога" className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
           {client.phone ? (
             <a href={`tel:${client.phone.replace(/[^\d+]/g, "")}`} className="inline-flex items-center gap-2 text-link">
@@ -396,7 +403,7 @@ export default async function AdminChatDialogPage({ params, searchParams }: Prop
           <a href="#requests" className="text-link">К заявкам</a>
           <a href="#notes-section" className="text-link">К заметкам</a>
         </nav>
-      ) : null}
+      )}
 
       <div className={`${fromWebChat ? "mt-8" : "mt-5"} grid gap-4 lg:grid-cols-12`}>
         {/* Переписка и ответ — одно окно: история прокручивается внутри, поле ответа всегда под ней.
@@ -404,7 +411,7 @@ export default async function AdminChatDialogPage({ params, searchParams }: Prop
         <div className={`min-w-0 lg:col-span-7 lg:sticky lg:self-start ${fromWebChat ? "lg:top-4" : "lg:top-[calc(var(--crm-header-height)+1rem)]"}`}>
           <section
             aria-labelledby="dialog"
-            className="flex flex-col overflow-hidden rounded-[var(--radius-card)] bg-white lg:h-[calc(100vh-18rem)] lg:min-h-[420px]"
+            className="crm-panel flex flex-col overflow-hidden lg:h-[calc(100vh-18rem)] lg:min-h-[420px]"
           >
             <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-5">
               <h2 id="dialog" className="text-[0.875rem] font-medium text-muted">
@@ -512,9 +519,9 @@ export default async function AdminChatDialogPage({ params, searchParams }: Prop
             ) : null}
           </Section>
           {!fromWebChat ? <>{clientDetails}{linkedClients}</> : null}
-          <Section id="delete" title="Удаление" collapse={!fromWebChat}>
+          <Section id="delete" title="Удаление" collapse>
             <p className="mb-4 text-[0.875rem] text-muted">
-              По требованию клиента или по истечении срока хранения. Переписка в самом {label} при этом не удаляется.
+              По требованию клиента или по истечении срока хранения. {web ? "Карточка и переписка удаляются из CRM." : `Переписка в самом ${label} при этом не удаляется.`}
             </p>
             <DeleteClient clientId={client.id} />
           </Section>

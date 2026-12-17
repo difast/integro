@@ -50,7 +50,7 @@ test("новые разделы и API закрыты без входа", async 
     const response = await request.post(path, { headers: { origin: "http://localhost:3201" }, data: {} });
     expect([401, 403], path).toContain(response.status());
   }
-  for (const path of ["/admin/analitika", "/admin/analitika/prichiny", "/admin/ispolniteli", "/admin/uvedomleniya", "/admin/uvedomleniya/nastroyki", "/admin/sistema", "/admin/sistema/zhurnal", "/admin/zayavki/novaya"]) {
+  for (const path of ["/admin/analitika", "/admin/analitika/prichiny", "/admin/ispolniteli", "/admin/uvedomleniya", "/admin/uvedomleniya/nastroyki", "/admin/veb-chat", "/admin/sistema", "/admin/sistema/zhurnal", "/admin/zayavki/novaya"]) {
     await page.goto(path);
     await expect(page, path).toHaveURL(/\/admin\/vhod$/);
   }
@@ -119,7 +119,14 @@ test("заявка с сайта появляется в центре уведо
   await expect(page.getByRole("button", { name: /Уведомления: непрочитанных 1/ })).toBeVisible({ timeout: 25_000 });
   await page.goto("/admin/uvedomleniya");
   await expect(page.getByText(/Новая заявка/).first()).toBeVisible();
+  await page.getByRole("navigation", { name: "Статус", exact: true }).getByRole("link", { name: "Непрочитанные", exact: true }).click();
+  await page.getByLabel("Тип события").selectOption("request_site");
+  await page.getByRole("button", { name: "Применить", exact: true }).click();
+  await expect(page).toHaveURL(/[?&]type=request_site(?:&|$)/);
+  await expect(page).toHaveURL(/[?&]status=unread(?:&|$)/);
+  await expect(page.getByRole("list", { name: "Список уведомлений" })).toContainText("Новая заявка");
   await page.getByRole("button", { name: "Отметить все прочитанными" }).click();
+  await expect(page.getByText("Уведомлений нет.", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Уведомления", exact: true })).toBeVisible({ timeout: 25_000 });
   const unread = await db.query("SELECT count(*)::int AS n FROM notifications WHERE read_at IS NULL");
   expect(unread.rows[0].n).toBe(0);
@@ -147,7 +154,7 @@ test.describe("мобильная админка 360–390 px", () => {
     await page.keyboard.press("Escape");
     await expect(navigation).toBeHidden();
     await noHorizontalOverflow(page);
-    for (const path of ["/admin/obrashcheniya", "/admin/analitika", "/admin/ispolniteli", "/admin/uvedomleniya", "/admin/uvedomleniya/nastroyki", "/admin/sistema", "/admin/sistema/zhurnal", "/admin/zayavki/novaya", "/admin/statistika"]) {
+    for (const path of ["/admin/obrashcheniya", "/admin/analitika", "/admin/ispolniteli", "/admin/uvedomleniya", "/admin/uvedomleniya/nastroyki", "/admin/veb-chat", "/admin/sistema", "/admin/sistema/zhurnal", "/admin/zayavki/novaya", "/admin/statistika"]) {
       await page.goto(path);
       await noHorizontalOverflow(page);
     }
