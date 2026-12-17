@@ -1,6 +1,6 @@
 import "server-only";
 import { company } from "@/config/company";
-import { servicePages } from "@/config/service-pages";
+import { getServicePage, servicePages } from "@/config/service-pages";
 import { services } from "@/config/services";
 import { selectGigaChatAnswer } from "./gigachat";
 import { recommendWebNeed, understandWebNeed, type NeedContext, type NeedGuidance } from "./needs";
@@ -16,12 +16,29 @@ const helperLink = "[Какой документ нужен](/kakoy-dokument-nuz
 const subjects = [
   { pattern: /строительн|дефект|трещин|качеств.{0,12}ремонт|залил|затоп|протеч/u, slug: "stroitelno-tehnicheskaya-ekspertiza" },
 ];
+const namedServices = [
+  { pattern: /судебн\p{L}* экспертиз\p{L}* ремонт/u, slug: "sudebnaya-ekspertiza-remonta" },
+  { pattern: /судебн\p{L}* экспертиз\p{L}* (?:здани|конструкци)/u, slug: "sudebnaya-ekspertiza-konstruktsiy" },
+  { pattern: /(?:стоимостн|оценочн)\p{L}*[ )]*экспертиз|оценочн\p{L}* \(стоимостн\p{L}*\)/u, slug: "stoimostnaya-ekspertiza" },
+  { pattern: /товароведческ\p{L}* экспертиз/u, slug: "tovarovedcheskaya-ekspertiza" },
+  { pattern: /подготов\p{L}*.{0,18}позиц\p{L}*.{0,22}суд/u, slug: "podgotovka-k-sudu" },
+  { pattern: /обоснов\p{L}*.{0,24}досудебн\p{L}* претензи/u, slug: "dosudebnaya-pretenziya" },
+  { pattern: /рецензи[яюией]|рецензирован/u, slug: "retsenzirovanie" },
+  { pattern: /(?:провер|оспор)\p{L}*.{0,24}(?:расч[её]т|вывод)\p{L}*.{0,32}(?:сторон|оппонент)/u, slug: "proverka-raschetov" },
+  { pattern: /(?:провер|свер)\p{L}*.{0,20}(?:смет|сметн\p{L}* документац)/u, slug: "proverka-smet" },
+  { pattern: /соответств\p{L}*.{0,18}(?:работ\p{L}* )?(?:проект|чертеж)/u, slug: "sootvetstvie-proektu" },
+  { pattern: /обследован\p{L}*.{0,16}конструкци/u, slug: "obsledovanie-konstruktsiy" },
+  { pattern: /экспертиз\p{L}* ремонт\p{L}* квартир/u, slug: "ekspertiza-remonta-kvartiry" },
+  { pattern: /экспертиз\p{L}* ремонт\p{L}*.{0,28}(?:дом|домов)/u, slug: "ekspertiza-remonta-doma" },
+  { pattern: /строительно[-– ]техническ\p{L}* экспертиз/u, slug: "stroitelno-tehnicheskaya-ekspertiza" },
+];
 const appraisalReport = /отч[её]т.{0,10}(?:об оценке|о рыночной стоимости)/u;
 const reviewingDocuments = /реценз|(?:провер|оспор).{0,30}(?:отч[её]т|расч[её]т|заключен)/u;
 const propertyReference = /квартир|недвижимост|помещени|земельн|участок|участк|здани|оборудован|спецтехник|имуществ|актив|(?:^|\s)дом(?:а|е|ом)?(?:\s|[.,!?]|$)/u;
 const servicePriceQuestion = /сколько (?:стоит|будет стоить)|стоимост[ьи].{0,12}(?:услуг[аи]|оценки|экспертизы)|сроки (?:работы|оценки|экспертизы)|цен[ауы].{0,12}услуг/u;
 const priceAnswer = "Стоимость и сроки можно определить после знакомства с задачей и материалами.";
 const factualQuestion = /что такое|чем отлича|какие документ|какие материал|в каком формат|электронн.{0,14}(?:формат|вид|подпис)|выезжа[её]те|как проходит осмотр/u;
+const serviceInformation = /что проверяете|что входит|есть ли|(?:проводите|делаете|выполняете)(?: ли)?\s|расскажите (?:об? |про )/u;
 
 const topics = {
   contact: /контакт|позвон|телефон|связаться|электронн.{0,10}почт|мессендж|ватсап|вотсап|whatsapp|telegram|телеграм|адрес офис/u,
@@ -70,21 +87,24 @@ export function questionForGuidance(guidance: NeedGuidance, pageSlug?: string, a
 
 export function understandWebQuestion(text: string, source?: string | null, previous?: { service: string; page: string; need?: NeedContext; described?: boolean }): WebQuestion {
   const lower = text.toLowerCase();
+  const named = namedServices.find(({ pattern }) => pattern.test(lower));
+  const namedPage = named && getServicePage(named.slug);
   const subject = subjects.find(({ pattern }) => pattern.test(lower));
-  const page = servicePages.find(({ slug }) => slug === subject?.slug);
+  const page = namedPage ?? servicePages.find(({ slug }) => slug === subject?.slug);
   const wantsRequest = topics.request.test(lower);
-  const informational = factualQuestion.test(lower) || (topics.contact.test(lower) && !wantsRequest);
+  const informational = factualQuestion.test(lower) || Boolean(namedPage && serviceInformation.test(lower) && !wantsRequest) ||
+    (topics.contact.test(lower) && !wantsRequest);
   // Сам объект и ссылка, с которой начался чат, ещё не указывают, какой результат нужен.
   const askForGoal = !informational && !previous?.described && Boolean(page || propertyReference.test(lower));
   const isReview = reviewingDocuments.test(lower);
-  if (appraisalReport.test(lower) && !isReview) {
+  if (!isReview && (appraisalReport.test(lower) || (namedPage?.slug === "stoimostnaya-ekspertiza" && /для (?:банк|ипотек|залог|сделк|нотариус)|наследств/u.test(lower)))) {
     return questionForGuidance(recommendWebNeed("market_value"));
   }
-  const guidance = isReview ? undefined : understandWebNeed(lower, previous?.need, askForGoal);
+  const guidance = namedPage || isReview ? undefined : understandWebNeed(lower, previous?.need, askForGoal);
   if (guidance) return questionForGuidance(guidance, page?.slug, servicePriceQuestion.test(lower));
   const directService = /судебн|определени.{0,12}суда/u.test(lower) ? "sudebnaya-ekspertiza"
     : (isReview || /исследован|внесудеб|претензи/u.test(lower)) ? "ekspertnye-issledovaniya" : "";
-  const explicitService = directService || page?.formService || (/экспертиз|товаровед/u.test(lower) ? "sudebnaya-ekspertiza" : "");
+  const explicitService = namedPage?.formService || directService || page?.formService || (/экспертиз|товаровед/u.test(lower) ? "sudebnaya-ekspertiza" : "");
   const sourcePage = servicePages.find(({ slug }) => slug === previous?.page || source === `/uslugi/${slug}`);
   const service = services.find(({ slug }) => slug === (explicitService || previous?.service || sourcePage?.formService || source?.split("/")[2]));
   const relevantPage = [page, sourcePage].find((candidate) => candidate && (
@@ -100,7 +120,7 @@ export function understandWebQuestion(text: string, source?: string | null, prev
   if (!text) {
     return { service: "", page: "", link, relevant: false, wantsRequest: false, hasDetails: false, isQuestion: false, fallback, choices };
   }
-  if (topics.price.test(lower)) {
+  if (namedPage ? servicePriceQuestion.test(lower) || /сколько|^цен[ауы]\s|как долго|за какое время/u.test(lower) : topics.price.test(lower)) {
     fallback = `${priceAnswer} Я помогу передать ваш вопрос специалистам в заявке.`;
     if (!service && !page) link = processLink;
   } else if (topics.contact.test(lower) && !wantsRequest) {
@@ -114,6 +134,9 @@ export function understandWebQuestion(text: string, source?: string | null, prev
     if (!service) link = processLink;
   } else if (/(?:какие|какой перечень).{0,12}(?:документ|материал)/u.test(lower) && relevantPage) {
     choices.documents = `Обычно пригодятся следующие материалы: ${relevantPage.documents.items.slice(0, 3).join("; ")}. Список уточняется по задаче.`;
+  } else if (namedPage && service) {
+    const basis = namedPage.parent === "sudebnaya-ekspertiza" ? " Судебную экспертизу назначает суд." : "";
+    choices.service = `${namedPage.shortTitle}. ${namedPage.summary}${basis}`;
   } else if (topics.report.test(lower) && isQuestion && !hasDetails) {
     choices.report = "Судебный эксперт готовит заключение по определению суда. Для исследования по обращению заказчика оформляется заключение специалиста.";
     if (!service) link = helperLink;
@@ -134,7 +157,7 @@ export function understandWebQuestion(text: string, source?: string | null, prev
   } else {
     link = "";
   }
-  if (!informational && Object.keys(choices).length && service) {
+  if (!namedPage && !informational && Object.keys(choices).length && service) {
     choices.result = service.result.text;
   }
   return {
@@ -158,6 +181,7 @@ export async function answerWebQuestion(question: WebQuestion): Promise<string> 
       const context = [
         question.signal && `Ситуация: ${question.signal}.`,
         question.service && `Подходящее направление подтверждено по описанию задачи: ${question.service}.`,
+        question.page && `Страница по теме обращения: /uslugi/${question.page}.`,
         question.clarification ? "Цель клиента ещё не ясна. Сначала запросите уточнение." : "",
         `Допустимые варианты: ${Object.keys(question.choices).join(", ")}. Основной вариант: ${entries[0]![0]}.`,
       ].filter(Boolean).join("\n");

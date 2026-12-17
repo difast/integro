@@ -4,6 +4,7 @@ import type { NeedContext } from "./needs";
 import type { ContextualQuestion } from "./context";
 
 export const webLeadConfirm = "Отправить заявку";
+export const webLeadReview = "Проверьте заявку перед отправкой.\nЗадача:";
 
 export type WebLead = {
   name: string;
@@ -94,6 +95,6 @@ export function advanceWebLead(
 
   const note = waitingForGoal ? "Прежде чем оформить заявку, уточните, какой результат вам нужен."
     : draft.step === "task" ? taskNotes[draft.service] ?? defaultTaskNote : draft.step === "contact" ? contactNote
-    : `Проверьте заявку перед отправкой.\nЗадача: ${draft.message}\nКонтакт: ${[draft.name, draft.phone, draft.email].filter(Boolean).join(", ")}\n\nЧтобы передать заявку в «Интегро», нажмите «${webLeadConfirm}» или напишите «Да». Если нужно, пришлите уточнение.`;
+    : `${webLeadReview} ${draft.message}\nКонтакт: ${[draft.name, draft.phone, draft.email].filter(Boolean).join(", ")}\n\nЧтобы передать заявку, нажмите «${webLeadConfirm}» или напишите «Да». Если нужно, пришлите уточнение.`;
   return { draft, text: [answer, note].filter(Boolean).join("\n\n") };
 }

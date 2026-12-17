@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AlertCircle, ArrowDown, Check, Clock, Loader2, RotateCw, Send, X } from "lucide-react";
 import { WebChatLauncher } from "./WebChatLauncher";
-import { webLeadConfirm } from "@/lib/webchat/lead";
+import { webLeadConfirm, webLeadReview } from "@/lib/webchat/lead";
 
 /**
  * Онлайн-чат на сайте. Сервер сообщает, отвечает ли «Анастасия» автоматически.
@@ -97,6 +97,10 @@ export function WebChatWidget({ workingHours, policyHref, launcherVisible, initi
   const [loading, setLoading] = useState(initiallyOpen);
   const [newBelow, setNewBelow] = useState(false);
   const showConsentNotice = hasDialog !== true;
+  const confirmationId = automated && canSubmit && messages.findLast(
+    (message) => message.from === "consultant" && message.text.includes(webLeadReview),
+  )?.id;
+  const sendingMessage = messages.some((message) => message.state === "sending");
 
   const cursor = useRef<{ after: string | null; since: string | null }>({ after: null, since: null });
   const loaded = useRef(false);
@@ -490,6 +494,16 @@ export function WebChatWidget({ workingHours, policyHref, launcherVisible, initi
                   >
                     {m.from === "consultant" ? renderConsultantLinks(m.text, () => setMode("closed")) : m.text}
                   </div>
+                  {m.id === confirmationId ? (
+                    <button
+                      type="button"
+                      onClick={() => { if (!sending.current) send(webLeadConfirm); }}
+                      disabled={sendingMessage}
+                      className="mt-1.5 inline-flex min-h-12 w-[85%] items-center justify-center rounded-[var(--radius-control)] bg-dark px-4 py-2.5 text-center text-[0.9375rem] font-semibold text-white hover:bg-dark-800 disabled:opacity-50"
+                    >
+                      {webLeadConfirm}
+                    </button>
+                  ) : null}
                   <span className="mt-0.5 inline-flex items-center gap-1 px-1 text-[0.6875rem] text-muted">
                     {m.state === "sending" ? (
                       <>
@@ -541,15 +555,9 @@ export function WebChatWidget({ workingHours, policyHref, launcherVisible, initi
             className="shrink-0 border-t border-line bg-white px-3 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]"
           >
             {automated ? (
-              <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-[0.8125rem]">
-                {canSubmit ? (
-                  <button type="button" onClick={() => send(webLeadConfirm)} disabled={messages.some((message) => message.state === "sending")} className="text-link disabled:opacity-50">
-                    {webLeadConfirm}
-                  </button>
-                ) : (
-                  <Link href="/kontakty#zayavka" onClick={() => setMode("closed")} className="text-link">Форма заявки</Link>
-                )}
-                <Link href="/kontakty" onClick={() => setMode("closed")} className="text-link">Контакты</Link>
+              <div className="mb-2 flex gap-2 text-sm font-medium">
+                <Link href="/kontakty#zayavka" onClick={() => setMode("closed")} className="inline-flex min-h-11 flex-1 items-center justify-center rounded-[var(--radius-control)] border border-line px-2 text-center text-bronze-deep hover:bg-mist">Форма заявки</Link>
+                <Link href="/kontakty" onClick={() => setMode("closed")} className="inline-flex min-h-11 flex-1 items-center justify-center rounded-[var(--radius-control)] border border-line px-2 text-center text-bronze-deep hover:bg-mist">Контакты</Link>
               </div>
             ) : null}
             {notice ? (

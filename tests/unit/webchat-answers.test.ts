@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { servicePages } from "@/config/service-pages";
 import { answerWebQuestion, understandWebQuestion } from "@/lib/webchat/answers";
 import { planWebChatReply } from "@/lib/webchat/guidance";
 import { selectGigaChatAnswer } from "@/lib/webchat/gigachat";
@@ -10,6 +11,22 @@ const select = vi.mocked(selectGigaChatAnswer);
 describe("автоответы веб-чата", () => {
   beforeEach(() => {
     select.mockReset();
+  });
+
+  it.each(servicePages)("отвечает по конкретной странице $slug", async ({ shortTitle, slug, summary }) => {
+    const question = understandWebQuestion(`Расскажите про ${shortTitle}`);
+    expect(question.informational).toBe(true);
+    expect(await answerWebQuestion(question)).toContain(`[${shortTitle}](/uslugi/${slug})`);
+    expect(question.choices.service).toContain(summary);
+    expect(select.mock.calls[0]?.[1]).toContain(`/uslugi/${slug}`);
+  });
+
+  it("распознаёт просьбу проверить смету и использует её страницу в уточнениях", async () => {
+    const question = understandWebQuestion("Нужно проверить смету по ремонту квартиры");
+    expect(question).toMatchObject({ page: "proverka-smet", service: "ekspertnye-issledovaniya", hasDetails: true });
+    const followUp = understandWebQuestion("Какие документы пригодятся?", null, question);
+    expect(followUp.link).toContain("/uslugi/proverka-smet");
+    expect(followUp.choices.documents).toBeTruthy();
   });
 
   it("подбирает ссылку на конкретную услугу и передаёт модели только готовые формулировки", async () => {

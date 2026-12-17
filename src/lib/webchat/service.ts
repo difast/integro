@@ -177,7 +177,7 @@ export async function postVisitorMessage(input: {
           chatClientId: clientId,
         }, db);
         const number = requestNumberOf(saved.id);
-        replyText = `Заявка № ${number} отправлена. «Интегро» свяжется с вами по указанному контакту.`;
+        replyText = `Заявка № ${number} отправлена. Менеджер свяжется с вами по указанному контакту.`;
         if (saved.created) {
           await db.query("INSERT INTO request_history (request_id, field, new_value, actor) VALUES ($1, 'created', 'web', 'bot')", [saved.id]);
           await db.query("UPDATE chat_clients SET qualified_at = coalesce(qualified_at, now()) WHERE id = $1", [clientId]);

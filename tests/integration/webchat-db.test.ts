@@ -94,6 +94,7 @@ suite("веб-чат и база", () => {
       const { token, session } = await newDialog("Нужен расчёт расходов на восстановление квартиры после залива");
       const captured = await post(token, "Мария, maria@example.test");
       expect(captured).toMatchObject({ ok: true, canSubmit: true });
+      expect(captured.ok && captured.reply?.text).toContain("Чтобы передать заявку, нажмите «Отправить заявку» или напишите «Да».");
       expect(await db.query("SELECT id FROM requests")).toHaveLength(0);
 
       // Один и тот же диалог подтверждён из двух вкладок.
@@ -105,7 +106,9 @@ suite("веб-чат и база", () => {
       }]);
       const updates = await web.getVisitorUpdates(session, { after: null, since: null, before: null });
       expect(updates.canSubmit).toBe(false);
-      expect(updates.messages.filter((message) => /Заявка № .* отправлена/.test(message.text))).toHaveLength(1);
+      const confirmations = updates.messages.filter((message) => /Заявка № .* отправлена/.test(message.text));
+      expect(confirmations).toHaveLength(1);
+      expect(confirmations[0]?.text).toMatch(/^Заявка № \w+ отправлена\. Менеджер свяжется с вами по указанному контакту\.$/u);
       expect(await db.query("SELECT type, channel FROM notifications")).toEqual([{ type: "request_bot", channel: "web" }]);
     } finally {
       vi.unstubAllEnvs();
