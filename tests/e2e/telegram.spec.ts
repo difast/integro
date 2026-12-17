@@ -129,8 +129,14 @@ test("оператор отвечает из админки — сообщени
   await expect(page.getByLabel(/Поиск по имени/)).toHaveValue("Анна");
   await card.click();
 
-  const dialog = page.getByRole("list", { name: "Сообщения по времени" });
+  const frame = page.getByRole("region", { name: "Переписка", exact: true });
+  const dialog = frame.getByRole("list", { name: "Сообщения по времени" });
   await expect(dialog).toContainText("вопрос по оценке доли");
+  const details = page.getByRole("region", { name: "Управление диалогом" });
+  const frameBox = (await frame.boundingBox())!;
+  const detailsBox = (await details.boundingBox())!;
+  expect(frameBox.x).toBeGreaterThanOrEqual(detailsBox.x + detailsBox.width);
+  expect(await frame.evaluate((element) => getComputedStyle(element).borderTopWidth)).toBe("6px");
   // Поле ответа и кнопка видны сразу, без прокрутки страницы.
   const sendButton = page.getByRole("button", { name: "Отправить в Telegram" });
   const box = await sendButton.boundingBox();

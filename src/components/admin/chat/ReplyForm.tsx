@@ -5,7 +5,6 @@ import { Loader2, Send } from "lucide-react";
 import { sendReply, type ReplyState } from "@/app/admin/obrashcheniya/actions";
 import { REPLY_MAX_LENGTH } from "@/lib/chat/filters";
 import { ActionMessage } from "@/components/admin/RequestEditor";
-import { buttonClass } from "@/components/ui/Button";
 
 const initial: ReplyState = { status: "idle" };
 const draftKey = (clientId: string) => `integro-reply-draft:${clientId}`;
@@ -95,52 +94,60 @@ export function ReplyForm({
   }
 
   return (
-    <form action={action} className="space-y-3">
+    <form action={action} className="space-y-2">
       <input type="hidden" name="clientId" value={clientId} />
       <input type="hidden" name="idempotencyKey" value={key} />
-      <label htmlFor="reply" className="sr-only">
-        Ответ клиенту
-      </label>
-      <textarea
-        id="reply"
-        name="text"
-        rows={3}
-        required
-        maxLength={REPLY_MAX_LENGTH}
-        value={text}
-        onChange={(event) => {
-          setText(event.target.value);
-          writeDraft(clientId, event.target.value);
-          signalTyping(event.target.value);
-        }}
-        onBlur={() => {
-          if (typingSignal && lastTyping.current) sendTyping(clientId, false);
-          lastTyping.current = 0;
-        }}
-        onFocus={(event) => {
-          // На телефоне экранная клавиатура появляется с задержкой — после неё возвращаем поле в видимую область.
-          const field = event.currentTarget;
-          window.setTimeout(() => field.scrollIntoView({ block: "nearest", behavior: "smooth" }), 300);
-        }}
-        aria-describedby="reply-hint"
-        placeholder={`Ответ клиенту в ${channelLabel}`}
-        onKeyDown={(event) => {
-          // Ctrl+Enter (⌘+Enter) — отправить.
-          if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && text.trim()) event.currentTarget.form?.requestSubmit();
-        }}
-        className="block w-full resize-y rounded-[var(--radius-control)] border border-line-strong bg-white px-3.5 py-2.5 text-[0.9375rem] text-ink focus:border-dark focus:outline-none"
-      />
-      <ActionMessage state={state} />
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p id="reply-hint" className="max-w-md text-[0.75rem] text-muted">
-          {hint ?? "Уйдёт от имени бота; диалог перейдёт в режим оператора. Ctrl+Enter — отправить. Не запрашивайте паспортные данные и реквизиты."}{" "}
-          <span className="tabular-nums">{text.length}/{REPLY_MAX_LENGTH}</span>
-        </p>
-        <button type="submit" disabled={pending || !text.trim()} className={buttonClass("primary", "min-h-11 px-5")}>
-          {pending ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : <Send aria-hidden="true" className="h-4 w-4" />}
-          Отправить в {channelLabel}
+      <div className="flex items-end gap-2">
+        <label htmlFor="reply" className="sr-only">
+          Ответ клиенту
+        </label>
+        <textarea
+          id="reply"
+          name="text"
+          rows={2}
+          required
+          maxLength={REPLY_MAX_LENGTH}
+          value={text}
+          onChange={(event) => {
+            setText(event.target.value);
+            writeDraft(clientId, event.target.value);
+            signalTyping(event.target.value);
+          }}
+          onBlur={() => {
+            if (typingSignal && lastTyping.current) sendTyping(clientId, false);
+            lastTyping.current = 0;
+          }}
+          onFocus={(event) => {
+            // На телефоне экранная клавиатура появляется с задержкой — после неё возвращаем поле в видимую область.
+            const field = event.currentTarget;
+            window.setTimeout(() => field.scrollIntoView({ block: "nearest", behavior: "smooth" }), 300);
+          }}
+          aria-describedby="reply-hint"
+          placeholder="Написать сообщение"
+          onKeyDown={(event) => {
+            // Ctrl+Enter (⌘+Enter) — отправить.
+            if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+              event.preventDefault();
+              if (!pending && text.trim()) event.currentTarget.form?.requestSubmit();
+            }
+          }}
+          className="block min-h-11 max-h-28 w-full min-w-0 resize-y rounded-2xl border border-line-strong bg-mist/50 px-3.5 py-2 text-base text-ink focus:border-dark focus:outline-none lg:text-sm"
+        />
+        <button
+          type="submit"
+          disabled={pending || !text.trim()}
+          aria-label={`Отправить в ${channelLabel}`}
+          title={`Отправить в ${channelLabel}`}
+          className="grid size-11 shrink-0 place-items-center rounded-full bg-dark text-white transition-colors hover:bg-dark-800 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {pending ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : <Send aria-hidden="true" className="size-4" />}
         </button>
       </div>
+      <p id="reply-hint" className="text-[0.6875rem] leading-snug text-muted">
+        {hint ?? "Ответ от имени бота. Диалог перейдёт оператору. Ctrl+Enter — отправить. Не запрашивайте паспортные данные и реквизиты."}{" "}
+        <span className="tabular-nums">{text.length}/{REPLY_MAX_LENGTH}</span>
+      </p>
+      <ActionMessage state={state} />
     </form>
   );
 }

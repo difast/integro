@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ChevronRight, Paperclip, Phone } from "lucide-react";
+import { ArrowLeft, ChevronRight, MessageCircle, Paperclip, Phone } from "lucide-react";
 import { requireAdminPage } from "@/lib/admin/auth";
 import { describeDbError } from "@/lib/db";
 import { getAdapter } from "@/lib/chat/registry";
@@ -145,21 +145,21 @@ function MessageBubble({
   return (
     <li className={`flex ${incoming ? "justify-start" : "justify-end"}`}>
       <div
-        className={`max-w-[85%] rounded-[var(--radius-card)] px-4 py-3 ${
+        className={`min-w-0 max-w-[90%] rounded-2xl px-3.5 py-2.5 ${
           incoming
             ? system
               ? "border border-dashed border-line-strong bg-white text-muted"
-              : "bg-white text-ink"
+              : "rounded-bl-sm border border-line bg-white text-ink"
             : message.author === "operator"
-              ? "bg-dark text-white"
-              : "bg-mist-deep text-ink"
+              ? "rounded-br-sm bg-dark text-white"
+              : "rounded-br-sm bg-mist-deep text-ink"
         }`}
       >
-        <p className={`text-[0.75rem] ${incoming || message.author !== "operator" ? "text-muted" : "text-on-dark"}`}>
+        <p className={`text-[0.6875rem] wrap-anywhere ${incoming || message.author !== "operator" ? "text-muted" : "text-on-dark"}`}>
           {author} · {formatMoscowDateTime(incoming ? message.eventTime : (message.sentAt ?? message.createdAt))}
           {message.kind !== "callback" && message.externalMessageId && /^\d+$/.test(message.externalMessageId) ? ` · № ${message.externalMessageId}` : ""}
         </p>
-        {message.text ? <p className="mt-1 text-[0.9375rem] whitespace-pre-wrap break-words">{message.text}</p> : null}
+        {message.text ? <p className="mt-1 text-[0.9375rem] whitespace-pre-wrap wrap-anywhere">{message.text}</p> : null}
         <Attachments items={message.attachments} />
         {!incoming ? (
           <p
@@ -407,20 +407,23 @@ export default async function AdminChatDialogPage({ params, searchParams }: Prop
         </nav>
       )}
 
-      <div className={`${fromWebChat ? "mt-8" : "mt-5"} grid gap-4 lg:grid-cols-12`}>
-        {/* Переписка и ответ — одно окно: история прокручивается внутри, поле ответа всегда под ней.
-            На широком экране окно закреплено и не уезжает при прокрутке правой колонки. */}
-        <div className={`min-w-0 lg:col-span-7 lg:sticky lg:self-start ${fromWebChat ? "lg:top-4" : "lg:top-[calc(var(--crm-header-height)+1rem)]"}`}>
-          <section
-            aria-labelledby="dialog"
-            className="crm-panel flex flex-col overflow-hidden lg:h-[calc(100vh-18rem)] lg:min-h-[420px]"
-          >
-            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-5">
-              <h2 id="dialog" className="text-[0.875rem] font-medium text-muted">
-                Переписка
-              </h2>
+      <div className="crm-dialog-layout mt-5 grid gap-5">
+        <div className="crm-dialog-chat min-w-0">
+          <section aria-label="Переписка" className="crm-panel crm-phone-frame flex min-w-0 flex-col overflow-hidden">
+            <div className="shrink-0 border-b border-line bg-white px-3.5 pt-3 pb-2.5 lg:pt-5">
+              <div className="flex min-w-0 items-center gap-3">
+                <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-bronze-soft text-bronze-deep">
+                  <MessageCircle className="size-4" />
+                </span>
+                <div className="min-w-0">
+                  <h2 className="truncate text-sm font-semibold text-ink" title={name}>{name}</h2>
+                  <p className="mt-0.5 truncate text-xs text-muted">
+                    {label}{visitorOnline ? " · в чате" : ""}
+                  </p>
+                </div>
+              </div>
               {messages.hasMore ? (
-                <Link href={historyHref(messages.items[0]?.id)} className="text-[0.8125rem] text-link">
+                <Link href={historyHref(messages.items[0]?.id)} className="mt-2 inline-block text-xs text-link">
                   Более ранние сообщения
                 </Link>
               ) : null}
@@ -428,7 +431,7 @@ export default async function AdminChatDialogPage({ params, searchParams }: Prop
             <ChatScroller
               lastId={messages.items.at(-1)?.id ?? ""}
               startAtBottom={!before}
-              className="h-[calc(100svh-35rem)] min-h-[200px] overflow-y-auto bg-mist/60 px-3 py-4 focus:outline-none sm:px-5 lg:h-auto lg:min-h-0 lg:flex-1"
+              className="h-[clamp(13rem,42svh,26rem)] overflow-y-auto overscroll-contain bg-mist/75 px-3 py-4 focus-visible:outline-offset-[-3px] sm:px-4 lg:h-auto lg:min-h-0 lg:flex-1"
             >
               {before ? (
                 <p className="mb-3 text-center">
@@ -440,7 +443,7 @@ export default async function AdminChatDialogPage({ params, searchParams }: Prop
               {messages.items.length === 0 ? (
                 <p className="text-muted">Сообщений нет.</p>
               ) : (
-                <ol className="space-y-3" aria-label="Сообщения по времени">
+                <ol className="space-y-2.5" aria-label="Сообщения по времени">
                   {messages.items.map((message) => (
                     <MessageBubble
                       key={message.id}
@@ -453,7 +456,7 @@ export default async function AdminChatDialogPage({ params, searchParams }: Prop
                 </ol>
               )}
             </ChatScroller>
-            <div id="reply-section" className="scroll-mt-20 shrink-0 border-t border-line px-4 py-4 sm:px-5">
+            <div id="reply-section" className="scroll-mt-20 shrink-0 border-t border-line bg-white p-3.5">
               <ReplyForm
                 clientId={client.id}
                 channelLabel={web ? "чат на сайте" : label}
@@ -469,7 +472,7 @@ export default async function AdminChatDialogPage({ params, searchParams }: Prop
           </section>
         </div>
 
-        <div className="min-w-0 space-y-4 lg:col-span-5">
+        <div className="crm-dialog-details min-w-0 space-y-4">
           <Section id="dialog-controls" title="Управление диалогом">
             <DialogControls
               clientId={client.id}

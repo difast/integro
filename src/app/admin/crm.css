@@ -318,3 +318,47 @@
     animation: crm-menu-enter 140ms ease-out;
   }
 }
+
+@layer components {
+  @media (min-width: 64rem) {
+    .crm-dialog-layout {
+      grid-template-columns: minmax(0, 1fr) minmax(19rem, 42%);
+    }
+
+    .crm-dialog-details {
+      grid-area: 1 / 1;
+    }
+
+    .crm-dialog-chat {
+      position: sticky;
+      top: calc(var(--crm-header-height) + 1rem);
+      grid-area: 1 / 2;
+      align-self: start;
+      justify-self: end;
+      width: 100%;
+      max-width: 30rem;
+    }
+
+    .crm-phone-frame {
+      position: relative;
+      height: clamp(26.25rem, calc(100dvh - 15rem), 52rem);
+      border: 6px solid var(--crm-sidebar);
+      border-radius: 1.75rem;
+      box-shadow: 0 12px 28px #18233d24;
+    }
+
+    .crm-phone-frame::before {
+      position: absolute;
+      z-index: 1;
+      top: 5px;
+      left: 50%;
+      width: 2.5rem;
+      height: 3px;
+      border-radius: 999px;
+      background: var(--color-line-strong);
+      content: "";
+      transform: translateX(-50%);
+      pointer-events: none;
+    }
+  }
+}

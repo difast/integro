@@ -191,7 +191,14 @@ test.describe("мобильная админка 360–390 px", () => {
 
     await page.goto(`/admin/obrashcheniya/${clientId}`);
     await noHorizontalOverflow(page);
-    const field = page.getByLabel("Ответ клиенту");
+    const frame = page.getByRole("region", { name: "Переписка", exact: true });
+    const details = page.getByRole("region", { name: "Управление диалогом" });
+    const frameBox = (await frame.boundingBox())!;
+    const detailsBox = (await details.boundingBox())!;
+    expect(frameBox.y).toBeLessThan(detailsBox.y);
+    expect(frameBox.width).toBeCloseTo(detailsBox.width, 0);
+    expect(await frame.evaluate((element) => getComputedStyle(element).borderTopWidth)).toBe("1px");
+    const field = frame.getByLabel("Ответ клиенту");
     await field.tap();
     await field.fill("Здравствуйте! Подготовим оценку.");
     await page.reload();
