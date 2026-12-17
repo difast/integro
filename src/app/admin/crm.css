@@ -341,7 +341,7 @@
 
     .crm-phone-frame {
       position: relative;
-      height: clamp(26.25rem, calc(100dvh - 15rem), 52rem);
+      height: clamp(30rem, calc(100dvh - 12rem), 58rem);
       border: 6px solid var(--crm-sidebar);
       border-radius: 1.75rem;
       box-shadow: 0 12px 28px #18233d24;

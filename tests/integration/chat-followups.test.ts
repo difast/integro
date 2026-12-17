@@ -151,6 +151,36 @@ suite("автоматические сообщения спустя время",
   });
 
   for (const channel of ["telegram", "max"] as const) {
+    it(`${channel}: оценка при закрытии приходит один раз и сохраняется без открытия диалога`, async () => {
+      const inbound = channel === "telegram" ? tgText : maxText;
+      const pressRating = channel === "telegram" ? tgPress : maxPress;
+      await deliver(channel, inbound("Добрый день, нужен специалист"));
+      const id = await clientId(channel);
+      sent = [];
+      const results = await Promise.all([processor.closeDialogAndQueueRating(id), processor.closeDialogAndQueueRating(id)]);
+      expect(results.every((result) => result.found)).toBe(true);
+      const queued = results.flatMap(({ messageId }) => messageId ? [messageId] : []);
+      expect(queued).toHaveLength(1);
+      const messageId = queued[0]!;
+      await Promise.all([processor.sendOutboxMessage(messageId), processor.sendOutboxMessage(messageId)]);
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toMatchObject({ channel, buttons: ["1", "2", "3", "4", "5"] });
+      expect(sent[0]!.text).toContain("Оцените, пожалуйста, диалог с оператором");
+      expect(await repo.getChatClient(id)).toMatchObject({ status: "closed", surveyDueAt: null, needsReply: false });
+
+      const [prompt] = await db.query<{ idempotency_key: string }>("SELECT idempotency_key FROM chat_messages WHERE id = $1", [messageId]);
+      await deliver(channel, pressRating(`dialog_rating:${prompt!.idempotency_key}:5`));
+      await deliver(channel, pressRating(`dialog_rating:${prompt!.idempotency_key}:1`));
+      expect(await db.query("SELECT text FROM chat_messages WHERE client_id = $1 AND kind = 'dialog_rating'", [id]))
+        .toEqual([{ text: "Оценка диалога с оператором: 5 из 5" }]);
+      expect(await repo.getChatClient(id)).toMatchObject({ status: "closed", needsReply: false });
+
+      await repo.updateChatClient(id, { status: "open" });
+      expect(await processor.closeDialogAndQueueRating(id)).toEqual({ found: true });
+      await deliver(channel, inbound("У меня возник новый вопрос"));
+      expect((await processor.closeDialogAndQueueRating(id)).messageId).toBeTruthy();
+    });
+
     it(`${channel}: опрос через 30 минут после закрытия; «Вопросов нет» — диалог остаётся закрытым`, async () => {
       await (channel === "telegram" ? deliver("telegram", tgText("Здравствуйте")) : deliver("max", maxText("Здравствуйте")));
       const id = await clientId(channel);

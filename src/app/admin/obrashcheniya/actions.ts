@@ -1,10 +1,12 @@
 "use server";
 
+import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/admin/auth";
 import { ChannelApiError } from "@/lib/chat/errors";
 import { REPLY_MAX_LENGTH } from "@/lib/chat/filters";
+import { closeDialogAndQueueRating, sendOutboxMessage } from "@/lib/chat/processor";
 import { getAdapter } from "@/lib/chat/registry";
 import {
   addChatNote,
@@ -119,8 +121,28 @@ export async function updateDialog(_prev: ActionState, formData: FormData): Prom
   const id = formData.get("clientId");
   const action = formData.get("action");
   if (!isUuid(id)) return { status: "error", message: "Некорректные данные формы." };
+  if (action === "close") {
+    try {
+      const result = await closeDialogAndQueueRating(id);
+      if (!result.found) return { status: "error", message: "Диалог не найден." };
+      const messageId = result.messageId;
+      if (messageId) {
+        after(async () => {
+          try {
+            await sendOutboxMessage(messageId);
+          } catch (error) {
+            console.error("[admin] dialog rating delivery failed:", describeDbError(error));
+          }
+        });
+      }
+      revalidatePath(cardPath(id));
+      return { status: "success", message: "Диалог закрыт. Новое сообщение клиента вернёт его в работу." };
+    } catch (error) {
+      console.error("[admin] close chat dialog failed:", describeDbError(error));
+      return GENERIC_ERROR;
+    }
+  }
   const changes: Record<string, Parameters<typeof updateChatClient>[1] & { message: string }> = {
-    close: { status: "closed", message: "Диалог закрыт. Новое сообщение клиента вернёт его в работу." },
     reopen: { status: "open", message: "Диалог возвращён в работу." },
     needs_reply: { needsReply: true, message: "Диалог отмечен как требующий ответа." },
     replied: { needsReply: false, message: "Отметка «нужен ответ» снята." },

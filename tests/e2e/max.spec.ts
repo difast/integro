@@ -139,6 +139,7 @@ test("оператор видит обращение, отвечает из ад
   // Закрытие диалога и возврат в работу.
   await page.getByRole("button", { name: "Закрыть диалог" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Диалог закрыт" })).toBeVisible();
+  await expect.poll(async () => (await sentTexts(request)).join("\n")).toContain("Оцените, пожалуйста, диалог с оператором");
   await page.getByRole("button", { name: "Вернуть в работу" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Диалог возвращён в работу" })).toBeVisible();
 });

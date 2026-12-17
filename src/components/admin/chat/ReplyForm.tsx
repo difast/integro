@@ -125,8 +125,7 @@ export function ReplyForm({
           aria-describedby="reply-hint"
           placeholder="Написать сообщение"
           onKeyDown={(event) => {
-            // Ctrl+Enter (⌘+Enter) — отправить.
-            if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
               event.preventDefault();
               if (!pending && text.trim()) event.currentTarget.form?.requestSubmit();
             }
@@ -144,7 +143,7 @@ export function ReplyForm({
         </button>
       </div>
       <p id="reply-hint" className="text-[0.6875rem] leading-snug text-muted">
-        {hint ?? "Ответ от имени бота. Диалог перейдёт оператору. Ctrl+Enter — отправить. Не запрашивайте паспортные данные и реквизиты."}{" "}
+        {hint ?? "Ответ от имени бота. Диалог перейдёт оператору. Enter — отправить, Shift+Enter — новая строка. Не запрашивайте паспортные данные и реквизиты."}{" "}
         <span className="tabular-nums">{text.length}/{REPLY_MAX_LENGTH}</span>
       </p>
       <ActionMessage state={state} />

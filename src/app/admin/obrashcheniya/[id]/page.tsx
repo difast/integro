@@ -431,7 +431,7 @@ export default async function AdminChatDialogPage({ params, searchParams }: Prop
             <ChatScroller
               lastId={messages.items.at(-1)?.id ?? ""}
               startAtBottom={!before}
-              className="h-[clamp(13rem,42svh,26rem)] overflow-y-auto overscroll-contain bg-mist/75 px-3 py-4 focus-visible:outline-offset-[-3px] sm:px-4 lg:h-auto lg:min-h-0 lg:flex-1"
+              className="h-[clamp(15rem,46svh,30rem)] overflow-y-auto overscroll-contain bg-mist/75 px-3 py-4 focus-visible:outline-offset-[-3px] sm:px-4 lg:h-auto lg:min-h-0 lg:flex-1"
             >
               {before ? (
                 <p className="mb-3 text-center">
@@ -464,7 +464,7 @@ export default async function AdminChatDialogPage({ params, searchParams }: Prop
                 typingSignal={web}
                 hint={
                   web
-                    ? "Посетитель увидит ответ в окне чата на сайте от имени «Анастасия». Ctrl+Enter — отправить. Не запрашивайте паспортные данные и реквизиты."
+                    ? "Посетитель увидит ответ в окне чата на сайте от имени «Анастасия». Enter — отправить, Shift+Enter — новая строка. Не запрашивайте паспортные данные и реквизиты."
                     : undefined
                 }
               />

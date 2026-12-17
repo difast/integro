@@ -35,6 +35,9 @@ import { channelLabels, chatDisplayName, isChannel, type AttachmentMeta, type Bo
 const MAX_ATTEMPTS = 5;
 /** Защита от циклов и лавины ответов: не больше стольких автоответов клиенту в минуту. */
 const BOT_REPLIES_PER_MINUTE = 30;
+const DIALOG_RATING_KIND = "dialog_rating_request";
+const DIALOG_RATING_PAYLOAD = /^dialog_rating:([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}):([1-5])$/;
+const DIALOG_RATING_TEXT = "Спасибо за обращение! Оцените, пожалуйста, диалог с оператором от 1 до 5, где 5 — отличная оценка.";
 
 type Known = Exclude<IncomingEvent, { kind: "ignored" }>;
 
@@ -201,16 +204,51 @@ async function insertIncoming(db: PoolClient, clientId: string, eventId: string,
   return true;
 }
 
-async function queueReply(db: PoolClient, clientId: string, reply: BotReply, kind = "text"): Promise<string> {
+async function queueReply(db: PoolClient, clientId: string, reply: BotReply, kind = "text", key = randomUUID()): Promise<string> {
   const attachments: unknown[] = [];
   if (reply.buttons?.length) attachments.push({ type: "inline_keyboard", buttons: reply.buttons });
   if (reply.removeKeyboard) attachments.push({ type: "remove_keyboard" });
   const { rows } = await db.query<{ id: string }>(
     `INSERT INTO chat_messages (client_id, direction, author, kind, text, attachments, idempotency_key, status)
      VALUES ($1, 'out', 'bot', $5, $2, $3, $4, 'pending') RETURNING id`,
-    [clientId, reply.text.slice(0, 4000), attachments.length ? JSON.stringify(attachments) : null, randomUUID(), kind],
+    [clientId, reply.text.slice(0, 4000), attachments.length ? JSON.stringify(attachments) : null, key, kind],
   );
   return String(rows[0]!.id);
+}
+
+/** Закрывает диалог и ставит запрос оценки в очередь в одной транзакции. */
+export async function closeDialogAndQueueRating(clientId: string): Promise<{ found: boolean; messageId?: string }> {
+  return withTransaction(async (db) => {
+    const { rows } = await db.query<{ channel: string; bot_blocked: boolean }>(
+      `UPDATE chat_clients SET status = 'closed', needs_reply = false, survey_due_at = NULL, updated_at = now()
+       WHERE id = $1 AND status = 'open' RETURNING channel, bot_blocked`,
+      [clientId],
+    );
+    const client = rows[0];
+    if (!client) {
+      const existing = await db.query("SELECT 1 FROM chat_clients WHERE id = $1", [clientId]);
+      return { found: existing.rows.length > 0 };
+    }
+    if ((client.channel !== "telegram" && client.channel !== "max") || client.bot_blocked || !getAdapter(client.channel).isEnabled()) {
+      return { found: true };
+    }
+
+    const activity = await db.query(
+      `SELECT 1 FROM chat_messages
+       WHERE client_id = $1 AND ((direction = 'in' AND kind IN ('text', 'attachment', 'contact')) OR author = 'operator')
+         AND id > coalesce((SELECT max(id) FROM chat_messages WHERE client_id = $1 AND kind = $2), 0)
+       LIMIT 1`,
+      [clientId, DIALOG_RATING_KIND],
+    );
+    if (!activity.rows.length) return { found: true };
+
+    const key = randomUUID();
+    const buttons: BotButton[][] = [[1, 2, 3, 4, 5].map((score) => ({
+      type: "callback", text: String(score), payload: `dialog_rating:${key}:${score}`,
+    }))];
+    const messageId = await queueReply(db, clientId, { text: DIALOG_RATING_TEXT, buttons }, DIALOG_RATING_KIND, key);
+    return { found: true, messageId };
+  });
 }
 
 function toBotInput(event: Exclude<Known, { kind: "stop" | "resume" }>): BotInput {
@@ -262,6 +300,28 @@ async function handleEvent(db: PoolClient, adapter: ChannelAdapter, eventId: str
   }
 
   const client = await upsertClient(db, adapter.channel, event);
+  if (event.kind === "callback" && event.payload.startsWith("dialog_rating:")) {
+    const rating = DIALOG_RATING_PAYLOAD.exec(event.payload);
+    let accepted = false;
+    if (rating) {
+      const { rows } = await db.query(
+        `INSERT INTO chat_messages (client_id, direction, author, kind, text, external_mid, event_id, status, event_time)
+         SELECT client_id, 'in', 'client', 'dialog_rating', $3, $4, $5, 'received', $6
+         FROM chat_messages
+         WHERE client_id = $1 AND idempotency_key = $2 AND kind = $7 AND status IN ('sending', 'sent', 'unknown')
+         ON CONFLICT (external_mid) DO NOTHING RETURNING id`,
+        [client.id, rating[1], `Оценка диалога с оператором: ${rating[2]} из 5`, `dialog-rating:${rating[1]}`, eventId, event.time, DIALOG_RATING_KIND],
+      );
+      accepted = rows.length > 0;
+    }
+    after.callback = {
+      event,
+      notification: accepted ? "Спасибо за оценку!" : "Оценка уже учтена или недоступна.",
+      clearKeyboard: accepted,
+    };
+    return after;
+  }
+
   const fresh = await insertIncoming(db, client.id, eventId, event);
   if (!fresh) return after;
   const cardLink = `/admin/obrashcheniya/${client.id}`;
@@ -540,11 +600,12 @@ export async function sendOutboxMessage(messageId: string): Promise<SendOutcome>
     client_id: string;
     attempts: number;
     author: string;
+    kind: string;
   }>(
     `UPDATE chat_messages m SET status = 'sending', attempts = m.attempts + 1, claimed_at = now(), error = NULL
      FROM chat_clients c
      WHERE m.id = $1 AND m.status = 'pending' AND m.direction = 'out' AND c.id = m.client_id
-     RETURNING m.text, m.attachments, c.channel, c.external_user_id, c.chat_id, c.bot_blocked, m.client_id, m.attempts, m.author`,
+     RETURNING m.text, m.attachments, c.channel, c.external_user_id, c.chat_id, c.bot_blocked, m.client_id, m.attempts, m.author, m.kind`,
     [messageId],
   );
   const row = claimed[0];
@@ -581,8 +642,9 @@ export async function sendOutboxMessage(messageId: string): Promise<SendOutcome>
       await query("UPDATE chat_messages SET status = 'sent', sent_at = now() WHERE id = $1", [messageId]);
     }
     await query(
-      `UPDATE chat_clients SET last_message_at = now(), last_message_preview = $2, last_message_direction = 'out', updated_at = now() WHERE id = $1`,
-      [row.client_id, preview(row.text)],
+      `UPDATE chat_clients SET last_message_at = now(), last_message_preview = $2, last_message_direction = 'out',
+         survey_sent_at = CASE WHEN $3 THEN now() ELSE survey_sent_at END, updated_at = now() WHERE id = $1`,
+      [row.client_id, preview(row.text), row.kind === DIALOG_RATING_KIND],
     );
     await markOk(adapter.channel, "send_message");
     return { status: "sent" };

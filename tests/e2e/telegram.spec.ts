@@ -136,14 +136,20 @@ test("оператор отвечает из админки — сообщени
   const frameBox = (await frame.boundingBox())!;
   const detailsBox = (await details.boundingBox())!;
   expect(frameBox.x).toBeGreaterThanOrEqual(detailsBox.x + detailsBox.width);
+  expect(frameBox.height).toBeGreaterThanOrEqual(480);
   expect(await frame.evaluate((element) => getComputedStyle(element).borderTopWidth)).toBe("6px");
   // Поле ответа и кнопка видны сразу, без прокрутки страницы.
   const sendButton = page.getByRole("button", { name: "Отправить в Telegram" });
   const box = await sendButton.boundingBox();
   expect(box!.y + box!.height).toBeLessThanOrEqual(page.viewportSize()!.height);
   await request.post(`${E2E_TG_MOCK}/__reset`);
-  await page.getByLabel("Ответ клиенту").fill("Здравствуйте, Анна! Уточните, пожалуйста, цель оценки.");
-  await page.getByRole("button", { name: "Отправить в Telegram" }).click();
+  const reply = page.getByLabel("Ответ клиенту");
+  await reply.fill("Проверка переноса");
+  await reply.press("End");
+  await reply.press("Shift+Enter");
+  await expect(reply).toHaveValue("Проверка переноса\n");
+  await reply.fill("Здравствуйте, Анна! Уточните, пожалуйста, цель оценки.");
+  await reply.press("Enter");
   await expect(page.getByRole("status").filter({ hasText: "Telegram подтвердил отправку" })).toBeVisible();
 
   const sent = (await mockRequests(request)).filter((r) => r.method === "sendMessage");
@@ -156,6 +162,10 @@ test("оператор отвечает из админки — сообщени
   await webhook(request, message("Для раздела имущества", operatorUser));
   await expect(dialog).toContainText("Для раздела имущества", { timeout: 15_000 });
   expect(await sentTexts(request)).toHaveLength(0);
+
+  await page.getByRole("button", { name: "Закрыть диалог" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Диалог закрыт" })).toBeVisible();
+  await expect.poll(async () => (await sentTexts(request)).join("\n")).toContain("Оцените, пожалуйста, диалог с оператором");
 });
 
 test("настройки Telegram: переменные без значений, getMe и setWebhook через админку", async ({ page, request }) => {
