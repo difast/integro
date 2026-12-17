@@ -400,6 +400,8 @@ export default async function AdminChatDialogPage({ params, searchParams }: Prop
               {client.phone}
             </a>
           ) : null}
+          <a href="#reply-section" className="text-link">Ответить</a>
+          <a href="#dialog-controls" className="text-link">Управление</a>
           <a href="#requests" className="text-link">К заявкам</a>
           <a href="#notes-section" className="text-link">К заметкам</a>
         </nav>
@@ -451,7 +453,7 @@ export default async function AdminChatDialogPage({ params, searchParams }: Prop
                 </ol>
               )}
             </ChatScroller>
-            <div id="reply-section" className="shrink-0 border-t border-line px-4 py-4 sm:px-5">
+            <div id="reply-section" className="scroll-mt-20 shrink-0 border-t border-line px-4 py-4 sm:px-5">
               <ReplyForm
                 clientId={client.id}
                 channelLabel={web ? "чат на сайте" : label}

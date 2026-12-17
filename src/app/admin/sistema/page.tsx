@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { CheckCircle2, CircleAlert, CircleDashed, ListChecks } from "lucide-react";
+import { CheckCircle2, ChevronRight, CircleAlert, CircleDashed, ListChecks } from "lucide-react";
 import { requireAdminPage } from "@/lib/admin/auth";
 import { getBackupConfig, isScheduledBackupEnabled } from "@/lib/backup/config";
 import { listBackupRuns, type BackupRun } from "@/lib/backup/run";
@@ -35,20 +35,13 @@ const periods = [
   { value: "7", label: "7 дней" },
   { value: "30", label: "30 дней" },
 ];
-const chip =
-  "inline-flex min-h-10 items-center rounded-full border border-line-strong bg-white px-4 text-[0.875rem] font-medium text-ink aria-[current=page]:border-dark aria-[current=page]:bg-dark aria-[current=page]:text-white";
 
 const when = (date: Date | null | undefined) => (date ? `${formatMoscowDateTime(date)} МСК` : "—");
 
-function Card({ id, title, children, aside }: { id: string; title: string; children: ReactNode; aside?: ReactNode }) {
+function Card({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
-    <section aria-labelledby={id} className="min-w-0 crm-panel p-5">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <h2 id={id} className="text-[1.0625rem] font-medium text-ink">
-          {title}
-        </h2>
-        {aside}
-      </div>
+    <section aria-labelledby={id} className="crm-panel min-w-0 p-4 sm:p-5">
+      <h3 id={id} className="crm-panel-heading scroll-mt-24">{title}</h3>
       <div className="mt-3">{children}</div>
     </section>
   );
@@ -58,9 +51,9 @@ function Dl({ rows }: { rows: [string, ReactNode][] }) {
   return (
     <dl className="divide-y divide-line">
       {rows.map(([label, value]) => (
-        <div key={label} className="flex flex-wrap justify-between gap-x-4 gap-y-0.5 py-2 text-[0.9375rem]">
+        <div key={label} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 text-sm">
           <dt className="text-muted">{label}</dt>
-          <dd className="min-w-0 text-right break-words text-ink">{value}</dd>
+          <dd className="min-w-0 max-w-full wrap-anywhere tabular-nums text-ink">{value}</dd>
         </div>
       ))}
     </dl>
@@ -69,9 +62,9 @@ function Dl({ rows }: { rows: [string, ReactNode][] }) {
 
 function StateBadge({ state, text }: { state: "ok" | "error" | "off"; text: string }) {
   const Icon = state === "ok" ? CheckCircle2 : state === "error" ? CircleAlert : CircleDashed;
-  const tone = state === "ok" ? "text-ink" : state === "error" ? "text-danger" : "text-muted";
+  const tone = state === "ok" ? "bg-mist text-ink" : state === "error" ? "bg-danger/10 text-danger" : "bg-mist/70 text-muted";
   return (
-    <span className={`inline-flex items-center gap-1.5 text-[0.875rem] font-medium ${tone}`}>
+    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${tone}`}>
       <Icon aria-hidden="true" className="h-4 w-4" />
       {text}
     </span>
@@ -80,30 +73,38 @@ function StateBadge({ state, text }: { state: "ok" | "error" | "off"; text: stri
 
 function channelState(enabled: boolean, statuses: Record<string, StatusRow>, channel: string): { state: "ok" | "error" | "off"; text: string } {
   if (!enabled) return { state: "off", text: "Не настроен" };
-  const check = statuses[`${channel}:check`];
-  const send = statuses[`${channel}:send_message`];
-  const latestError = [check, send, statuses[`${channel}:process_event`]].find((s) => s?.lastErrorAt && (!s.lastOkAt || s.lastErrorAt > s.lastOkAt));
-  return latestError ? { state: "error", text: "Есть ошибки" } : { state: "ok", text: "Работает" };
+  const operations = ["check", "send_message", "process_event"].map((operation) => statuses[`${channel}:${operation}`]);
+  if (operations.some((entry) => entry?.lastErrorAt && (!entry.lastOkAt || entry.lastErrorAt > entry.lastOkAt))) {
+    return { state: "error", text: "Есть ошибки" };
+  }
+  return operations.some((entry) => entry?.lastOkAt) ? { state: "ok", text: "Работает" } : { state: "off", text: "Ещё не проверен" };
 }
 
-function ChannelCard({ channel, title, enabled, health, statuses }: { channel: "max" | "telegram"; title: string; enabled: boolean; health: ChannelHealth; statuses: Record<string, StatusRow> }) {
+function ChannelCard({ channel, title, health, statuses }: { channel: "max" | "telegram"; title: string; health: ChannelHealth; statuses: Record<string, StatusRow> }) {
   const s = (op: string) => statuses[`${channel}:${op}`];
-  const state = channelState(enabled, statuses, channel);
   const check = s("check");
   const lastProblem = [s("check"), s("webhook"), s("process_event"), s("send_message")]
     .filter((x): x is StatusRow => Boolean(x?.lastErrorAt))
     .sort((a, b) => b.lastErrorAt!.getTime() - a.lastErrorAt!.getTime())[0];
   return (
-    <Card id={`ch-${channel}`} title={title} aside={<StateBadge {...state} />}>
+    <Card id={`ch-${channel}`} title={title}>
+      <dl className="mb-3 grid grid-cols-2 gap-2">
+        <div className="rounded-[var(--radius-control)] bg-mist px-3 py-2">
+          <dt className="text-xs text-muted">Ошибки за период</dt>
+          <dd className="mt-1 text-lg font-semibold tabular-nums text-ink">{health.errors}</dd>
+        </div>
+        <div className="rounded-[var(--radius-control)] bg-mist px-3 py-2">
+          <dt className="text-xs text-muted">В очереди на отправку</dt>
+          <dd className="mt-1 text-lg font-semibold tabular-nums text-ink">{health.pendingSends}</dd>
+        </div>
+      </dl>
       <Dl
         rows={[
           ["Последнее событие (Webhook)", when(health.lastEventAt)],
           ["Последняя успешная обработка", when(s("process_event")?.lastOkAt)],
           ["Последняя успешная отправка", when(s("send_message")?.lastOkAt)],
           ["Проверка подключения", check?.lastOkAt && (!check.lastErrorAt || check.lastOkAt > check.lastErrorAt) ? `успешно, ${when(check.lastOkAt)}` : check?.lastErrorAt ? `ошибка, ${when(check.lastErrorAt)}` : "ещё не выполнялась"],
-          ["Ошибки за период", health.errors],
           ["Неотправленные сообщения", `${health.failedSends} (результат неизвестен: ${health.unknownSends})`],
-          ["В очереди на отправку", health.pendingSends],
           ["События: повторяются / не обработаны", `${health.retryingEvents} / ${health.failedEvents}`],
           ["Повторные доставки (дубли отсечены)", health.duplicates],
         ]}
@@ -171,7 +172,19 @@ export default async function SystemPage({ searchParams }: Props) {
   }
 
   const { statuses, notifications, failed, runs, retention } = data;
-  const bState = backupState(runs, isScheduledBackupEnabled(backup));
+  const backupScheduled = isScheduledBackupEnabled(backup);
+  const overview = [
+    { title: "Telegram", href: "#ch-telegram", badge: channelState(tgOn, statuses, "telegram") },
+    { title: "MAX", href: "#ch-max", badge: channelState(maxOn, statuses, "max") },
+    {
+      title: "Уведомления",
+      href: "#notif",
+      badge: notifications.failed
+        ? { state: "error" as const, text: "Есть недоставленные" }
+        : { state: "ok" as const, text: "Без ошибок за период" },
+    },
+    { title: "Резервные копии", href: "#backup", badge: backupState(runs, backupScheduled) },
+  ];
 
   return (
     <div className="container-page mt-8 lg:mt-10">
@@ -179,7 +192,7 @@ export default async function SystemPage({ searchParams }: Props) {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="crm-page-title">Система и интеграции</h1>
-          <p className="mt-2 max-w-2xl text-muted">Данные из базы сайта; к API мессенджеров страница не обращается. Подключение проверяется в фоне раз в 30 минут.</p>
+          <p className="mt-2 max-w-2xl text-sm text-muted">Подключение Telegram и MAX проверяется автоматически раз в 30 минут.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <CheckNow />
@@ -190,86 +203,33 @@ export default async function SystemPage({ searchParams }: Props) {
         </div>
       </div>
 
-      <nav aria-label="Период" className="mt-6">
-        <ul className="flex flex-wrap gap-2">
-          {periods.map((p) => (
-            <li key={p.value}>
-              <Link href={`/admin/sistema?period=${p.value}`} aria-current={period === p.value ? "page" : undefined} className={chip}>
-                {p.label}
-              </Link>
+      <section aria-labelledby="overview" className="mt-6">
+        <h2 id="overview" className="text-lg font-semibold text-ink">Состояние сервисов</h2>
+        <ul className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {overview.map(({ title, href, badge }) => (
+            <li key={href}>
+              <a href={href} className="crm-panel block h-full p-3 hover:bg-mist/50 sm:p-4">
+                <span className="mb-2 flex items-center justify-between gap-2 text-sm font-semibold text-ink">
+                  {title}
+                  <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0 text-muted" />
+                </span>
+                <StateBadge {...badge} />
+              </a>
             </li>
           ))}
         </ul>
-      </nav>
+        <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm">
+          <a href="#failed" className="text-link">Неуспешные операции</a>
+          <a href="#retention" className="text-link">Сроки хранения</a>
+        </div>
+      </section>
 
-      <div className="mt-6 grid gap-4 lg:grid-cols-2">
-        <ChannelCard channel="telegram" title="Telegram" enabled={tgOn} health={data.telegram} statuses={statuses} />
-        <ChannelCard channel="max" title="MAX" enabled={maxOn} health={data.max} statuses={statuses} />
-
-        <Card
-          id="notif"
-          title="Уведомления сотрудникам"
-          aside={<StateBadge state={notifications.failed ? "error" : "ok"} text={notifications.failed ? "Есть недоставленные" : "В порядке"} />}
-        >
-          <Dl
-            rows={[
-              ["Push: настроен на сервере", getPushConfig() ? "да" : "нет (VAPID_*)"],
-              ["Push: подключено устройств", notifications.pushSubscriptions],
-              ["Telegram: получателей", notifications.telegramRecipients],
-              ["Доставлено за период", notifications.sent],
-              ["В очереди", notifications.pending],
-              ["Не доставлено за период", notifications.failed],
-              ["Последняя доставка push", when(statuses["push:notify"]?.lastOkAt)],
-              ["Последняя доставка в Telegram", when(statuses["telegram_admin:notify"]?.lastOkAt)],
-              ["Последняя доставка в MAX", when(statuses["max_admin:notify"]?.lastOkAt)],
-            ]}
-          />
-          <Link href="/admin/uvedomleniya/nastroyki" className="mt-3 inline-block text-[0.875rem] text-link">
-            Настройки уведомлений
-          </Link>
-        </Card>
-
-        <Card id="backup" title="Резервные копии" aside={<StateBadge {...bState} />}>
-          <Dl
-            rows={[
-              ["Ключ шифрования", backup.key ? "задан" : "не задан"],
-              ["Внешнее хранилище", backup.s3 ? `${backup.s3.endpoint} / ${backup.s3.bucket}` : "не настроено"],
-              ["Расписание", isScheduledBackupEnabled(backup) ? `ежедневно в ${backup.hourMsk}:00 МСК, хранить ${backup.retentionDays} дн.` : "выключено"],
-              ["Последняя успешная", when(runs.find((r) => r.status === "ok")?.startedAt)],
-            ]}
-          />
-          {backup.problems.length ? <p className="mt-2 text-[0.8125rem] text-danger">{backup.problems.join(" ")}</p> : null}
-          <div className="mt-4">
-            <BackupButtons s3Ready={Boolean(backup.s3)} keyReady={Boolean(backup.key)} />
-          </div>
-          {runs.length ? (
-            <ul className="mt-4 divide-y divide-line border-t border-line text-[0.8125rem]" aria-label="Последние запуски">
-              {runs.slice(0, 5).map((run) => (
-                <li key={run.id} className="flex flex-wrap justify-between gap-2 py-2">
-                  <span className="text-ink">
-                    {when(run.startedAt)} · {run.trigger === "schedule" ? "по расписанию" : "вручную"}
-                  </span>
-                  <span className={run.status === "failed" ? "text-danger" : "text-muted"}>
-                    {run.status === "ok"
-                      ? `${Math.round((run.sizeBytes ?? 0) / 1024)} КБ, строк ${run.rowCount}${run.location ? `, ${run.location}` : ""}`
-                      : run.status === "failed"
-                        ? `ошибка: ${run.error}`
-                        : "создаётся"}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </Card>
-      </div>
-
-      <section aria-labelledby="failed" className="mt-4 crm-panel p-5">
-        <h2 id="failed" className="text-[1.0625rem] font-medium text-ink">
+      <section aria-labelledby="failed" className="crm-panel mt-6 p-4 sm:p-5">
+        <h2 id="failed" className="crm-panel-heading scroll-mt-24">
           Неуспешные операции
         </h2>
         <p className="mt-1 text-[0.8125rem] text-muted">
-          Повторить можно обработку событий (она транзакционна и не создаёт дублей) и доставку уведомлений. Неотправленные
-          ответы клиентам повторяются из карточки диалога.
+          Здесь можно повторить обработку событий и доставку уведомлений. Ответы клиентам повторно отправляются из карточки диалога.
         </p>
         {failed.length === 0 ? (
           <p className="mt-3 text-[0.9375rem] text-muted">Неуспешных операций нет.</p>
@@ -277,7 +237,7 @@ export default async function SystemPage({ searchParams }: Props) {
           <ul className="mt-3 divide-y divide-line">
             {failed.map((op) => (
               <li key={`${op.kind}-${op.id}`} className="flex flex-wrap items-start justify-between gap-3 py-2.5">
-                <span className="min-w-0 text-[0.9375rem]">
+                <span className="min-w-0 wrap-anywhere text-[0.9375rem]">
                   <span className="text-ink">{op.title}</span>
                   <span className="ml-2 text-[0.8125rem] text-muted">
                     {monitorChannelLabels[op.channel as keyof typeof monitorChannelLabels] ?? op.channel} · {when(op.at)}
@@ -291,16 +251,89 @@ export default async function SystemPage({ searchParams }: Props) {
         )}
       </section>
 
-      <section aria-labelledby="retention" className="mt-4 crm-panel p-5">
-        <h2 id="retention" className="text-[1.0625rem] font-medium text-ink">
-          Сроки хранения
-        </h2>
-        <p className="mt-1 mb-4 text-[0.8125rem] text-muted">
-          Служебные записи удаляются автоматически: уведомления — через 90 дней, журнал — через 180, история копий — через
-          год. Персональные данные удаляются автоматически только если срок задан здесь (решение оператора персональных
-          данных, см. политику). Пусто — не удалять.
-        </p>
-        <RetentionForm chatDays={retention.chatDays} requestDays={retention.requestDays} />
+      <section aria-labelledby="channels-title" className="mt-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="channels-title" className="text-lg font-semibold text-ink">Связь с клиентами и уведомления</h2>
+          <nav aria-label="Период" className="crm-panel px-3">
+            <ul className="flex flex-wrap gap-x-3">
+              {periods.map((p) => (
+                <li key={p.value}>
+                  <Link href={`/admin/sistema?period=${p.value}`} aria-current={period === p.value ? "page" : undefined} className="crm-status-tab">
+                    {p.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        </div>
+        <div className="mt-3 grid gap-4 xl:grid-cols-3">
+          <ChannelCard channel="telegram" title="Telegram" health={data.telegram} statuses={statuses} />
+          <ChannelCard channel="max" title="MAX" health={data.max} statuses={statuses} />
+
+          <Card id="notif" title="Уведомления сотрудникам">
+            <Dl
+              rows={[
+                ["Push: настроен на сервере", getPushConfig() ? "да" : "нет (VAPID_*)"],
+                ["Push: подключено устройств", notifications.pushSubscriptions],
+                ["Получатели в мессенджерах", notifications.telegramRecipients],
+                ["Доставлено за период", notifications.sent],
+                ["В очереди", notifications.pending],
+                ["Не доставлено за период", notifications.failed],
+                ["Последняя доставка push", when(statuses["push:notify"]?.lastOkAt)],
+                ["Последняя доставка в Telegram", when(statuses["telegram_admin:notify"]?.lastOkAt)],
+                ["Последняя доставка в MAX", when(statuses["max_admin:notify"]?.lastOkAt)],
+              ]}
+            />
+            <Link href="/admin/uvedomleniya/nastroyki" className="mt-3 inline-block text-[0.875rem] text-link">
+              Настройки уведомлений
+            </Link>
+          </Card>
+        </div>
+      </section>
+
+      <section aria-labelledby="storage-title" className="mt-6">
+        <h2 id="storage-title" className="text-lg font-semibold text-ink">Копии и хранение данных</h2>
+        <div className="mt-3 grid items-start gap-4 xl:grid-cols-2">
+          <Card id="backup" title="Резервные копии">
+            <Dl
+              rows={[
+                ["Ключ шифрования", backup.key ? "задан" : "не задан"],
+                ["Внешнее хранилище", backup.s3 ? `${backup.s3.endpoint} / ${backup.s3.bucket}` : "не настроено"],
+                ["Расписание", backupScheduled ? `ежедневно в ${backup.hourMsk}:00 МСК, хранить ${backup.retentionDays} дн.` : "выключено"],
+                ["Последняя успешная", when(runs.find((r) => r.status === "ok")?.startedAt)],
+              ]}
+            />
+            {backup.problems.length ? <p className="mt-2 text-[0.8125rem] text-danger">{backup.problems.join(" ")}</p> : null}
+            <div className="mt-4">
+              <BackupButtons s3Ready={Boolean(backup.s3)} keyReady={Boolean(backup.key)} />
+            </div>
+            {runs.length ? (
+              <ul className="mt-4 divide-y divide-line border-t border-line text-[0.8125rem]" aria-label="Последние запуски">
+                {runs.slice(0, 5).map((run) => (
+                  <li key={run.id} className="flex flex-wrap justify-between gap-2 py-2">
+                    <span className="min-w-0 wrap-anywhere text-ink">
+                      {when(run.startedAt)} · {run.trigger === "schedule" ? "по расписанию" : "вручную"}
+                    </span>
+                    <span className={`min-w-0 max-w-full wrap-anywhere ${run.status === "failed" ? "text-danger" : "text-muted"}`}>
+                      {run.status === "ok"
+                        ? `${Math.round((run.sizeBytes ?? 0) / 1024)} КБ, строк ${run.rowCount}${run.location ? `, ${run.location}` : ""}`
+                        : run.status === "failed"
+                          ? `ошибка: ${run.error}`
+                          : "создаётся"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </Card>
+          <Card id="retention" title="Сроки хранения">
+            <p className="mb-4 text-sm text-muted">
+              Уведомления удаляются через 90 дней, журнал — через 180 дней, история копий — через год.
+              Сроки автоматического удаления закрытых диалогов и завершённых или отклонённых заявок задаются ниже.
+            </p>
+            <RetentionForm chatDays={retention.chatDays} requestDays={retention.requestDays} />
+          </Card>
+        </div>
       </section>
     </div>
   );

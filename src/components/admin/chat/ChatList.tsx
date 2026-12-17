@@ -17,8 +17,6 @@ type Params = Record<string, string | string[] | undefined>;
 
 const controlClass =
   "block w-full rounded-[var(--radius-control)] border border-line-strong bg-white px-3.5 py-2.5 text-[0.9375rem] text-ink focus:border-dark focus:outline-none";
-const chip =
-  "inline-flex min-h-10 items-center gap-2 rounded-full border border-line-strong bg-white px-4 text-[0.875rem] font-medium text-ink aria-[current=page]:border-dark aria-[current=page]:bg-dark aria-[current=page]:text-white";
 
 async function load(filters: ChatFilters) {
   try {
@@ -70,7 +68,7 @@ export async function ChatList({ params, basePath, fixedChannel }: { params: Par
   }
   const list = data?.list ?? { items: [], total: 0, pageCount: 1 };
   const needsReply = data?.needsReply;
-  const selectedNeedsReply = !filters.q && !filters.period ? (filters.channel ? needsReply?.[filters.channel] : needsReply?.total) : undefined;
+  const queueCount = (filters.channel ? needsReply?.[filters.channel] : needsReply?.total) ?? 0;
   const hasFilters = Boolean(filters.q || filters.filter || filters.period || (!fixedChannel && filters.channel));
 
   return (
@@ -79,39 +77,40 @@ export async function ChatList({ params, basePath, fixedChannel }: { params: Par
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="crm-page-title">{web ? "Веб-чат" : showingWhatsApp ? "Переходы в WhatsApp" : "Обращения"}</h1>
-          {web ? (
-            <p className="mt-2 max-w-2xl text-muted">
-              Диалоги с посетителями сайта. В переписке виден автор каждого ответа.
+          {!showingWhatsApp ? (
+            <p className="mt-2 max-w-2xl text-sm text-muted">
+              {web ? "Диалоги с посетителями сайта. В переписке виден автор каждого ответа." : "Диалоги из Telegram, MAX и чата на сайте."}
             </p>
           ) : null}
         </div>
-        {web ? (
-          <Link
-            href={href({ filter: "needs_reply" })}
-            className="crm-panel flex min-h-11 w-fit items-center gap-3 px-4 py-2 text-sm font-medium text-ink hover:bg-bronze-soft focus-visible:outline-offset-2"
-          >
-            <span className="rounded-full bg-bronze-soft px-2.5 py-0.5 font-semibold tabular-nums text-ink">{needsReply?.web ?? 0}</span>
-            Очередь ответов
-            <ChevronRight aria-hidden="true" className="h-4 w-4 text-muted" />
-          </Link>
-        ) : (
-          <div className="flex flex-wrap gap-2">
-            {showingWhatsApp ? (
-              <Link href={href(filters)} className={buttonClass("outline", "min-h-11 bg-white px-4")}>
-                К обращениям
-              </Link>
-            ) : (
-              <Link href={whatsAppHref} className={buttonClass("outline", "min-h-11 bg-white px-4")}>
-                <MessageCircle aria-hidden="true" className="h-4 w-4" />
-                Клики WhatsApp
-              </Link>
-            )}
+        <div className="flex flex-wrap items-start gap-2">
+          {showingWhatsApp ? (
+            <Link href={href(filters)} className={buttonClass("outline", "min-h-11 bg-white px-4")}>
+              К обращениям
+            </Link>
+          ) : (
+            <Link
+              href={href({ filter: "needs_reply", channel: filters.channel })}
+              className="crm-panel flex min-h-11 w-fit items-center gap-2 px-3 py-2 text-sm font-medium text-ink hover:bg-bronze-soft focus-visible:outline-offset-2"
+            >
+              <span className="rounded-full bg-bronze-soft px-2.5 py-0.5 font-semibold tabular-nums text-ink">{queueCount}</span>
+              Очередь ответов
+              <ChevronRight aria-hidden="true" className="h-4 w-4 text-muted" />
+            </Link>
+          )}
+          {!web && !showingWhatsApp ? (
+            <Link href={whatsAppHref} className={buttonClass("outline", "min-h-11 bg-white px-4")}>
+              <MessageCircle aria-hidden="true" className="h-4 w-4" />
+              Клики WhatsApp
+            </Link>
+          ) : null}
+          {!web ? (
             <Link href="/admin/obrashcheniya/nastroyki" className={buttonClass("outline", "min-h-11 bg-white px-4")}>
               <Settings aria-hidden="true" className="h-4 w-4" />
               Настройки каналов
             </Link>
-          </div>
-        )}
+          ) : null}
+        </div>
       </div>
 
       {disabled.length > 0 && !fixedChannel && !showingWhatsApp ? (
@@ -125,24 +124,6 @@ export async function ChatList({ params, basePath, fixedChannel }: { params: Par
         </p>
       ) : null}
 
-      {fixedChannel || showingWhatsApp ? null : (
-        <nav aria-label="Фильтр по каналу" className="mt-6">
-          <ul className="flex flex-wrap gap-2">
-            {(["", ...channels] as const).map((channel) => (
-              <li key={channel || "all"}>
-                <Link
-                  href={href({ ...filters, page: 1, channel })}
-                  aria-current={filters.channel === channel ? "page" : undefined}
-                  className={chip}
-                >
-                  {channel ? channelLabels[channel] : "Все каналы"}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </nav>
-      )}
-
       {showingWhatsApp ? (
         whatsapp ? (
           <WhatsAppPanel summary={whatsapp} />
@@ -153,30 +134,47 @@ export async function ChatList({ params, basePath, fixedChannel }: { params: Par
         )
       ) : (
       <>
-        <div className={web ? "crm-panel mt-6 px-4 pb-4 sm:px-5" : "crm-panel mt-4 p-3 sm:p-4"}>
-          <nav aria-label="Фильтр по статусу" className={web ? "border-b border-line" : "border-b border-line pb-3"}>
-            <ul className={web ? "flex flex-wrap gap-x-4 sm:gap-x-6" : "flex flex-wrap gap-2"}>
+        <div className="crm-panel mt-6 px-4 pb-4 sm:px-5">
+          {!fixedChannel ? (
+            <nav aria-label="Фильтр по каналу" className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line py-3">
+              <span className="text-sm font-medium text-ink">Канал</span>
+              <ul className="flex flex-wrap gap-1.5">
+                {(["", ...channels] as const).map((channel) => (
+                  <li key={channel || "all"}>
+                    <Link
+                      href={href({ ...filters, page: 1, channel })}
+                      aria-current={filters.channel === channel ? "page" : undefined}
+                      className="inline-flex min-h-9 items-center rounded-[var(--radius-control)] px-3 text-sm font-medium text-muted hover:bg-mist hover:text-ink aria-[current=page]:bg-bronze-soft aria-[current=page]:text-bronze-deep"
+                    >
+                      {channel ? channelLabels[channel] : "Все каналы"}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          ) : null}
+          <nav aria-label="Фильтр по статусу" className="border-b border-line">
+            <ul className="flex flex-wrap gap-x-4 sm:gap-x-6">
               {chatDialogFilters.map((item) => (
                 <li key={item.value || "all"}>
                   <Link
                     href={href({ ...filters, page: 1, filter: item.value })}
                     aria-current={filters.filter === item.value ? "page" : undefined}
-                    className={web ? "crm-status-tab" : chip}
+                    className="crm-status-tab"
                   >
                     {item.label}
-                    {!web && item.value === "needs_reply" && selectedNeedsReply ? <span className="tabular-nums opacity-75" aria-label={`Диалогов ждут ответа: ${selectedNeedsReply}`}>{selectedNeedsReply}</span> : null}
                   </Link>
                 </li>
               ))}
             </ul>
           </nav>
 
-          <form key={`${filters.q}:${filters.period}`} role="search" action={basePath} method="get" className={web ? "mt-4 grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(8rem,12rem)_auto]" : "mt-4 flex flex-col gap-3 lg:flex-row"}>
+          <form key={`${filters.q}:${filters.period}`} role="search" action={basePath} method="get" className="mt-4 grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(8rem,12rem)] xl:grid-cols-[minmax(0,1fr)_minmax(9rem,12rem)_auto]">
             {filters.filter ? <input type="hidden" name="filter" value={filters.filter} /> : null}
             {filters.channel && !fixedChannel ? <input type="hidden" name="channel" value={filters.channel} /> : null}
-            <label htmlFor="q" className={web ? "min-w-0 text-sm font-medium text-ink" : "contents"}>
-              <span className={web ? "mb-1.5 block" : "sr-only"}>
-                {web ? "Поиск по диалогам" : "Поиск по имени, username, идентификатору пользователя, телефону или тексту сообщений"}
+            <label htmlFor="q" className="min-w-0 text-sm font-medium text-ink">
+              <span className="mb-1.5 block">
+                {web ? "Поиск по диалогам" : "Поиск по имени, телефону или сообщению"}
               </span>
               <input
                 id="q"
@@ -184,13 +182,13 @@ export async function ChatList({ params, basePath, fixedChannel }: { params: Par
                 type="search"
                 defaultValue={filters.q}
                 maxLength={100}
-                placeholder={web ? "Имя, телефон, ID или сообщение" : "Имя, телефон или текст сообщения"}
-                className={`${controlClass} min-h-11 min-w-0 ${web ? "" : "lg:max-w-md"}`}
+                placeholder="Имя, телефон, ID или сообщение"
+                className={`${controlClass} min-h-11 min-w-0`}
               />
             </label>
-            <label htmlFor="period" className={web ? "min-w-0 text-sm font-medium text-ink" : "contents"}>
-              <span className={web ? "mb-1.5 block" : "sr-only"}>{web ? "Активность" : "Период последней активности"}</span>
-              <select id="period" name="period" defaultValue={filters.period} className={`${controlClass} min-h-11 ${web ? "" : "lg:max-w-[12rem]"}`}>
+            <label htmlFor="period" className="min-w-0 text-sm font-medium text-ink">
+              <span className="mb-1.5 block">{web ? "Активность" : "Период последней активности"}</span>
+              <select id="period" name="period" defaultValue={filters.period} className={`${controlClass} min-h-11`}>
                 {chatPeriods.map((period) => (
                   <option key={period.value || "all"} value={period.value}>
                     {period.label}
@@ -198,7 +196,7 @@ export async function ChatList({ params, basePath, fixedChannel }: { params: Par
                 ))}
               </select>
             </label>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2 sm:col-span-2 xl:col-span-1">
               <button type="submit" className={buttonClass("primary", "min-h-11 px-5")}>
                 <Search aria-hidden="true" className="h-4 w-4" />
                 Найти
@@ -213,12 +211,10 @@ export async function ChatList({ params, basePath, fixedChannel }: { params: Par
         </div>
 
         <section aria-label="Список диалогов" className="mt-6 overflow-hidden crm-panel">
-          {web ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3 sm:px-5">
-              <h2 className="crm-panel-heading">Диалоги</h2>
-              <span className="text-sm text-muted">Найдено: <span className="font-medium tabular-nums text-ink">{list.total}</span></span>
-            </div>
-          ) : <p className="border-b border-line px-4 py-3 text-sm text-muted sm:px-5">Найдено: <span className="font-medium tabular-nums text-ink">{list.total}</span></p>}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3 sm:px-5">
+            <h2 className="crm-panel-heading">Диалоги</h2>
+            <span className="text-sm text-muted">Найдено: <span className="font-medium tabular-nums text-ink">{list.total}</span></span>
+          </div>
           {list.items.length === 0 ? (
             <p className="px-6 py-12 text-center text-muted">
               {filters.q || filters.filter || filters.period || (filters.channel && !fixedChannel)
@@ -237,7 +233,7 @@ export async function ChatList({ params, basePath, fixedChannel }: { params: Par
                   <li key={item.id}>
                     <Link
                       href={`/admin/obrashcheniya/${item.id}${web ? "" : `?${new URLSearchParams({ inbox: inboxSearch })}`}`}
-                      className={`flex gap-2 px-4 py-4 transition-colors hover:bg-mist/50 focus-visible:outline-offset-[-3px] sm:gap-4 sm:px-5 ${web && item.status === "open" && item.needsReply ? "border-l-[3px] border-l-bronze bg-bronze-soft/30" : web ? "border-l-[3px] border-l-transparent" : ""}`}
+                      className={`flex gap-2 px-4 py-4 transition-colors hover:bg-mist/50 focus-visible:outline-offset-[-3px] sm:gap-4 sm:px-5 border-l-[3px] ${item.status === "open" && item.needsReply ? "border-l-bronze bg-bronze-soft/30" : "border-l-transparent"}`}
                     >
                       <span className="min-w-0 flex-1">
                         <span className="flex flex-wrap items-center gap-x-3 gap-y-1">

@@ -108,6 +108,10 @@ test("оператор отвечает из админки — сообщени
   await page.getByRole("link", { name: "Обращения", exact: true }).click();
   await page.getByRole("link", { name: "Telegram", exact: true }).click();
   await expect(page).toHaveURL(/channel=telegram/);
+  await page.getByRole("link", { name: /Очередь ответов/ }).click();
+  await expect(page).toHaveURL(/[?&]filter=needs_reply&channel=telegram$/);
+  await expect(page.getByRole("navigation", { name: "Фильтр по статусу" }).getByRole("link", { name: "Ждут ответа" })).toHaveAttribute("aria-current", "page");
+  await page.getByRole("navigation", { name: "Фильтр по статусу" }).getByRole("link", { name: "Все", exact: true }).click();
   await page.getByLabel(/Поиск по имени/).fill("Анна");
   await page.getByRole("button", { name: "Найти" }).click();
   await expect(page.getByRole("link", { name: "Клики WhatsApp" })).toHaveAttribute("href", /[?&]q=/);

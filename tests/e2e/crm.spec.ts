@@ -132,6 +132,36 @@ test("заявка с сайта появляется в центре уведо
   expect(unread.rows[0].n).toBe(0);
 });
 
+test("система: состояние каналов, ручная проверка, фильтры журнала", async ({ page }) => {
+  await login(page);
+  const entry = "Контрольная ошибка Telegram для журнала";
+  await db.query("INSERT INTO system_events (channel, operation, result, message) VALUES ('telegram', 'check', 'error', $1)", [entry]);
+
+  await page.goto("/admin/sistema");
+  const overview = page.getByRole("region", { name: "Состояние сервисов" });
+  await expect(overview.getByRole("link")).toHaveCount(6);
+  await overview.getByRole("link", { name: /Telegram/ }).click();
+  await expect(page).toHaveURL(/#ch-telegram$/);
+  await page.getByRole("button", { name: "Проверить подключение сейчас" }).click();
+  await expect(page.getByText("Проверка выполнена, результаты обновлены.")).toBeVisible();
+
+  await page.setViewportSize({ width: 360, height: 740 });
+  await noHorizontalOverflow(page);
+  await page.getByRole("link", { name: "Журнал ошибок" }).click();
+  const search = page.getByRole("search");
+  await search.getByRole("combobox", { name: "Канал", exact: true }).selectOption("telegram");
+  await search.getByRole("combobox", { name: "Результат", exact: true }).selectOption("error");
+  await search.getByLabel("Поиск по тексту").fill(entry);
+  await search.getByRole("button", { name: "Показать" }).click();
+  const journal = page.getByRole("region", { name: "Операции" });
+  await expect(journal).toContainText("Найдено: 1");
+  await expect(journal.getByRole("list", { name: "Записи журнала" })).toContainText(entry);
+  await noHorizontalOverflow(page);
+  await search.getByRole("link", { name: "Сбросить" }).click();
+  await expect(page).toHaveURL(/\/admin\/sistema\/zhurnal$/);
+  await expect(search.getByLabel("Поиск по тексту")).toHaveValue("");
+});
+
 test.describe("мобильная админка 360–390 px", () => {
   test.use({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true });
 

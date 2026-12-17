@@ -20,30 +20,21 @@ export function WhatsAppPanel({ summary }: { summary: MessengerClickSummary }) {
 
   return (
     <div className="mt-6 space-y-4">
-      <p className="rounded-[var(--radius-card)] bg-white px-5 py-4 text-[0.9375rem] text-ink">
-        WhatsApp подключён как обычный аккаунт компании, без бота:
-        переписка ведётся в приложении WhatsApp и в админку не попадает. Здесь — сколько раз посетители нажали кнопку
-        WhatsApp на сайте. Нажатие не означает, что человек написал.
-        {link ? (
-          <>
-            {" "}
-            Ссылка кнопки:{" "}
-            <a href={link} target="_blank" rel="noopener noreferrer" className="text-link break-all">
-              {link}
-            </a>
-            .
-          </>
-        ) : null}
-      </p>
+      <div className="crm-panel flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5">
+        <p className="max-w-2xl text-sm text-muted">
+          WhatsApp подключён как обычный аккаунт компании. Здесь учитываются нажатия на кнопку, переписка ведётся в WhatsApp.
+        </p>
+        {link ? <a href={link} target="_blank" rel="noopener noreferrer" className="text-sm text-link">Открыть WhatsApp</a> : null}
+      </div>
 
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {cards.map((card, index) => (
-          <div key={card.id} className={`rounded-[var(--radius-card)] px-5 py-3 ${index === 0 ? "bg-dark text-white" : "bg-white"}`}>
+          <div key={card.id} className={`rounded-[var(--radius-card)] px-5 py-3 ${index === 0 ? "bg-dark text-white" : "crm-panel"}`}>
             <dt className={`flex items-center gap-2 text-[0.8125rem] ${index === 0 ? "text-on-dark" : "text-muted"}`}>
               {index === 0 ? <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[#25D366]" /> : null}
               {card.label}
             </dt>
-            <dd className={`text-[1.5rem] leading-tight font-medium ${index === 0 ? "" : "text-ink"}`} data-testid={card.id}>
+            <dd className={`text-[1.5rem] leading-tight font-medium tabular-nums ${index === 0 ? "" : "text-ink"}`} data-testid={card.id}>
               {card.value}
             </dd>
           </div>
@@ -58,8 +49,8 @@ export function WhatsAppPanel({ summary }: { summary: MessengerClickSummary }) {
 
       {summary.last30 > 0 ? (
         <div className="grid gap-4 lg:grid-cols-2">
-          <section aria-labelledby="wa-placement" className="min-w-0 rounded-[var(--radius-card)] bg-white p-5">
-            <h2 id="wa-placement" className="text-[0.875rem] font-medium text-muted">
+          <section aria-labelledby="wa-placement" className="crm-panel min-w-0 p-4 sm:p-5">
+            <h2 id="wa-placement" className="crm-panel-heading">
               Где нажимали (30 дней)
             </h2>
             <ul className="mt-3 divide-y divide-line">
@@ -71,8 +62,8 @@ export function WhatsAppPanel({ summary }: { summary: MessengerClickSummary }) {
               ))}
             </ul>
           </section>
-          <section aria-labelledby="wa-pages" className="min-w-0 rounded-[var(--radius-card)] bg-white p-5">
-            <h2 id="wa-pages" className="text-[0.875rem] font-medium text-muted">
+          <section aria-labelledby="wa-pages" className="crm-panel min-w-0 p-4 sm:p-5">
+            <h2 id="wa-pages" className="crm-panel-heading">
               С каких страниц (30 дней)
             </h2>
             <ul className="mt-3 divide-y divide-line">
