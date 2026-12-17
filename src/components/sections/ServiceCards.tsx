@@ -8,7 +8,7 @@ export function ServiceCards({ services, audience }: { services: CatalogService[
       {services.map((service) => (
         <li key={service.slug}>
           <article className="surface flex h-full flex-col border-t-[3px] border-bronze p-5 sm:p-7">
-            <h3 className="text-[1.375rem] leading-snug">
+            <h3 className="text-2xl leading-snug font-bold">
               <Link href={`/uslugi/${service.slug}`} className="text-link">
                 {service.title}
               </Link>
@@ -25,7 +25,7 @@ export function ServiceCards({ services, audience }: { services: CatalogService[
                   <h4 className="text-base leading-snug">
                     <Link
                       href={`/uslugi/${pageSlug}`}
-                      className="group flex min-h-11 items-center justify-between gap-3 px-2 py-2.5 font-medium text-ink transition-colors hover:bg-mist hover:text-bronze-deep focus-visible:bg-mist"
+                      className="group flex min-h-11 items-center justify-between gap-3 px-2 py-2.5 font-semibold text-ink transition-colors hover:bg-mist hover:text-bronze-deep focus-visible:bg-mist"
                     >
                       {title}
                       <ChevronRight
