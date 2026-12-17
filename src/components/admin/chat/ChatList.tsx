@@ -54,7 +54,7 @@ export async function ChatList({ params, basePath, fixedChannel }: { params: Par
   ]);
   const inboxSearch = chatFiltersToSearch(filters);
   const whatsAppHref = `${basePath}${inboxSearch}${inboxSearch ? "&" : "?"}view=whatsapp`;
-  const disabled = channels.filter((channel) => !getAdapter(channel).isEnabled()).map((channel) => channelLabels[channel]);
+  const disabled = channels.filter((channel) => channel !== "avito" && !getAdapter(channel).isEnabled()).map((channel) => channelLabels[channel]);
 
   if (data?.failed) {
     return (
@@ -79,7 +79,7 @@ export async function ChatList({ params, basePath, fixedChannel }: { params: Par
           <h1 className="crm-page-title">{web ? "Веб-чат" : showingWhatsApp ? "Переходы в WhatsApp" : "Обращения"}</h1>
           {!showingWhatsApp ? (
             <p className="mt-2 max-w-2xl text-sm text-muted">
-              {web ? "Диалоги с посетителями сайта. В переписке виден автор каждого ответа." : "Диалоги из Telegram, MAX и чата на сайте."}
+              {web ? "Диалоги с посетителями сайта. В переписке виден автор каждого ответа." : "Диалоги из Telegram, MAX, Авито и чата на сайте."}
             </p>
           ) : null}
         </div>
@@ -116,6 +116,12 @@ export async function ChatList({ params, basePath, fixedChannel }: { params: Par
       {disabled.length > 0 && !fixedChannel && !showingWhatsApp ? (
         <p role="status" className="mt-6 rounded-[var(--radius-control)] border-l-[3px] border-bronze bg-white px-4 py-3 text-ink">
           Новые обращения пока не поступают из этих каналов: {disabled.join(", ")}.
+        </p>
+      ) : null}
+      {filters.channel === "avito" && !getAdapter("avito").isEnabled() ? (
+        <p role="status" className="crm-panel mt-4 px-4 py-3 text-sm text-muted">
+          Авито пока не подключено.{" "}
+          <Link href="/admin/obrashcheniya/nastroyki#avito" className="text-link">Статус подключения</Link>
         </p>
       ) : null}
       {params.deleted === "1" ? (
@@ -182,7 +188,7 @@ export async function ChatList({ params, basePath, fixedChannel }: { params: Par
                 type="search"
                 defaultValue={filters.q}
                 maxLength={100}
-                placeholder="Имя, телефон, ID или сообщение"
+                placeholder={filters.channel === "avito" ? "Имя, объявление или сообщение" : "Имя, телефон, ID или сообщение"}
                 className={`${controlClass} min-h-11 min-w-0`}
               />
             </label>
@@ -221,12 +227,13 @@ export async function ChatList({ params, basePath, fixedChannel }: { params: Par
                 ? "По заданным условиям обращений не найдено."
                 : web
                   ? "Посетители сайта ещё не писали в онлайн-чат."
-                  : "Обращений из мессенджеров пока нет."}
+                  : "Обращений пока нет."}
             </p>
           ) : (
             <ul className="divide-y divide-line">
               {list.items.map((item) => {
                 const isWeb = item.channel === "web";
+                const isAvito = item.channel === "avito";
                 const name = chatDisplayName(item) || (isWeb ? `Посетитель сайта № ${item.externalUserId}` : "Без имени");
                 const online = isWeb && isVisitorOnline(item.visitorActiveAt);
                 return (
@@ -239,7 +246,7 @@ export async function ChatList({ params, basePath, fixedChannel }: { params: Par
                         <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
                           <span className="font-medium wrap-anywhere text-ink">{name}</span>
                           {item.username && name !== `@${item.username}` ? <span className="text-[0.8125rem] text-muted">@{item.username}</span> : null}
-                          {!web ? (
+                          {!web && (isWeb || item.externalUserId) ? (
                             <span className="text-[0.8125rem] text-muted">{isWeb ? "гость" : `ID ${item.externalUserId}`}</span>
                           ) : null}
                           {item.unreadCount > 0 ? (
@@ -255,13 +262,18 @@ export async function ChatList({ params, basePath, fixedChannel }: { params: Par
                             </span>
                           ) : null}
                         </span>
+                        {item.avitoListingTitle || item.avitoListingId ? (
+                          <span className="mt-1 block truncate text-xs text-muted">
+                            Объявление: {item.avitoListingTitle ?? item.avitoListingId}
+                          </span>
+                        ) : null}
                         <span className="mt-1 block truncate text-[0.9375rem] text-muted">
                           {item.lastMessageDirection === "out" ? "Ответ: " : !web && item.lastMessageDirection === "in" ? "Клиент: " : ""}
                           {item.lastMessagePreview ?? "—"}
                         </span>
                         <span className="mt-2 flex flex-wrap gap-1.5">
                           {web ? null : <ChannelBadge channel={item.channel} />}
-                          <DialogBadges status={item.status} mode={item.mode} needsReply={item.needsReply} botBlocked={item.botBlocked} showMode={!isWeb} />
+                          <DialogBadges status={item.status} mode={item.mode} needsReply={item.needsReply} botBlocked={item.botBlocked} showMode={!isWeb && !isAvito} />
                         </span>
                       </span>
                       <span className="flex max-w-24 shrink-0 flex-col items-end justify-between gap-2 text-right text-xs tabular-nums text-muted sm:max-w-none sm:whitespace-nowrap">

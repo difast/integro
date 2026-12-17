@@ -176,6 +176,7 @@ export default async function SystemPage({ searchParams }: Props) {
   const overview = [
     { title: "Telegram", href: "#ch-telegram", badge: channelState(tgOn, statuses, "telegram") },
     { title: "MAX", href: "#ch-max", badge: channelState(maxOn, statuses, "max") },
+    { title: "Авито", href: "#ch-avito", badge: { state: "off" as const, text: "Ожидает подключения" } },
     {
       title: "Уведомления",
       href: "#notif",
@@ -205,7 +206,7 @@ export default async function SystemPage({ searchParams }: Props) {
 
       <section aria-labelledby="overview" className="mt-6">
         <h2 id="overview" className="text-lg font-semibold text-ink">Состояние сервисов</h2>
-        <ul className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <ul className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
           {overview.map(({ title, href, badge }) => (
             <li key={href}>
               <a href={href} className="crm-panel block h-full p-3 hover:bg-mist/50 sm:p-4">
@@ -266,9 +267,21 @@ export default async function SystemPage({ searchParams }: Props) {
             </ul>
           </nav>
         </div>
-        <div className="mt-3 grid gap-4 xl:grid-cols-3">
+        <div className="mt-3 grid gap-4 xl:grid-cols-2">
           <ChannelCard channel="telegram" title="Telegram" health={data.telegram} statuses={statuses} />
           <ChannelCard channel="max" title="MAX" health={data.max} statuses={statuses} />
+
+          <Card id="ch-avito" title="Авито">
+            <Dl rows={[
+              ["Подключение", "Ожидает доступа к API сообщений"],
+              ["Последний приём сообщения", when(statuses["avito:process_event"]?.lastOkAt)],
+              ["Последняя успешная отправка", when(statuses["avito:send_message"]?.lastOkAt)],
+            ]} />
+            <div className="mt-3 flex flex-wrap gap-4 text-sm">
+              <Link href="/admin/obrashcheniya/nastroyki#avito" className="text-link">Настройки каналов</Link>
+              <Link href="/admin/sistema/zhurnal?channel=avito" className="text-link">Журнал Авито</Link>
+            </div>
+          </Card>
 
           <Card id="notif" title="Уведомления сотрудникам">
             <Dl

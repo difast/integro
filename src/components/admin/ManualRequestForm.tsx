@@ -24,7 +24,7 @@ export function ManualRequestForm({
   channels: { value: string; label: string }[];
   services: { value: string; label: string }[];
   chatClientId?: string;
-  defaults?: { name?: string; phone?: string };
+  defaults?: { name?: string; phone?: string; sourceNote?: string };
 }) {
   const [state, action, pending] = useActionState(createManualRequest, initial);
   return (
@@ -71,7 +71,7 @@ export function ManualRequestForm({
         </label>
         <label className={label}>
           Уточнение источника
-          <input name="sourceNote" maxLength={200} placeholder="Например: объявление на Авито" className={control} />
+          <input name="sourceNote" defaultValue={defaults?.sourceNote ?? ""} maxLength={200} placeholder="Например: объявление на Авито" className={control} />
         </label>
       </div>
       <label className={label}>

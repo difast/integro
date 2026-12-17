@@ -3,10 +3,10 @@
  * событие платформы в IncomingEvent, а исходящее сообщение — из общего вида в формат платформы.
  */
 
-export const channels = ["max", "telegram", "web"] as const;
+export const channels = ["max", "telegram", "web", "avito"] as const;
 export type Channel = (typeof channels)[number];
 
-export const channelLabels: Record<Channel, string> = { max: "MAX", telegram: "Telegram", web: "Веб-чат" };
+export const channelLabels: Record<Channel, string> = { max: "MAX", telegram: "Telegram", web: "Веб-чат", avito: "Авито" };
 
 export function isChannel(value: unknown): value is Channel {
   return typeof value === "string" && (channels as readonly string[]).includes(value);

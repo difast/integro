@@ -28,14 +28,13 @@ export function DialogBadges({
   );
 }
 
+const channelTones: Record<Channel, string> = {
+  telegram: "bg-[#e7f4fb] text-[#1b6f99]",
+  web: "bg-bronze-soft text-bronze-deep",
+  max: "bg-[#efeafe] text-[#5b3fd1]",
+  avito: "bg-[#e6f7ef] text-[#175b41]",
+};
+
 export function ChannelBadge({ channel }: { channel: Channel }) {
-  return (
-    <span
-      className={`${base} ${
-        channel === "telegram" ? "bg-[#e7f4fb] text-[#1b6f99]" : channel === "web" ? "bg-bronze-soft text-bronze-deep" : "bg-[#efeafe] text-[#5b3fd1]"
-      }`}
-    >
-      {channelLabels[channel]}
-    </span>
-  );
+  return <span className={`${base} ${channelTones[channel]}`}>{channelLabels[channel]}</span>;
 }

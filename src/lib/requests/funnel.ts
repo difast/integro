@@ -30,7 +30,7 @@ export type PaymentStatus = (typeof paymentStatuses)[number]["value"];
 export const isPaymentStatus = (value: unknown): value is PaymentStatus => paymentStatuses.some((s) => s.value === value);
 export const paymentLabel = (value: string) => paymentStatuses.find((s) => s.value === value)?.label ?? value;
 
-/** Каналы привлечения заявки. WhatsApp, Авито, телефон и почта — только ручная регистрация заявки. */
+/** Каналы привлечения заявки. Авито поддерживает ручную регистрацию и заявки из карточек диалогов. */
 export const requestChannels = [
   { value: "site", label: "Сайт" },
   { value: "max", label: "MAX" },

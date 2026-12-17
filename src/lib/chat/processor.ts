@@ -594,7 +594,9 @@ export async function sendOutboxMessage(messageId: string): Promise<SendOutcome>
     text: string;
     attachments: StoredAttachment[] | null;
     channel: string;
-    external_user_id: string;
+    external_user_id: string | null;
+    avito_account_id: string | null;
+    avito_thread_id: string | null;
     chat_id: string | null;
     bot_blocked: boolean;
     client_id: string;
@@ -605,7 +607,7 @@ export async function sendOutboxMessage(messageId: string): Promise<SendOutcome>
     `UPDATE chat_messages m SET status = 'sending', attempts = m.attempts + 1, claimed_at = now(), error = NULL
      FROM chat_clients c
      WHERE m.id = $1 AND m.status = 'pending' AND m.direction = 'out' AND c.id = m.client_id
-     RETURNING m.text, m.attachments, c.channel, c.external_user_id, c.chat_id, c.bot_blocked, m.client_id, m.attempts, m.author, m.kind`,
+     RETURNING m.text, m.attachments, c.channel, c.external_user_id, c.chat_id, c.avito_account_id, c.avito_thread_id, c.bot_blocked, m.client_id, m.attempts, m.author, m.kind`,
     [messageId],
   );
   const row = claimed[0];
@@ -625,7 +627,13 @@ export async function sendOutboxMessage(messageId: string): Promise<SendOutcome>
 
   try {
     const sent = await adapter.send(
-      { externalUserId, chatId },
+      {
+        externalUserId,
+        chatId,
+        ...(row.avito_account_id && row.avito_thread_id
+          ? { avitoThread: { accountId: row.avito_account_id, threadId: row.avito_thread_id } }
+          : {}),
+      },
       {
         text: row.text,
         buttons: keyboard?.buttons,
@@ -636,7 +644,7 @@ export async function sendOutboxMessage(messageId: string): Promise<SendOutcome>
       await query(
         `UPDATE chat_messages SET status = 'sent', external_mid = $2, external_message_id = $3, external_chat_id = $4,
            external_user_id = $5, sent_at = now() WHERE id = $1`,
-        [messageId, sent.messageKey, sent.externalMessageId, chatId, externalUserId],
+        [messageId, sent.messageKey, sent.externalMessageId, chatId, row.external_user_id],
       );
     } catch {
       await query("UPDATE chat_messages SET status = 'sent', sent_at = now() WHERE id = $1", [messageId]);

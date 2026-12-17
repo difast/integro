@@ -66,6 +66,7 @@ export default async function AdminChannelSettingsPage() {
       <nav aria-label="Каналы" className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm">
         <a href="#telegram" className="text-link">Настройка Telegram</a>
         <a href="#max" className="text-link">Настройка MAX</a>
+        <a href="#avito" className="text-link">Авито</a>
       </nav>
       <ul className="crm-panel mt-4 px-4 sm:px-5">
         <Row ok={isDatabaseConfigured()} label="DATABASE_URL" hint="Обращения и переписка всех каналов хранятся в базе сайта." />
@@ -168,6 +169,11 @@ export default async function AdminChannelSettingsPage() {
               </li>
             </ol>
           </details>
+        </Card>
+        <Card id="avito" title="Авито">
+          <p className="mt-2 text-sm font-medium text-ink">Ожидает подключения API</p>
+          <p className="mt-1 text-sm text-muted">Для приёма сообщений и отправки ответов нужен доступ к API сообщений аккаунта Авито.</p>
+          <Link href="/admin/sistema#ch-avito" className="mt-3 inline-block text-sm text-link">Состояние интеграции</Link>
         </Card>
       </div>
     </div>

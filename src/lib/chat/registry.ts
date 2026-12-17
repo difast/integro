@@ -1,4 +1,5 @@
 import "server-only";
+import { avitoAdapter } from "@/lib/avito/adapter";
 import { maxAdapter } from "@/lib/max/adapter";
 import { telegramAdapter } from "@/lib/telegram/adapter";
 import { webAdapter } from "@/lib/webchat/adapter";
@@ -10,6 +11,7 @@ const adapters: Record<Channel, ChannelAdapter> = {
   max: maxAdapter,
   telegram: telegramAdapter,
   web: webAdapter,
+  avito: avitoAdapter,
 };
 
 export function getAdapter(channel: Channel): ChannelAdapter {

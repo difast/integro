@@ -4,6 +4,7 @@ import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/admin/auth";
+import { avitoNotConnected } from "@/lib/avito/adapter";
 import { ChannelApiError } from "@/lib/chat/errors";
 import { REPLY_MAX_LENGTH } from "@/lib/chat/filters";
 import { closeDialogAndQueueRating, sendOutboxMessage } from "@/lib/chat/processor";
@@ -61,7 +62,7 @@ export async function sendReply(_prev: ReplyState, formData: FormData): Promise<
     if (!client) return { status: "error", message: "Диалог не найден — возможно, он удалён." };
     const label = channelLabels[client.channel];
     if (!getAdapter(client.channel).isEnabled()) {
-      return { status: "error", message: `${label} не настроен на сервере: откройте раздел «Настройки каналов».` };
+      return { status: "error", message: client.channel === "avito" ? avitoNotConnected : `${label} не настроен на сервере: откройте раздел «Настройки каналов».` };
     }
     const result = await sendOperatorReply(id, text, key);
     revalidatePath(cardPath(id));
@@ -74,7 +75,9 @@ export async function sendReply(_prev: ReplyState, formData: FormData): Promise<
           ? "Этот ответ уже был отправлен ранее — повторно не отправлялся."
           : client.channel === "web"
             ? "Ответ сохранён и показан посетителю в окне чата на сайте."
-            : `${label} подтвердил отправку. Диалог переведён в режим оператора.`,
+            : client.channel === "avito"
+              ? "Авито подтвердило отправку."
+              : `${label} подтвердил отправку. Диалог переведён в режим оператора.`,
       };
     }
     if (result.status === "unknown") {

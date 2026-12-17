@@ -11,7 +11,7 @@ import { ratio, type AnalyticsFilters, type Ratio } from "./filters";
  * Деньги не суммируются между валютами: итоги — отдельно по каждой валюте.
  */
 
-const CHAT_CHANNELS: RequestChannel[] = ["max", "telegram", "web"];
+const CHAT_CHANNELS: RequestChannel[] = ["max", "telegram", "web", "avito"];
 
 type Where = { sql: string; params: unknown[] };
 

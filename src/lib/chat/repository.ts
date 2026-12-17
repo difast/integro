@@ -14,6 +14,9 @@ export type ChatClientListItem = {
   id: string;
   channel: Channel;
   externalUserId: string;
+  avitoThreadId: string | null;
+  avitoListingId: string | null;
+  avitoListingTitle: string | null;
   firstName: string;
   lastName: string;
   username: string | null;
@@ -70,7 +73,11 @@ export type ChatNote = { id: string; body: string; createdAt: Date };
 type ClientRow = {
   id: string;
   channel: Channel;
-  external_user_id: string;
+  external_user_id: string | null;
+  avito_thread_id: string | null;
+  avito_contact_id: string | null;
+  avito_listing_id: string | null;
+  avito_listing_title: string | null;
   chat_id: string | null;
   first_name: string;
   last_name: string;
@@ -102,6 +109,7 @@ type ClientRow = {
 };
 
 const CLIENT_COLUMNS = `c.id, c.channel, c.external_user_id, c.chat_id, c.first_name, c.last_name, c.username, c.source, c.phone,
+  c.avito_thread_id, c.avito_contact_id, c.avito_listing_id, c.avito_listing_title,
   c.status, c.mode, c.needs_reply, c.bot_blocked, c.flow_state, c.consent_at, c.consent_revision, c.first_seen_at,
   c.last_seen_at, c.last_message_at, c.last_message_preview, c.last_message_direction, c.person_id,
   c.reminder_stage, c.last_reminder_at, c.survey_due_at, c.survey_sent_at, c.qualified_at,
@@ -114,7 +122,10 @@ function toClient(row: ClientRow): ChatClient {
   return {
     id: row.id,
     channel: row.channel,
-    externalUserId: String(row.external_user_id),
+    externalUserId: row.avito_contact_id ?? row.external_user_id ?? "",
+    avitoThreadId: row.avito_thread_id,
+    avitoListingId: row.avito_listing_id,
+    avitoListingTitle: row.avito_listing_title,
     chatId: row.chat_id === null ? null : String(row.chat_id),
     firstName: row.first_name,
     lastName: row.last_name,
@@ -166,7 +177,7 @@ export async function countChatNeedsReply(): Promise<Record<Channel | "total", n
   const rows = await query<{ channel: Channel; count: string }>(
     "SELECT channel, count(*) AS count FROM chat_clients WHERE needs_reply AND status = 'open' GROUP BY channel",
   );
-  const result: Record<Channel | "total", number> = { max: 0, telegram: 0, web: 0, total: 0 };
+  const result: Record<Channel | "total", number> = { max: 0, telegram: 0, web: 0, avito: 0, total: 0 };
   for (const row of rows) {
     result[row.channel] = Number(row.count);
     result.total += Number(row.count);
@@ -262,7 +273,7 @@ export async function updateChatClient(
       if (botFollowUps.enabled) {
         params.push(botFollowUps.surveyDelayMinutes);
         // В веб-чате кнопок опроса нет — опрос только в мессенджерах с ботом.
-        sets.push(`survey_due_at = CASE WHEN status = 'open' AND channel <> 'web' AND NOT bot_blocked AND last_message_at IS NOT NULL
+        sets.push(`survey_due_at = CASE WHEN status = 'open' AND channel IN ('max', 'telegram') AND NOT bot_blocked AND last_message_at IS NOT NULL
           AND (survey_sent_at IS NULL OR survey_sent_at < last_message_at)
           THEN now() + make_interval(mins => $${params.length}) ELSE survey_due_at END`);
       }

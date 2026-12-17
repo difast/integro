@@ -7,13 +7,14 @@ import { describeDbError, query } from "@/lib/db";
  * данных. Сбой записи журнала никогда не прерывает основную операцию.
  */
 
-export type MonitorChannel = "max" | "telegram" | "web" | "site" | "push" | "telegram_admin" | "max_admin" | "backup" | "system";
+export type MonitorChannel = "max" | "telegram" | "web" | "avito" | "site" | "push" | "telegram_admin" | "max_admin" | "backup" | "system";
 export type MonitorResult = "ok" | "error" | "retry" | "duplicate" | "failed";
 
 export const monitorChannelLabels: Record<MonitorChannel, string> = {
   max: "MAX",
   telegram: "Telegram",
   web: "Веб-чат",
+  avito: "Авито",
   site: "Сайт",
   push: "Push-уведомления",
   telegram_admin: "Уведомления в Telegram",

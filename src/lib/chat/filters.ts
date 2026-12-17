@@ -92,9 +92,11 @@ export function buildChatWhere(filters: ChatFilters): { sql: string; params: unk
     const or = [
       `lower(c.first_name || ' ' || c.last_name) LIKE ${like}`,
       `lower(coalesce(c.username, '')) LIKE ${like}`,
+      `lower(coalesce(c.avito_listing_title, '')) LIKE ${like}`,
+      `lower(coalesce(c.avito_listing_id, '')) LIKE ${like}`,
       `EXISTS (SELECT 1 FROM chat_messages m WHERE m.client_id = c.id AND lower(m.text) LIKE ${like})`,
     ];
-    if (/^\d{3,20}$/.test(filters.q)) or.push(`c.external_user_id::text = ${add(filters.q)}`);
+    if (/^\d{3,20}$/.test(filters.q)) or.push(`coalesce(c.avito_contact_id, c.external_user_id::text) = ${add(filters.q)}`);
     const digits = filters.q.replace(/\D/g, "");
     if (digits.length >= 5) {
       const normalized = digits.length === 11 && /^[78]/.test(digits) ? digits.slice(1) : digits;

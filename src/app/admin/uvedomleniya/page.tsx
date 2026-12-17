@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: "Уведомления" };
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
-const channelNames: Record<string, string> = { max: "MAX", telegram: "Telegram", web: "Веб-чат", site: "Сайт", sales: "Отдел продаж", system: "Система", backup: "Резервная копия" };
+const channelNames: Record<string, string> = { max: "MAX", telegram: "Telegram", avito: "Авито", web: "Веб-чат", site: "Сайт", sales: "Отдел продаж", system: "Система", backup: "Резервная копия" };
 
 function search(params: { type?: string; status?: string; page?: number }) {
   const q = new URLSearchParams();

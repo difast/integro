@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, ChevronRight, MessageCircle, Paperclip, Phone } from "lucide-react";
 import { requireAdminPage } from "@/lib/admin/auth";
 import { describeDbError } from "@/lib/db";
+import { avitoNotConnected } from "@/lib/avito/adapter";
 import { getAdapter } from "@/lib/chat/registry";
 import {
   getChatClient,
@@ -257,6 +258,8 @@ export default async function AdminChatDialogPage({ params, searchParams }: Prop
 
   const label = channelLabels[client.channel];
   const web = client.channel === "web";
+  const avito = client.channel === "avito";
+  const hasBot = !web && !avito;
   const fromWebChat = web && inboxSearch === null;
   const backHref = fromWebChat ? "/admin/veb-chat" : `/admin/obrashcheniya${inboxSearch ?? ""}`;
   function historyHref(cursor?: string) {
@@ -271,7 +274,7 @@ export default async function AdminChatDialogPage({ params, searchParams }: Prop
   const disabledReason = web && isGigaChatConfigured()
     ? "В веб-чате отвечает виртуальный консультант «Анастасия»."
     : !enabled
-    ? `${label} не настроен на сервере — отправка недоступна. См. «Настройки каналов».`
+    ? avito ? avitoNotConnected : `${label} не настроен на сервере — отправка недоступна. См. «Настройки каналов».`
     : client.botBlocked
       ? `Клиент остановил или заблокировал бота. ${label} не доставит сообщение, пока клиент снова не напишет боту.`
       : null;
@@ -284,7 +287,7 @@ export default async function AdminChatDialogPage({ params, searchParams }: Prop
 
   const info: { label: string; value: ReactNode }[] = [
     { label: "Канал", value: label },
-    { label: `ID пользователя ${label}`, value: client.externalUserId },
+    { label: `ID пользователя ${label}`, value: client.externalUserId || "—" },
     { label: "ID чата", value: client.chatId ?? "—" },
     { label: `Имя в ${label}`, value: [client.firstName, client.lastName].filter(Boolean).join(" ") || "—" },
     { label: "Username", value: client.username ? `@${client.username}` : "—" },
@@ -315,6 +318,15 @@ export default async function AdminChatDialogPage({ params, searchParams }: Prop
     },
   ];
 
+  const avitoInfo: typeof info = [
+    { label: "Канал", value: label },
+    { label: "Объявление", value: client.avitoListingTitle ?? client.avitoListingId ?? "—" },
+    { label: "ID объявления", value: client.avitoListingId ?? "—" },
+    { label: "ID диалога Авито", value: client.avitoThreadId ?? "—" },
+    { label: "ID пользователя Авито", value: client.externalUserId || "—" },
+    { label: "Последнее сообщение", value: client.lastMessageAt ? formatMoscowDateTime(client.lastMessageAt) : "—" },
+  ];
+
   // Веб-чат: другие сведения — посетитель известен только по номеру сессии, источнику и согласию.
   const webInfo: { label: string; value: ReactNode }[] = [
     { label: "Канал", value: "Онлайн-чат на сайте (для посетителя консультант — «Анастасия»)" },
@@ -337,7 +349,7 @@ export default async function AdminChatDialogPage({ params, searchParams }: Prop
   const clientDetails = (
     <Section id="client" title={fromWebChat ? "Клиент" : "Сведения о клиенте"} collapse={!fromWebChat}>
       <dl className="divide-y divide-line border-t border-line">
-        {(web ? webInfo : info).map((row) => (
+        {(web ? webInfo : avito ? avitoInfo : info).map((row) => (
           <div key={row.label} className="grid gap-1 py-2.5 sm:grid-cols-[11rem_1fr] sm:gap-3">
             <dt className="text-[0.8125rem] text-muted">{row.label}</dt>
             <dd className="min-w-0 text-[0.9375rem] break-words text-ink">{row.value}</dd>
@@ -359,7 +371,13 @@ export default async function AdminChatDialogPage({ params, searchParams }: Prop
           channels={[]}
           services={services.map((s) => ({ value: s.slug, label: s.title }))}
           chatClientId={client.id}
-          defaults={{ name: chatDisplayName(client) || "", phone: client.phone ?? "" }}
+          defaults={{
+            name: chatDisplayName(client) || "",
+            phone: client.phone ?? "",
+            sourceNote: avito && (client.avitoListingTitle || client.avitoListingId)
+              ? `Авито · ${client.avitoListingTitle ?? client.avitoListingId}`.slice(0, 200)
+              : undefined,
+          }}
         />
       </div>
     </details>
@@ -381,7 +399,7 @@ export default async function AdminChatDialogPage({ params, searchParams }: Prop
       <div className="mt-5 flex flex-wrap items-center gap-3">
         <h1 className="text-[1.75rem] leading-tight wrap-anywhere">{name}</h1>
         <ChannelBadge channel={client.channel} />
-        <DialogBadges status={client.status} mode={client.mode} needsReply={client.needsReply} botBlocked={client.botBlocked} showMode={!web} />
+        <DialogBadges status={client.status} mode={client.mode} needsReply={client.needsReply} botBlocked={client.botBlocked} showMode={hasBot} />
         {visitorOnline ? <span className="text-[0.8125rem] font-medium text-success">● посетитель в чате</span> : null}
       </div>
 
@@ -419,6 +437,7 @@ export default async function AdminChatDialogPage({ params, searchParams }: Prop
                   <h2 className="truncate text-sm font-semibold text-ink" title={name}>{name}</h2>
                   <p className="mt-0.5 truncate text-xs text-muted">
                     {label}{visitorOnline ? " · в чате" : ""}
+                    {client.avitoListingTitle ? ` · ${client.avitoListingTitle}` : ""}
                   </p>
                 </div>
               </div>
@@ -465,7 +484,7 @@ export default async function AdminChatDialogPage({ params, searchParams }: Prop
                 hint={
                   web
                     ? "Посетитель увидит ответ в окне чата на сайте от имени «Анастасия». Enter — отправить, Shift+Enter — новая строка. Не запрашивайте паспортные данные и реквизиты."
-                    : undefined
+                    : avito ? "Ответ будет отправлен в диалог Авито. Enter — отправить, Shift+Enter — новая строка." : undefined
                 }
               />
             </div>
@@ -481,7 +500,7 @@ export default async function AdminChatDialogPage({ params, searchParams }: Prop
               needsReply={client.needsReply}
               qualified={client.qualifiedAt !== null}
               hasRequest={requests.length > 0}
-              showMode={!web}
+              showMode={hasBot}
             />
           </Section>
           {fromWebChat ? clientDetails : null}

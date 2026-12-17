@@ -13,7 +13,7 @@ export const notificationTypeLabels: Record<NotificationType, string> = {
   tax_deadline: "Налоги и отчётность",
 };
 
-const channelNames: Record<string, string> = { max: "MAX", telegram: "Telegram", web: "веб-чат", site: "сайт", system: "система", backup: "резервная копия" };
+const channelNames: Record<string, string> = { max: "MAX", telegram: "Telegram", avito: "Авито", web: "веб-чат", site: "сайт", system: "система", backup: "резервная копия" };
 
 /**
  * Текст для внешних уведомлений — без персональных данных клиента (имени, телефона, текста сообщения):

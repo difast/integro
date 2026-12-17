@@ -730,4 +730,23 @@ export const migrations: Migration[] = [
       CREATE INDEX ad_request_sources_campaign_idx ON ad_request_sources(campaign_id);
     `,
   },
+  {
+    id: "020_avito_chat",
+    sql: `
+      ALTER TABLE chat_clients DROP CONSTRAINT chat_clients_channel_check;
+      ALTER TABLE chat_clients ADD CONSTRAINT chat_clients_channel_check CHECK (channel IN ('max', 'telegram', 'web', 'avito'));
+      ALTER TABLE chat_clients ALTER COLUMN external_user_id DROP NOT NULL;
+      ALTER TABLE chat_clients
+        ADD COLUMN avito_account_id text CHECK (char_length(avito_account_id) BETWEEN 1 AND 100),
+        ADD COLUMN avito_thread_id text CHECK (char_length(avito_thread_id) BETWEEN 1 AND 200),
+        ADD COLUMN avito_contact_id text CHECK (char_length(avito_contact_id) BETWEEN 1 AND 100),
+        ADD COLUMN avito_listing_id text CHECK (char_length(avito_listing_id) BETWEEN 1 AND 100),
+        ADD COLUMN avito_listing_title text CHECK (char_length(avito_listing_title) BETWEEN 1 AND 200),
+        ADD CONSTRAINT chat_clients_platform_identity_check CHECK (
+          (channel = 'avito' AND external_user_id IS NULL AND avito_account_id IS NOT NULL AND avito_thread_id IS NOT NULL)
+          OR (channel <> 'avito' AND external_user_id IS NOT NULL AND avito_account_id IS NULL AND avito_thread_id IS NULL)
+        );
+      CREATE UNIQUE INDEX chat_clients_avito_thread_key ON chat_clients (avito_account_id, avito_thread_id) WHERE channel = 'avito';
+    `,
+  },
 ];

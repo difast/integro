@@ -139,7 +139,7 @@ test("система: состояние каналов, ручная прове
 
   await page.goto("/admin/sistema");
   const overview = page.getByRole("region", { name: "Состояние сервисов" });
-  await expect(overview.getByRole("link")).toHaveCount(6);
+  await expect(overview.getByRole("link", { name: /Авито/ })).toHaveAttribute("href", "#ch-avito");
   await overview.getByRole("link", { name: /Telegram/ }).click();
   await expect(page).toHaveURL(/#ch-telegram$/);
   await page.getByRole("button", { name: "Проверить подключение сейчас" }).click();
@@ -160,6 +160,48 @@ test("система: состояние каналов, ручная прове
   await search.getByRole("link", { name: "Сбросить" }).click();
   await expect(page).toHaveURL(/\/admin\/sistema\/zhurnal$/);
   await expect(search.getByLabel("Поиск по тексту")).toHaveValue("");
+});
+
+test("Авито: карточка объявления, заявка из диалога, уведомление и статус подключения", async ({ page }) => {
+  await login(page);
+  const { rows } = await db.query(
+    `INSERT INTO chat_clients (channel, avito_account_id, avito_thread_id, avito_contact_id, avito_listing_id, avito_listing_title,
+       first_name, mode, needs_reply, last_message_at, last_message_preview, last_message_direction)
+     VALUES ('avito', 'test-account', 'opaque-thread:42', '815', 'listing-7', 'Экспертиза ремонта', 'Анна', 'operator', true, now(), 'Нужно проверить ремонт', 'in') RETURNING id`,
+  );
+  const id = rows[0].id;
+  await db.query(
+    "INSERT INTO chat_messages (client_id, direction, author, kind, text, status) VALUES ($1, 'in', 'client', 'text', 'Нужно проверить ремонт', 'received')",
+    [id],
+  );
+  await db.query(
+    "INSERT INTO notifications (type, channel, title, link, dedupe_key) VALUES ('message', 'avito', 'Новое сообщение · Авито', $1, $2)",
+    [`/admin/obrashcheniya/${id}?inbox=%3Fchannel%3Davito`, `e2e-avito:${id}`],
+  );
+
+  await page.goto("/admin/obrashcheniya");
+  await page.getByRole("navigation", { name: "Фильтр по каналу" }).getByRole("link", { name: "Авито", exact: true }).click();
+  await expect(page.getByText("Авито пока не подключено.")).toBeVisible();
+  await page.getByRole("link", { name: /Анна.*Экспертиза ремонта/ }).click();
+  const thread = page.getByRole("region", { name: "Переписка", exact: true });
+  await expect(thread).toContainText("Нужно проверить ремонт");
+  await expect(thread).toContainText("Экспертиза ремонта");
+  await expect(thread.getByLabel("Ответ клиенту")).toHaveCount(0);
+  await expect(thread).toContainText("Авито не подключено.");
+
+  await page.getByText("Создать заявку из диалога", { exact: true }).click();
+  await expect(page.getByLabel("Уточнение источника")).toHaveValue("Авито · Экспертиза ремонта");
+  await page.getByLabel("Суть обращения").fill("Проверить качество ремонта квартиры");
+  await page.getByRole("button", { name: "Создать заявку", exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\/zayavki\/[^?]+\?created=1$/);
+  const linked = await db.query("SELECT channel, source_note FROM requests WHERE chat_client_id = $1", [id]);
+  expect(linked.rows).toEqual([{ channel: "avito", source_note: "Авито · Экспертиза ремонта" }]);
+
+  await page.goto("/admin/uvedomleniya");
+  await page.getByRole("link", { name: "Новое сообщение · Авито" }).click();
+  await expect(thread).toContainText("Нужно проверить ремонт");
+  await page.goto("/admin/sistema");
+  await expect(page.getByRole("region", { name: "Авито", exact: true })).toContainText("Ожидает доступа к API сообщений");
 });
 
 test.describe("мобильная админка 360–390 px", () => {

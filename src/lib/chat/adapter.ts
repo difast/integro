@@ -1,6 +1,12 @@
 import type { BotReply, Step } from "./scenario";
 import type { BotButton, Channel, IncomingEvent } from "./types";
 
+export type ChatTarget = {
+  externalUserId: number;
+  chatId: number | null;
+  avitoThread?: { accountId: string; threadId: string };
+};
+
 export type OutgoingMessage = { text: string; buttons?: BotButton[][]; removeKeyboard?: boolean };
 
 /** Подключение канала к общей системе обращений. */
@@ -15,7 +21,7 @@ export interface ChannelAdapter {
   /** Тип события платформы — для журнала событий. */
   updateType(raw: unknown): string;
   /** Отправка сообщения пользователю. Ошибки — ChannelApiError. */
-  send(target: { externalUserId: number; chatId: number | null }, message: OutgoingMessage): Promise<{ externalMessageId: string | null; messageKey: string | null }>;
+  send(target: ChatTarget, message: OutgoingMessage): Promise<{ externalMessageId: string | null; messageKey: string | null }>;
   /** Ответ на нажатие кнопки: уведомление и (по возможности) снятие клавиатуры с нажатого сообщения. */
   acknowledgeCallback(
     event: Extract<IncomingEvent, { kind: "callback" }>,
