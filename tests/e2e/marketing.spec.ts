@@ -81,3 +81,50 @@ test("заявка после перехода по ссылке видна во
   await expect(page.getByTestId("marketing-requests-threads")).toHaveText("1");
   await expect(page.getByTestId("marketing-row-threads-vera")).toContainText("https://intsoftholding.ru/go/threads-vera");
 });
+
+test("оплата из маркетинга отображается в финансах и аналитике по месяцу платежа", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/admin/vhod");
+  await page.getByLabel("Логин").fill(E2E_ADMIN_LOGIN);
+  await page.getByLabel("Пароль").fill(E2E_ADMIN_PASSWORD);
+  await page.getByRole("button", { name: "Войти" }).click();
+  await page.waitForURL(/\/admin$/);
+  await page.goto("/admin/marketing?month=2026-05");
+
+  const title = "Проверка оплаты Авито";
+  const campaigns = page.getByRole("region", { name: "Кампании", exact: true });
+  const create = campaigns.locator("details").first();
+  if (!(await create.evaluate(node => (node as HTMLDetailsElement).open))) await create.locator("summary").first().click();
+  await create.getByLabel("Название кампании").fill(title);
+  await create.getByLabel("Площадка").selectOption("avito");
+  await create.getByLabel("Дата начала").fill("2026-05-01");
+  await create.getByRole("button", { name: "Добавить кампанию" }).click();
+  await expect(campaigns.getByRole("heading", { name: title })).toBeVisible();
+
+  const payments = page.getByRole("region", { name: "Оплаты за рекламу" });
+  const paymentForm = payments.locator("form").filter({ has: page.getByRole("button", { name: "Записать оплату" }) });
+  await paymentForm.getByLabel("Кампания").selectOption({ label: `${title} · Авито Услуги` });
+  await paymentForm.getByLabel("Сумма, ₽").fill("3 500,50");
+  await paymentForm.getByLabel("Дата оплаты").fill("2026-05-28");
+  await paymentForm.getByText("Месяц размещения и примечание").click();
+  await paymentForm.getByLabel("Месяц размещения", { exact: true }).fill("2026-06");
+  await paymentForm.getByRole("button", { name: "Записать оплату" }).click();
+  await expect(payments.getByTestId("ad-payment-total")).toContainText(/3\s500,50/);
+  await expect(paymentForm.getByLabel("Сумма, ₽")).toHaveValue("");
+  await paymentForm.getByLabel("Сумма, ₽").fill("29,50");
+  await paymentForm.getByRole("button", { name: "Записать оплату" }).click();
+  await expect(payments.getByTestId("ad-payment-total")).toContainText(/3\s530/);
+
+  await page.goto("/admin/plan-prodazh?period=2026-05&view=expenses");
+  const ledger = page.getByRole("list", { name: "Расходы за месяц" });
+  await expect(ledger.getByText(`Маркетинг · ${title}`, { exact: true })).toHaveCount(2);
+  await expect(ledger.getByRole("link", { name: "В маркетинг" })).toHaveCount(2);
+  await page.goto("/admin/plan-prodazh?period=2026-06&view=expenses");
+  await expect(page.getByText(`Маркетинг · ${title}`, { exact: true })).toHaveCount(0);
+
+  await page.goto("/admin/analitika?view=period&from=2026-05-01&to=2026-06-30");
+  const monthly = page.getByRole("region", { name: "Расходы по месяцам" });
+  await expect(monthly.getByText(/Маркетинг 3\s530/)).toBeVisible();
+  await page.goto("/admin/analitika?week=2026-05-25&detail=expenses");
+  await expect(page.getByText(title, { exact: true })).toHaveCount(2);
+});

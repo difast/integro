@@ -105,6 +105,39 @@ suite("marketing links database", () => {
     expect(await ads.listAdExpenses("2027-01")).toHaveLength(1);
     expect((await ads.campaignMetrics("2027-01")).get(id)).toMatchObject({ plan:8000,spend:3500,cash:null });
     expect((await ads.campaignMetrics("2026-12")).get(id)).toMatchObject({ plan:null,spend:null,cash:3500 });
+
+    const finance = await import("@/lib/sales-plan/expenses");
+    const analytics = await import("@/lib/analytics/weekly-repository");
+    const week = { from: "2026-12-14", to: "2026-12-20" };
+    const manual = randomUUID();
+    try {
+      await finance.saveExpense({ id: manual, date: "2026-12-20", title: "Выезд", amount: "120.50", version: 0 });
+      expect(await finance.getExpenseMonths("2026-12", "2027-01")).toEqual({
+        "2026-12": { total: 3620.5, marketing: 3500, count: 2 },
+      });
+      expect(await finance.listExpenses("2026-12", 1)).toEqual(expect.arrayContaining([
+        expect.objectContaining({ id: expense, date: "2026-12-20", amount: "3500.00", campaignId: id }),
+        expect.objectContaining({ id: manual, date: "2026-12-20", amount: "120.50", campaignId: null }),
+      ]));
+      expect((await analytics.weeklyReport(week)).expenses).toBe(3620.5);
+      expect(await analytics.weeklyRows(week, "expenses", 0)).toEqual(expect.arrayContaining([
+        expect.objectContaining({ id: `marketing:${expense}`, title: campaign.title, note: "Маркетинг" }),
+      ]));
+      expect(await ads.listAdExpenses("2026-12", true)).toHaveLength(1);
+      expect(await ads.listAdExpenses("2027-01", true)).toHaveLength(0);
+
+      expect(await ads.saveAdExpense(expense, id, 1, "2027-01", "2027-01-03", "3599.99", "")).toBe(true);
+      expect(await finance.getExpenseMonths("2026-12", "2027-01")).toEqual({
+        "2026-12": { total: 120.5, marketing: 0, count: 1 },
+        "2027-01": { total: 3599.99, marketing: 3599.99, count: 1 },
+      });
+      expect((await analytics.weeklyReport(week)).expenses).toBe(120.5);
+      expect(await finance.expenseMonthsBetween("2027-01-03", "2027-01-04")).toEqual([
+        { period: "2027-01", total: 3599.99, marketing: 3599.99, count: 1 },
+      ]);
+    } finally {
+      await finance.deleteExpense(manual, 1);
+    }
   });
 
   it("назначает один источник для каждого обращения и учитывает рублёвые оплаты без дублей", async () => {

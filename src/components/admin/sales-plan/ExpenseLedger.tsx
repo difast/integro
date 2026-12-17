@@ -13,11 +13,12 @@ const primary = "inline-flex min-h-9 items-center gap-1.5 rounded-[var(--radius-
 const secondary = "inline-flex min-h-9 items-center rounded-[var(--radius-control)] border border-line-strong bg-white px-2.5 text-sm text-ink hover:border-dark disabled:opacity-50";
 const field = "mt-1 block min-h-10 w-full min-w-0 rounded-[var(--radius-control)] border border-line-strong bg-white px-2.5 text-sm text-ink";
 
-export function ExpenseLedger({ period, today, expenses, total, count, page, pages }: {
+export function ExpenseLedger({ period, today, expenses, total, marketing, count, page, pages }: {
   period: string;
   today: string;
-  expenses: Expense[];
+  expenses: (Expense & { campaignId: string | null })[];
   total: number;
+  marketing: number;
   count: number;
   page: number;
   pages: number;
@@ -80,6 +81,7 @@ export function ExpenseLedger({ period, today, expenses, total, count, page, pag
         <div>
           <h2 className="text-base font-semibold text-ink">{form ? form.version === 0 ? "Новый расход" : "Изменить расход" : "Журнал расходов"}</h2>
           <p className="mt-0.5 text-sm text-muted">За месяц <strong className="text-ink">{formatRub(total, true)}</strong><span className="mx-2" aria-hidden="true">·</span>Записей {count}</p>
+          <p className="mt-1 text-sm text-muted">Из них маркетинг <strong className="text-ink">{formatRub(marketing, true)}</strong></p>
         </div>
         {!form ? (
           <button type="button" className={primary} disabled={pending} onClick={() => open({ id: crypto.randomUUID(), date: today.startsWith(period) ? today : monthStart, title: "", amount: "", version: 0 })}>
@@ -116,14 +118,18 @@ export function ExpenseLedger({ period, today, expenses, total, count, page, pag
         <>
           <ul aria-label="Расходы за месяц" className="mt-2 divide-y divide-line border-t border-line">
             {expenses.map((expense) => (
-              <li key={expense.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 py-1.5 sm:grid-cols-[5.5rem_minmax(0,1fr)_minmax(5rem,auto)_auto] sm:gap-x-3">
+              <li key={`${expense.campaignId ? "marketing:" : ""}${expense.id}`} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 py-1.5 sm:grid-cols-[5.5rem_minmax(0,1fr)_minmax(5rem,auto)_auto] sm:gap-x-3">
                 <time dateTime={expense.date} className="text-xs tabular-nums text-muted sm:text-sm">{expense.date.split("-").reverse().join(".")}</time>
-                <strong className="col-start-1 row-start-2 truncate text-sm font-medium text-ink sm:col-start-auto sm:row-start-auto" title={expense.title}>{expense.title}</strong>
+                <strong className="col-start-1 row-start-2 truncate text-sm font-medium text-ink sm:col-start-auto sm:row-start-auto" title={expense.title}>
+                  {expense.campaignId ? `Маркетинг · ${expense.title}` : expense.title}
+                </strong>
                 <span className="col-start-2 row-start-1 text-right text-sm font-semibold tabular-nums text-ink sm:col-start-auto sm:row-start-auto">{formatRub(Number(expense.amount), true)}</span>
-                <div className="flex justify-end gap-1">
+                {expense.campaignId ? (
+                  <Link className={secondary} href={`/admin/marketing?month=${period}#ad-payment-${expense.id}`}>В маркетинг</Link>
+                ) : <div className="flex justify-end gap-1">
                   <button type="button" disabled={pending} aria-label={`Изменить расход «${expense.title}»`} className="crm-icon-button !min-h-8 !min-w-8" onClick={() => open(expense)}><Pencil size={14} aria-hidden="true" /></button>
                   <button type="button" disabled={pending} aria-label={`Удалить расход «${expense.title}»`} className="crm-icon-button !min-h-8 !min-w-8 text-danger" onClick={() => remove(expense)}><Trash2 size={14} aria-hidden="true" /></button>
-                </div>
+                </div>}
               </li>
             ))}
           </ul>

@@ -5,7 +5,8 @@ import { getAdminAccount } from "@/lib/admin/auth";
 import { describeDbError } from "@/lib/db";
 import { services } from "@/config/services";
 import { isUuid } from "@/lib/requests/repository";
-import { isPeriod } from "@/lib/sales-plan/period";
+import { isPeriod, periodLabel } from "@/lib/sales-plan/period";
+import { parseMoneyValue } from "@/lib/sales-plan/calc";
 import { adPlatforms, adStatuses, adToday, contactTypes, type AdPlatform, type AdStatus, type ContactType } from "@/lib/marketing/campaigns";
 import { saveCampaign, saveAdExpense, setCampaignBudget, setRequestCampaign } from "@/lib/marketing/campaign-repository";
 import type { ActionState } from "../actions";
@@ -17,7 +18,6 @@ const field = (data: FormData, key: string) => String(data.get(key) ?? "").trim(
 function date(value: string) {
   return /^20\d{2}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0,10) === value;
 }
-const money = (value: string) => /^\d{1,12}(?:[,.]\d{1,2})?$/.test(value);
 const sessionError = "Сессия истекла. Войдите снова.";
 
 function failed(cause: unknown): ActionState {
@@ -61,10 +61,10 @@ export async function saveCampaignAction(id: string, revision: number | null, _s
 
 export async function saveBudgetAction(campaign: string, month: string, _state: ActionState, data: FormData): Promise<ActionState> {
   if (!(await getAdminAccount())) return error(sessionError);
-  const amount = field(data,"planned");
-  if (!isUuid(campaign) || !isPeriod(month) || (amount && !money(amount))) return error("Укажите план в рублях и копейках.");
+  const amount = parseMoneyValue(field(data,"planned"));
+  if (!isUuid(campaign) || !isPeriod(month) || !amount.ok) return error("Укажите план в рублях и копейках.");
   try {
-    await setCampaignBudget(campaign,month,amount.replace(",",".") || null);
+    await setCampaignBudget(campaign,month,amount.value?.toFixed(2) ?? null);
     revalidatePath("/admin/marketing");
     return success("Бюджет сохранён.");
   } catch (cause) {
@@ -72,21 +72,25 @@ export async function saveBudgetAction(campaign: string, month: string, _state: 
   }
 }
 
-export async function saveExpenseAction(id: string, campaign: string, revision: number | null, _state: ActionState, data: FormData): Promise<ActionState> {
+export async function saveExpenseAction(id: string, fixedCampaign: string | null, revision: number | null, _state: ActionState, data: FormData): Promise<ActionState> {
   if (!(await getAdminAccount())) return error(sessionError);
-  const month = field(data,"month");
+  const campaign = fixedCampaign ?? field(data,"campaign");
   const paidOn = field(data,"paidOn");
-  const amount = field(data,"amount");
+  const month = field(data,"month") || paidOn.slice(0, 7);
+  const amount = parseMoneyValue(field(data,"amount"));
   const description = field(data,"description");
-  if (!isUuid(id) || !isUuid(campaign) || !isPeriod(month) || !date(paidOn) || paidOn > adToday() || !money(amount) || description.length > 200) {
-    return error("Проверьте сумму, дату платежа, месяц размещения и примечание.");
-  }
+  if (!isUuid(id) || !isUuid(campaign)) return error("Выберите рекламную кампанию.");
+  if (!amount.ok || amount.value === null || amount.value <= 0) return error("Введите сумму оплаты больше нуля, например 3 500,50.");
+  if (!date(paidOn) || paidOn > adToday()) return error("Укажите дату оплаты. Она не должна быть позже сегодняшней.");
+  if (!isPeriod(month) || description.length > 200) return error("Проверьте месяц размещения и примечание.");
   try {
-    if (!(await saveAdExpense(id,campaign,revision,month,paidOn,amount.replace(",","."),description))) {
+    if (!(await saveAdExpense(id,campaign,revision,month,paidOn,amount.value.toFixed(2),description))) {
       return error("Запись изменилась. Обновите страницу и повторите.");
     }
     revalidatePath("/admin/marketing");
-    return success("Расход сохранён.");
+    revalidatePath("/admin/plan-prodazh");
+    revalidatePath("/admin/analitika");
+    return success(`Оплата учтена. Отчётный месяц — ${periodLabel(paidOn.slice(0, 7)).toLowerCase()}.`);
   } catch (cause) {
     return failed(cause);
   }

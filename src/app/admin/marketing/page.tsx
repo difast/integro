@@ -84,7 +84,7 @@ export default async function AdminMarketingPage({ searchParams }: Props) {
                     { adMonth:params.adMonth,adYear:params.adYear } : typeof params.month === "string" ? { month:params.month } : {}),
                 })}#links-title`}
                 aria-current={item.value === period.value ? "page" : undefined}
-                className="inline-flex min-h-10 items-center rounded-full border border-line-strong bg-white px-4 text-[0.875rem] font-medium text-ink aria-[current=page]:border-dark aria-[current=page]:bg-dark aria-[current=page]:text-white"
+                className="inline-flex min-h-11 items-center rounded-full border border-line-strong bg-white px-4 text-base font-medium text-ink aria-[current=page]:border-dark aria-[current=page]:bg-dark aria-[current=page]:text-white"
               >
                 {item.label}
               </Link>
@@ -93,19 +93,19 @@ export default async function AdminMarketingPage({ searchParams }: Props) {
         </ul>
       </nav>
 
-      <dl className="mt-6 grid grid-cols-3 gap-3 sm:flex sm:flex-wrap">
+      <dl className="mt-6 grid gap-3 sm:grid-cols-3">
         <div className="rounded-[var(--radius-card)] bg-dark px-5 py-3 text-white sm:min-w-40">
-          <dt className="text-[0.8125rem] text-on-dark">Переходы</dt>
+          <dt className="text-base text-on-dark">Переходы</dt>
           <dd className="text-[1.5rem] leading-tight font-medium" data-testid="marketing-clicks-total">
             {totals.clicks}
           </dd>
         </div>
         <div className="crm-panel px-5 py-3 sm:min-w-40">
-          <dt className="text-[0.8125rem] text-muted">Заявки</dt>
+          <dt className="text-base text-muted">Заявки</dt>
           <dd className="text-[1.5rem] leading-tight font-medium text-ink">{totals.requests}</dd>
         </div>
         <div className="crm-panel px-5 py-3 sm:min-w-40">
-          <dt className="text-[0.8125rem] text-muted">Сделки</dt>
+          <dt className="text-base text-muted">Сделки</dt>
           <dd className="text-[1.5rem] leading-tight font-medium text-ink">{totals.won}</dd>
         </div>
       </dl>
@@ -115,9 +115,9 @@ export default async function AdminMarketingPage({ searchParams }: Props) {
           Ссылки
         </h2>
         <div className="relative mt-3 overflow-x-auto crm-panel">
-          <table className="w-full min-w-[860px] border-collapse text-left text-[0.9375rem]">
+          <table className="w-full min-w-[860px] border-collapse text-left text-base">
             <thead>
-              <tr className="border-b border-line text-[0.8125rem] text-muted">
+              <tr className="border-b border-line text-base text-muted">
                 <th scope="col" className={thClass}>Ссылка</th>
                 <th scope="col" className={thClass}>Чья</th>
                 <th scope="col" className={`${thClass} text-right`}>Переходы</th>
@@ -136,10 +136,10 @@ export default async function AdminMarketingPage({ searchParams }: Props) {
                   <td className="px-4 py-3 align-top">
                     <p className="font-medium text-ink">
                       {link.title}
-                      {link.active ? null : <span className="ml-2 text-[0.8125rem] font-normal text-muted">(отключена)</span>}
+                      {link.active ? null : <span className="ml-2 text-base font-normal text-muted">(отключена)</span>}
                     </p>
-                    <p className="mt-1 text-[0.8125rem] break-all text-muted">{linkUrl(link)}</p>
-                    <p className="mt-0.5 text-[0.75rem] text-muted">
+                    <p className="mt-1 text-base break-all text-muted">{linkUrl(link)}</p>
+                    <p className="mt-0.5 text-base text-muted">
                       Ведёт на {link.targetPath} · {link.utmSource}
                       {link.utmCampaign ? ` / ${link.utmCampaign}` : ""}
                       {link.lastClickAt ? ` · последний переход ${formatMoscowDateTime(link.lastClickAt)}` : ""}
@@ -166,7 +166,7 @@ export default async function AdminMarketingPage({ searchParams }: Props) {
             </tbody>
           </table>
         </div>
-        <p className="mt-2 text-[0.8125rem] text-muted">
+        <p className="mt-2 text-base text-muted">
           Заявки — с сайта, отправленные после перехода по ссылке в той же вкладке браузера. Конверсия — заявки от
           переходов. Сделки и оплаты — по этим заявкам, по данным карточек.
         </p>
@@ -178,9 +178,9 @@ export default async function AdminMarketingPage({ searchParams }: Props) {
             Переходы по дням
           </h2>
           <div className="mt-3 overflow-x-auto crm-panel">
-            <table className="w-full min-w-[480px] border-collapse text-left text-[0.9375rem]">
+            <table className="w-full min-w-[480px] border-collapse text-left text-base">
               <thead>
-                <tr className="border-b border-line text-[0.8125rem] text-muted">
+                <tr className="border-b border-line text-base text-muted">
                   <th scope="col" className={thClass}>День</th>
                   {dayColumns.map((l) => (
                     <th key={l.id} scope="col" className={`${thClass} text-right`}>
@@ -210,7 +210,7 @@ export default async function AdminMarketingPage({ searchParams }: Props) {
         <h2 id="new-link-title" className="text-[1.25rem]">
           Новая ссылка
         </h2>
-        <p className="mt-2 max-w-2xl text-[0.9375rem] text-muted">
+        <p className="mt-2 max-w-2xl text-base text-muted">
           Для каждой площадки и каждого человека — своя ссылка, тогда статистика будет раздельной.
         </p>
         <div className="mt-5">

@@ -48,15 +48,21 @@ export async function saveAdExpense(id: string, campaign: string, revision: numb
   if (revision === null) {
     const result = await query<{ id: string }>(`INSERT INTO ad_expenses (id,campaign_id,month,paid_on,amount,description)
       VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (id) DO NOTHING RETURNING id`, [id,campaign,periodToDate(month),paid,amount,description]);
-    return Boolean(result[0]) || Boolean((await query("SELECT 1 FROM ad_expenses WHERE id=$1 AND campaign_id=$2", [id,campaign]))[0]);
+    return Boolean(result[0]) || Boolean((await query(
+      `SELECT 1 FROM ad_expenses WHERE id=$1 AND campaign_id=$2 AND month=$3 AND paid_on=$4
+        AND amount=$5 AND description=$6 AND revision=1`,
+      [id,campaign,periodToDate(month),paid,amount,description],
+    ))[0]);
   }
   return Boolean((await query(`UPDATE ad_expenses SET month=$4, paid_on=$5, amount=$6, description=$7, revision=revision+1
     WHERE id=$1 AND campaign_id=$2 AND revision=$3 RETURNING id`, [id,campaign,revision,periodToDate(month),paid,amount,description]))[0]);
 }
 
-export function listAdExpenses(month: string) {
+export function listAdExpenses(month: string, byPaymentDate = false) {
+  const filter = byPaymentDate ? "paid_on >= $1 AND paid_on < $2" : "month = $1";
+  const dates = byPaymentDate ? [periodToDate(month), periodToDate(shiftPeriod(month, 1))] : [periodToDate(month)];
   return query<AdExpense>(`SELECT id,campaign_id,to_char(month,'YYYY-MM') AS month,paid_on::text,amount,description,revision
-    FROM ad_expenses WHERE month=$1 ORDER BY paid_on DESC,id`, [periodToDate(month)]);
+    FROM ad_expenses WHERE ${filter} ORDER BY paid_on DESC,id`, dates);
 }
 
 const autoSource = "r.attribution->>'utm_source'=l.utm_source AND r.attribution->>'utm_campaign'=l.utm_campaign";

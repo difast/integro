@@ -24,6 +24,7 @@ export async function saveExpenseAction(input: Expense, period: string): Promise
   try {
     if (!(await saveExpense({ id: input.id, version: input.version, date, title, amount: amount.value.toFixed(2) }))) return conflict;
     revalidatePath("/admin/plan-prodazh");
+    revalidatePath("/admin/analitika");
     return null;
   } catch (error) {
     console.error("[admin] failed to save expense:", describeDbError(error));
@@ -37,6 +38,7 @@ export async function deleteExpenseAction(id: string, version: number): Promise<
   try {
     if (!(await deleteExpense(id, version))) return conflict;
     revalidatePath("/admin/plan-prodazh");
+    revalidatePath("/admin/analitika");
     return null;
   } catch (error) {
     console.error("[admin] failed to delete expense:", describeDbError(error));

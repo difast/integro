@@ -30,7 +30,7 @@ async function load(period: string, requestedPage: number) {
       getHistory(period, 12),
       getExpenseMonths(shiftPeriod(period, -11), period),
     ]);
-    const expenseMonth = expensesByMonth[period] ?? { total: 0, count: 0 };
+    const expenseMonth = expensesByMonth[period] ?? { total: 0, marketing: 0, count: 0 };
     const pages = Math.max(1, Math.ceil(expenseMonth.count / EXPENSES_PER_PAGE));
     const page = Math.min(requestedPage, pages);
     const expenses = expenseMonth.count ? await listExpenses(period, page) : [];
@@ -88,7 +88,7 @@ export default async function FinancePage({ searchParams }: Props) {
   const cards = [
     { label: "Выручка", value: formatRub(currentRevenue.fact, true), note: "Факт за месяц", id: "finance-revenue" },
     { label: "План выручки", value: formatRub(currentRevenue.plan, true), note: currentRevenue.completion === null ? "Выполнение —" : `Выполнено ${formatPercent(currentRevenue.completion)}`, id: "finance-plan" },
-    { label: "Расходы", value: formatRub(expenseMonth.total, true), note: `Записей в журнале · ${expenseMonth.count}`, id: "finance-expenses" },
+    { label: "Расходы", value: formatRub(expenseMonth.total, true), note: `Из них маркетинг · ${formatRub(expenseMonth.marketing, true)}`, id: "finance-expenses" },
     { label: "Маржа", value: formatRub(currentMargin.amount, true), note: currentMargin.percent === null ? "Выручка минус расходы" : `${formatPercent(currentMargin.percent)} от выручки`, id: "finance-margin" },
   ];
 
@@ -132,7 +132,7 @@ export default async function FinancePage({ searchParams }: Props) {
             channelLabels={channelLabels}
           />
         ),
-        expenses: <ExpenseLedger period={period} today={today} expenses={expenses} total={expenseMonth.total} count={expenseMonth.count} page={page} pages={pages} />,
+        expenses: <ExpenseLedger period={period} today={today} expenses={expenses} total={expenseMonth.total} marketing={expenseMonth.marketing} count={expenseMonth.count} page={page} pages={pages} />,
         history: view === "history" ? <RevenueHistory history={trend} extended /> : null,
         directions: (
           <div className="crm-panel p-3 sm:p-4">

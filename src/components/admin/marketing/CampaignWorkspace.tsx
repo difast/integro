@@ -11,7 +11,7 @@ import { CopyLinkButton } from "@/components/admin/MarketingLinkControls";
 import { BudgetForm, CampaignForm, ExpenseForm } from "./CampaignForms";
 
 const linkClass = "font-medium text-bronze-deep underline underline-offset-2";
-const selectClass = "mt-1 block min-h-9 rounded-[var(--radius-control)] border border-line-strong bg-white px-2 text-sm";
+const selectClass = "mt-1.5 block min-h-12 max-w-full rounded-[var(--radius-control)] border border-line-strong bg-white px-3 text-base";
 const cell = "px-3 py-2.5 text-right tabular-nums";
 const date = (value: string) => value.split("-").reverse().join(".");
 const empty: CampaignMetrics = { plan:null,spend:null,cash:null,leads:0,won:0,revenue:0 };
@@ -51,8 +51,8 @@ function Numbers({ row, costsKnown = true, balanceKnown = true }: {
 function MobileNumbers({ row, costsKnown, balanceKnown }: { row: CampaignMetrics; costsKnown?: boolean; balanceKnown?: boolean }) {
   return <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-4">
     {reportValues(row,costsKnown,balanceKnown).map((value,index) => <div className="min-w-0" key={reportLabels[index]}>
-      <dt className="text-xs text-muted">{reportLabels[index]}</dt>
-      <dd className="break-words text-sm font-medium tabular-nums">{value}</dd>
+      <dt className="text-muted">{reportLabels[index]}</dt>
+      <dd className="break-words font-medium tabular-nums">{value}</dd>
     </div>)}
   </dl>;
 }
@@ -65,7 +65,7 @@ export async function CampaignWorkspace({ params }: { params: Record<string, str
   const year = Number(month.slice(0,4));
   const years = [...new Set([Number(current.slice(0,4)) - 1, Number(current.slice(0,4)), Number(current.slice(0,4)) + 1, year])].sort((a,b) => a-b);
   const today = adToday(now);
-  const data = await Promise.all([listCampaigns(), campaignMetrics(month), listAdExpenses(month)]).catch(error => {
+  const data = await Promise.all([listCampaigns(), campaignMetrics(month), listAdExpenses(month, true)]).catch(error => {
     console.error("[marketing] campaign report:", describeDbError(error));
     return null;
   });
@@ -86,40 +86,78 @@ export async function CampaignWorkspace({ params }: { params: Record<string, str
     return items.length ? [{ platform, items, metrics: totals(rows), costsKnown:rows.every(row => row.spend !== null), balanceKnown:balancesKnown(rows) }] : [];
   });
 
-  return <div className="mt-5 space-y-4">
-    <nav className="flex flex-wrap gap-x-4 gap-y-2 text-sm" aria-label="Разделы маркетинга">
-      <a className={linkClass} href="#ad-budget">Бюджет и результаты</a>
+  return <div className="mt-5 space-y-6">
+    <nav className="flex flex-wrap gap-x-5 gap-y-2" aria-label="Разделы маркетинга">
+      <a className={linkClass} href="#ad-payments">Оплаты</a>
       <a className={linkClass} href="#ad-campaigns">Кампании</a>
+      <a className={linkClass} href="#ad-budget">Бюджет и результаты</a>
       <a className={linkClass} href="#links-title">Короткие ссылки</a>
     </nav>
-    <section id="ad-budget" aria-labelledby="ad-budget-title" className="crm-panel scroll-mt-20 space-y-4 p-4 sm:p-5">
+    <section id="ad-payments" aria-labelledby="ad-payments-title" className="crm-panel scroll-mt-20 space-y-5 p-4 sm:p-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 id="ad-budget-title" className="crm-panel-heading">Бюджет и результаты</h2>
-          <p className="mt-1 text-sm text-muted">{periodLabel(month)} · МСК</p>
+          <h2 id="ad-payments-title" className="crm-panel-heading">Оплаты за рекламу</h2>
+          <p className="mt-1 text-muted">Финансы и аналитика учитывают расходы по дате оплаты.</p>
         </div>
-        <form action="/admin/marketing#ad-budget" className="flex flex-wrap items-end gap-2">
+        <form action="/admin/marketing#ad-payments" className="flex flex-wrap items-end gap-3">
           {typeof params.period === "string" && <input type="hidden" name="period" value={params.period} />}
-          <label className="text-xs font-medium">Месяц<select className={selectClass} name="adMonth" defaultValue={month.slice(5)}>
+          <label className="font-medium">Месяц<select className={selectClass} name="adMonth" defaultValue={month.slice(5)}>
             {monthNames.map((label,index) => <option key={label} value={String(index+1).padStart(2,"0")}>{label}</option>)}
           </select></label>
-          <label className="text-xs font-medium">Год<select className={selectClass} name="adYear" defaultValue={String(year)}>
+          <label className="font-medium">Год<select className={selectClass} name="adYear" defaultValue={String(year)}>
             {years.map(value => <option value={value} key={value}>{value}</option>)}
           </select></label>
-          <button className="min-h-9 rounded-[var(--radius-control)] bg-dark px-3 text-sm text-white">Показать</button>
+          <button className="min-h-12 rounded-[var(--radius-control)] bg-dark px-4 font-medium text-white">Показать</button>
         </form>
       </div>
+      <div className="grid gap-5 border-t border-line pt-5 lg:grid-cols-2">
+        <div>
+          <h3 className="mb-3 text-lg font-semibold text-ink">Добавить оплату</h3>
+          {campaigns.length ? (
+            <ExpenseForm key={month} id={randomUUID()} campaigns={campaigns.map(({ id, title, platform }) => ({ id, title, platform }))} month={month} today={today} />
+          ) : <p className="text-muted">Чтобы записать оплату, <a className={linkClass} href="#ad-campaigns">добавьте кампанию</a>.</p>}
+        </div>
+        <div>
+          <h3 className="text-lg font-semibold text-ink">{periodLabel(month)}</h3>
+          <p className="mt-1">Оплачено <strong className="tabular-nums" data-testid="ad-payment-total">{adMoney(summary.cash ?? 0)}</strong></p>
+          {expenses.length ? (
+            <ul className="mt-3 divide-y divide-line border-t border-line">
+              {expenses.map(expense => {
+                const campaign = campaigns.find(item => item.id === expense.campaign_id);
+                return <li key={expense.id} id={`ad-payment-${expense.id}`} className="scroll-mt-20 py-2">
+                  <details>
+                    <summary className="cursor-pointer py-2 font-medium">
+                      {adMoney(Number(expense.amount))} · {date(expense.paid_on)} · {campaign?.title}
+                    </summary>
+                    <div className="border-l-2 border-line py-2 pl-3">
+                      <ExpenseForm id={expense.id} month={month} today={today} expense={expense} />
+                    </div>
+                  </details>
+                  {expense.month !== month && <p className="text-muted">Размещение: {periodLabel(expense.month).toLowerCase()}</p>}
+                  {expense.description && <p className="break-words text-muted">{expense.description}</p>}
+                </li>;
+              })}
+            </ul>
+          ) : <p className="mt-3 text-muted">За этот месяц оплат пока нет.</p>}
+        </div>
+      </div>
+    </section>
+
+    <section id="ad-budget" aria-labelledby="ad-budget-title" className="crm-panel scroll-mt-20 space-y-4 p-4 sm:p-6">
+      <h2 id="ad-budget-title" className="crm-panel-heading">Бюджет и результаты</h2>
       <dl className="grid grid-cols-2 gap-2 sm:grid-cols-5">
         {[
           ["План", adMoney(summary.plan)], ["Расход за размещение", adMoney(summary.spend)], ["Остаток", adMoney(portfolioBalance)],
           ["Оплачено площадкам", adMoney(summary.cash)], ["Оплаты клиентов", adMoney(summary.revenue)],
         ].map(([title,value]) => <div key={title} className="min-w-0 rounded-[var(--radius-control)] bg-mist px-3 py-2">
-          <dt className="text-xs text-muted">{title}</dt><dd className="break-words text-base font-semibold tabular-nums text-ink">{value}</dd>
+          <dt className="text-muted">{title}</dt><dd className="break-words text-lg font-semibold tabular-nums text-ink">{value}</dd>
         </div>)}
       </dl>
-      {platformRows.length ? <><div className="hidden overflow-x-auto lg:block" role="region" tabIndex={0} aria-label="Результаты по площадкам и кампаниям">
-        <table className="w-full min-w-[800px] border-collapse text-sm">
-          <thead className="border-b border-line text-xs text-muted"><tr>
+      {platformRows.length ? <details>
+        <summary className="cursor-pointer py-2 font-medium">Результаты по площадкам и кампаниям</summary>
+        <div className="hidden overflow-x-auto lg:block" role="region" tabIndex={0} aria-label="Результаты по площадкам и кампаниям">
+        <table className="w-full min-w-[800px] border-collapse">
+          <thead className="border-b border-line text-muted"><tr>
             <th scope="col" className="px-3 py-2 text-left">Площадка и кампания</th>
             {reportLabels.map(label =>
               <th key={label} scope="col" className={cell}>{label}</th>)}
@@ -135,34 +173,34 @@ export async function CampaignWorkspace({ params }: { params: Record<string, str
       </div>
       <div className="space-y-3 lg:hidden">
         {platformRows.map(({ platform,items,metrics:row,costsKnown,balanceKnown }) => <section className="rounded-md border border-line p-3" key={platform}>
-          <h3 className="text-sm font-semibold">{adPlatforms[platform]}</h3>
+          <h3 className="font-semibold">{adPlatforms[platform]}</h3>
           <MobileNumbers row={row} costsKnown={costsKnown} balanceKnown={balanceKnown} />
           <details className="mt-3 border-t border-line pt-2">
-            <summary className="cursor-pointer text-sm font-medium">Кампании площадки</summary>
+            <summary className="cursor-pointer py-2 font-medium">Кампании площадки</summary>
             <ul className="divide-y divide-line">
               {items.map(campaign => <li key={campaign.id} className="py-2">
-                <a className={`${linkClass} text-sm`} href={`#campaign-${campaign.id}`}>{campaign.title}</a>
+                <a className={linkClass} href={`#campaign-${campaign.id}`}>{campaign.title}</a>
                 <MobileNumbers row={metrics.get(campaign.id) ?? empty} />
               </li>)}
             </ul>
           </details>
         </section>)}
-      </div></> : <p className="text-sm text-muted">За этот месяц пока нет кампаний или расходов.</p>}
-      <p className="text-xs text-muted">Расход учитывается в месяце размещения, оплата площадке — по дате платежа. Сделки и оплаты клиентов показаны по заявкам выбранного месяца, включая результат, полученный позже. Суммы оплат клиентов учитываются в рублях. Прочерк означает, что данных для расчёта пока нет.</p>
+      </div>
+      <p className="mt-3 text-muted">Бюджет и стоимость рекламы относятся к месяцу размещения. Сделки и оплаты клиентов показаны по заявкам выбранного месяца. Прочерк означает, что данных для расчёта пока нет.</p>
+      </details> : <p className="text-muted">За этот месяц пока нет кампаний или расходов.</p>}
     </section>
 
     <section id="ad-campaigns" aria-labelledby="ad-campaigns-title" className="scroll-mt-20 space-y-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="ad-campaigns-title" className="crm-panel-heading">Кампании</h2>
-        <Link className={`${linkClass} text-sm`} href="/admin/zayavki/novaya">Новая заявка со звонка или из сообщения</Link>
+        <Link className={linkClass} href="/admin/zayavki/novaya">Новая заявка со звонка или из сообщения</Link>
       </div>
-      <details className="crm-panel p-4">
-        <summary className="cursor-pointer text-sm font-semibold">Добавить кампанию</summary>
+      <details className="crm-panel p-4" open={campaigns.length === 0 || undefined}>
+        <summary className="cursor-pointer py-2 text-lg font-semibold">Добавить кампанию</summary>
         <CampaignForm id={randomUUID()} today={today} />
       </details>
       {campaigns.map(campaign => {
         const metric = metrics.get(campaign.id) ?? empty;
-        const campaignExpenses = expenses.filter(expense => expense.campaign_id === campaign.id);
         const target = buildTargetUrl({
           slug:campaign.slug,targetPath:campaign.target_path,utmSource:campaign.utm_source,utmMedium:campaign.utm_medium,utmCampaign:campaign.utm_campaign,
         });
@@ -170,41 +208,28 @@ export async function CampaignWorkspace({ params }: { params: Record<string, str
         return <article key={campaign.id} id={`campaign-${campaign.id}`} className="crm-panel scroll-mt-20 space-y-3 p-4 sm:p-5">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0">
-              <p className="text-xs text-muted">{adPlatforms[campaign.platform]}{campaign.placement ? ` · ${campaign.placement}` : ""}</p>
-              <h3 className="mt-1 break-words text-base font-semibold text-ink">{campaign.title}</h3>
-              <p className="mt-1 text-xs text-muted">{services.find(service => service.slug === campaign.service)?.title ?? "Все услуги"}
+              <p className="text-muted">{adPlatforms[campaign.platform]}{campaign.placement ? ` · ${campaign.placement}` : ""}</p>
+              <h3 className="mt-1 break-words text-lg font-semibold text-ink">{campaign.title}</h3>
+              <p className="mt-1 text-muted">{services.find(service => service.slug === campaign.service)?.title ?? "Все услуги"}
                 { ` · с ${date(campaign.starts_on)}` }{campaign.ends_on ? ` по ${date(campaign.ends_on)}` : ""}
                 {campaign.published_on ? ` · публикация ${date(campaign.published_on)}` : ""}</p>
             </div>
-            <span className="rounded-full bg-mist px-2 py-1 text-xs text-ink">{adStatuses[campaign.status]}</span>
+            <span className="rounded-full bg-mist px-3 py-1 text-ink">{adStatuses[campaign.status]}</span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <CopyLinkButton url={absoluteUrl(target) ?? target} label={`UTM · ${campaign.title}`} buttonText="Скопировать UTM-ссылку" />
             <CopyLinkButton url={absoluteUrl(short) ?? short} label={`короткая · ${campaign.title}`} buttonText="Скопировать короткую ссылку" />
-            {campaign.publication_url && <a className={`${linkClass} text-sm`} href={campaign.publication_url} target="_blank" rel="noopener noreferrer">Открыть размещение</a>}
+            {campaign.publication_url && <a className={linkClass} href={campaign.publication_url} target="_blank" rel="noopener noreferrer">Открыть размещение</a>}
           </div>
-          <p className="text-sm text-muted">{periodLabel(month)} · план {adMoney(metric.plan)} · расход {adMoney(metric.spend)} · заявок {metric.leads}</p>
+          <p className="text-muted">{periodLabel(month)} · бюджет {adMoney(metric.plan)} · размещение {adMoney(metric.spend)} · заявок {metric.leads}</p>
           <details className="border-t border-line pt-2">
-            <summary className="cursor-pointer text-sm font-medium">Бюджет и расходы</summary>
-            <div className="mt-3 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+            <summary className="cursor-pointer py-2 font-medium">Указать бюджет на месяц</summary>
+            <div className="mt-3 max-w-md">
               <BudgetForm key={month} campaign={campaign.id} month={month} amount={metric.plan} />
-              <div className="space-y-3">
-                <p className="text-xs text-muted">При оплате нескольких месяцев внесите сумму за каждый месяц размещения отдельной записью с общей датой оплаты.</p>
-                <ExpenseForm key={`new-${month}`} id={randomUUID()} campaign={campaign.id} month={month} today={today} />
-                {campaignExpenses.length > 0 && <ul className="divide-y divide-line border-t border-line">
-                  {campaignExpenses.map(expense => <li className="py-2 text-sm" key={expense.id}>
-                    <details>
-                      <summary className="cursor-pointer">{adMoney(Number(expense.amount))} · оплачено {date(expense.paid_on)}
-                        {expense.description ? ` · ${expense.description}` : ""}</summary>
-                      <div className="mt-3"><ExpenseForm id={expense.id} campaign={campaign.id} month={month} today={today} expense={expense} /></div>
-                    </details>
-                  </li>)}
-                </ul>}
-              </div>
             </div>
           </details>
           <details className="border-t border-line pt-2">
-            <summary className="cursor-pointer text-sm font-medium">Редактировать кампанию</summary>
+            <summary className="cursor-pointer py-2 font-medium">Редактировать кампанию</summary>
             <CampaignForm id={campaign.id} campaign={campaign} today={today} />
           </details>
         </article>;

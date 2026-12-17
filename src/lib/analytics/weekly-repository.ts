@@ -2,6 +2,7 @@ import "server-only";
 import { query } from "@/lib/db";
 import { computeMetrics, computeTotals, emptyPlanInput } from "@/lib/sales-plan/calc";
 import { getPlans, listDirections } from "@/lib/sales-plan/repository";
+import { expenseEntries } from "@/lib/sales-plan/expenses";
 import { ratio } from "./filters";
 import type { WeekRange, WeeklyDetail } from "./week";
 
@@ -74,7 +75,7 @@ export async function weeklyReport(range: WeekRange, cutoff?: Date) {
     query<{ currency: string; count: string; amount: string }>(
       `SELECT r.currency, count(*) AS count, coalesce(sum(r.paid_amount), 0) AS amount
          FROM requests r WHERE ${date("r.paid_at")} AND ${hasPayment} GROUP BY r.currency ORDER BY r.currency`, params),
-    query<{ amount: string }>(`SELECT coalesce(sum(amount), 0) AS amount FROM finance_expenses WHERE ${date("paid_on")}`, params),
+    query<{ amount: string }>(`SELECT coalesce(sum(amount), 0) AS amount FROM ${expenseEntries} WHERE ${date("paid_on")}`, params),
     query<{ label: string; count: number }>(
       `SELECT coalesce(lr.title, 'Причина не указана') AS label, count(*)::int AS count
          FROM requests r LEFT JOIN loss_reasons lr ON lr.id = r.loss_reason_id
@@ -134,9 +135,11 @@ export async function weeklyRows(range: WeekRange, detail: WeeklyDetail, offset:
       null::numeric AS seconds, r.currency, ${contracts ? "r.deal_amount" : "r.paid_amount"} AS amount
     FROM requests r WHERE ${date(reqDate)} ${contracts ? "" : `AND ${hasPayment}`}
     ORDER BY ${reqDate} DESC, r.id`;
-  const expenseSql = `SELECT id::text, title, null::text AS channel, false AS chat, to_char(paid_on, 'DD.MM.YYYY') AS day,
-          null::text AS note, null::boolean AS converted, null::numeric AS seconds, 'RUB' AS currency, amount
-      FROM finance_expenses WHERE ${date("paid_on")} ORDER BY paid_on DESC, id`;
+  const expenseSql = `SELECT CASE WHEN campaign_id IS NULL THEN id::text ELSE 'marketing:' || id::text END AS id,
+          title, null::text AS channel, false AS chat, to_char(paid_on, 'DD.MM.YYYY') AS day,
+          CASE WHEN campaign_id IS NOT NULL THEN 'Маркетинг' END AS note,
+          null::boolean AS converted, null::numeric AS seconds, 'RUB' AS currency, amount
+      FROM ${expenseEntries} WHERE ${date("paid_on")} ORDER BY paid_on DESC, entries.id, campaign_id NULLS FIRST`;
   return query<{ id: string; title: string; channel: string | null; chat: boolean; day: string; note: string | null; converted: boolean | null; seconds: string | null; currency: string | null; amount: string | null }>(
     `${detail === "expenses" ? expenseSql : detail === "contracts" || detail === "payments" ? requestSql : eventSql} LIMIT $3 OFFSET $4`,
     [range.from, range.to, WEEKLY_PAGE_SIZE + 1, offset],

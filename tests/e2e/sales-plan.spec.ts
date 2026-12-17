@@ -170,7 +170,7 @@ test("автоматический факт из оплаченных заяво
 
   await page.goto(`/admin/zayavki/${unclassified}`);
   await page.getByLabel("Направление (план продаж)").selectOption("sud_zaklyuchenie");
-  await page.getByRole("button", { name: "Сохранить" }).click();
+  await page.getByRole("button", { name: "Сохранить", exact: true }).click();
   await expect(page.getByText("Изменения сохранены.")).toBeVisible();
   const { rows } = await db.query("SELECT direction_id FROM requests WHERE id = $1", [unclassified]);
   expect(rows[0].direction_id).toBe("sud_zaklyuchenie");

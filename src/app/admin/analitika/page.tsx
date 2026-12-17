@@ -13,6 +13,7 @@ import {
   formatPercent,
   hasRequestOnlyFilters,
   parseAnalyticsFilters,
+  shiftDays,
   type AnalyticsFilters,
   type Ratio,
 } from "@/lib/analytics/filters";
@@ -20,6 +21,9 @@ import { getAnalyticsReport, type AnalyticsReport } from "@/lib/analytics/reposi
 import { paymentStatuses, requestChannels, requestStages } from "@/lib/requests/funnel";
 import { listAssignees, listLossReasons } from "@/lib/requests/repository";
 import { requestStatuses } from "@/lib/requests/statuses";
+import { expenseMonthsBetween } from "@/lib/sales-plan/expenses";
+import { periodLabel } from "@/lib/sales-plan/period";
+import { financeUrl } from "@/lib/sales-plan/finance";
 
 export const metadata: Metadata = { title: "Аналитика" };
 
@@ -37,10 +41,13 @@ const control =
   "mt-1 block w-full min-w-0 rounded-[var(--radius-control)] border border-line-strong bg-white px-3 py-2 text-[0.875rem] text-ink focus:border-dark focus:outline-none";
 const labelClass = "block min-w-0 text-[0.8125rem] font-medium text-muted";
 
-async function load(filters: AnalyticsFilters) {
+async function load(filters: AnalyticsFilters, section: ReportSection) {
   try {
-    const [report, reasons, assignees] = await Promise.all([getAnalyticsReport(filters), listLossReasons(true), listAssignees()]);
-    return { report, reasons, assignees };
+    const [report, reasons, assignees, expenses] = await Promise.all([
+      getAnalyticsReport(filters), listLossReasons(true), listAssignees(),
+      section === "overview" ? expenseMonthsBetween(filters.from, shiftDays(filters.to, 1)) : [],
+    ]);
+    return { report, reasons, assignees, expenses };
   } catch (error) {
     console.error("[admin] failed to load analytics:", describeDbError(error));
     return null;
@@ -402,6 +409,23 @@ function Unavailable() {
   );
 }
 
+function MonthlyExpenses({ months }: { months: Awaited<ReturnType<typeof expenseMonthsBetween>> }) {
+  return (
+    <Section id="monthly-expenses" title="Расходы по месяцам" note="По датам оплаты в выбранном периоде. Фильтры заявок на расходы не влияют.">
+      {months.length ? (
+        <ul className="crm-panel divide-y divide-line px-4">
+          {months.map(({ period, total, marketing }) => (
+            <li key={period} className="flex flex-wrap items-center justify-between gap-x-5 gap-y-1 py-3">
+              <Link href={financeUrl(period, "expenses")} className="font-medium text-bronze-deep underline underline-offset-2">{periodLabel(period)}</Link>
+              <span className="tabular-nums">Всего {formatMoney(total, "RUB")} <span className="text-muted">· Маркетинг {formatMoney(marketing, "RUB")}</span></span>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="crm-panel px-4 py-3 text-muted">За выбранный период расходов нет.</p>}
+    </Section>
+  );
+}
+
 export default async function AnalyticsPage({ searchParams }: Props) {
   await requireAdminPage();
   const params = await searchParams;
@@ -410,7 +434,7 @@ export default async function AnalyticsPage({ searchParams }: Props) {
   const periodView = params.view === "period" || (params.view === undefined && filteredLink);
   const section = reportSections.find(({ id }) => id === params.section)?.id ?? "overview";
   const f = parseAnalyticsFilters(params);
-  const data = periodView ? await load(f) : null;
+  const data = periodView ? await load(f, section) : null;
   let weekly: ReactNode = null;
   if (!periodView) {
     try {
@@ -455,6 +479,7 @@ export default async function AnalyticsPage({ searchParams }: Props) {
               <Link key={id} href={`/admin/analitika?view=period&section=${id}&${search}`} aria-current={id === section ? "page" : undefined} className={tab}>{label}</Link>
             ))}
           </nav>
+          {section === "overview" ? <MonthlyExpenses months={data.expenses} /> : null}
           <Report report={data.report} f={f} section={section} />
         </>
       ) : <Unavailable /> : weekly}
