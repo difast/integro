@@ -1,0 +1,100 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { closeTekPool, ensureTekSchema, tekQuery, tekTransaction } from "@/lib/tek/db";
+import { applyImport, previewImport, stage, undoImport } from "@/lib/tek/imports";
+import { controlSource, jobList, runWorker, sourceList } from "@/lib/tek/jobs";
+import { today } from "@/lib/tek/model";
+import { dashboard, saveTrip, settings } from "@/lib/tek/report";
+import { lockRecords, maintainRecords, matches, record, refreshMatches, reviewRecord, saveRecord } from "@/lib/tek/repository";
+
+describe.skipIf(!process.env.TEST_TEK_DATABASE_URL)("изолированная база ТЭК", () => {
+  beforeAll(async () => {
+    vi.stubEnv("TEK_DATABASE_URL",process.env.TEST_TEK_DATABASE_URL);
+    await ensureTekSchema();
+  });
+  beforeEach(() => vi.stubEnv("TEK_DATABASE_URL",process.env.TEST_TEK_DATABASE_URL));
+  afterAll(async () => {
+    await closeTekPool();
+    vi.unstubAllEnvs();
+  });
+
+  it("не создаёт таблиц Интегро, импортирует с предпросмотром и отменяет только новые неизменённые записи", async () => {
+    expect(await tekQuery("SELECT to_regclass('public.requests') AS integro,to_regclass('tek.records')::text AS tek"))
+      .toEqual([{integro:null,tek:"tek.records"}]);
+    const batch=await stage("customers","catalog","primary",{
+      headers:["Название","ИНН","Сайт"],rows:[["Поставщик","1234567890",""],["Дубль","1234567890",""],["Завод","0987654321",""]],
+    });
+    const mapping={name:0,inn:1,website:2};
+    expect((await previewImport(batch,"primary",mapping)).map(row=>row.status)).toEqual(["Будет добавлена","Возможный дубль","Будет добавлена"]);
+    expect(await applyImport(batch,"primary",mapping)).toMatchObject({inserted:2,duplicates:1,errors:0});
+    const [retained]=await tekQuery<{id:string}>("SELECT id FROM tek.records WHERE name='Завод'");
+    await reviewRecord(retained!.id,1,"confirm","primary");
+    expect(await undoImport(batch,"primary",true)).toMatchObject({undone:1,retained:1});
+    expect((await record(retained!.id,"customers"))?.row.state).toBe("current");
+  });
+
+  it("требует ручной проверки перевозчика, подбирает машину и считает фактическую перевозку отдельно", async () => {
+    const customer=await saveRecord("customers",{name:"Производство",inn:"1234509876",relationship:"active"},"primary");
+    await reviewRecord(customer,1,"confirm","primary");
+    const carrier=await saveRecord("carriers",{name:"Автопарк",inn:"4567890123",documents:"checked",counterpartyCheck:"checked",fleet:"tilt20,truck10"},"primary");
+    expect((await record(carrier,"carriers"))?.row.verified_at).toBeNull();
+    await reviewRecord(carrier,1,"verify","primary");
+    expect((await record(carrier,"carriers"))?.row.verified_by).toBe("primary");
+    const d=today();
+    const load=await saveRecord("loads",{name:"Тестовый груз",from:"Москва",to:"Тверь",pickup:d,tons:"10",volume:"30",body:"tilt",rate:"70000",delay:"30"},"primary");
+    const vehicle=await saveRecord("vehicles",{name:"Тестовая машина",from:"Москва",to:"Тверь",available:d,tons:"20",volume:"45",body:"tilt",rate:"59500",delay:"10",carrierId:carrier},"primary");
+    await reviewRecord(load,1,"confirm","primary");
+    await reviewRecord(vehicle,1,"confirm","primary");
+    await tekTransaction(async db=>{ await lockRecords(db); await refreshMatches(db); });
+    expect(await matches(load)).toEqual([expect.objectContaining({carrier_id:carrier,vehicle,profit:"10500.00",seen:false})]);
+    expect((await dashboard(1,d,d)).actual.gross).toBeNull();
+    await saveTrip({id:randomUUID(),customer,carrier,completed:d,revenue:"70000",cost:"59500",others:"5000",note:""},"primary");
+    expect((await dashboard(1,d,d)).actual).toMatchObject({trips:1,gross:10500,net:5500,margin:15,verified:1});
+    expect(await settings()).toMatchObject({markup:"17.65"});
+    await tekQuery("UPDATE tek.records SET expires_at=now()-interval '1 day' WHERE id=$1",[load]);
+    await tekTransaction(maintainRecords);
+    expect((await record(load,"loads"))?.row.state).toBe("archived");
+    expect(await matches(load)).toEqual([]);
+  });
+
+  it("исполняет очередь разрешённых лент, пропускает дубли и оставляет запись на проверке", async () => {
+    vi.stubEnv("TEK_FEEDS_JSON",JSON.stringify({catalog:"https://example.com/tek-feed"}));
+    const source=(await sourceList()).find(item=>item.code==="catalog")!;
+    const payload=[{kind:"customers",id:"feed-1",data:{name:"Из ленты",inn:"9987654321",contact:"Личное лицо",relationship:"active"}},
+      {kind:"customers",id:"feed-1",data:{name:"Из ленты",inn:"9987654321"}}];
+    const fetchStub=vi.spyOn(globalThis,"fetch").mockResolvedValueOnce(new Response(JSON.stringify(payload)));
+    try {
+      await controlSource(source.id,"run","primary");
+      expect(await runWorker()).toMatchObject({inserted:1,duplicates:1,errors:0});
+      expect(await jobList(source.id)).toEqual([expect.objectContaining({state:"done",processed:2})]);
+      const [entry]=await tekQuery<{state:string;data:Record<string,string>}>("SELECT state,data FROM tek.records WHERE name='Из ленты'");
+      expect(entry?.state).toBe("review");
+      expect(entry?.data.contact).toBeUndefined();
+      expect(entry?.data.relationship).toBeUndefined();
+    } finally {
+      fetchStub.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("учитывает Retry-After и снимает расписание после трёх отказов", async () => {
+    vi.stubEnv("TEK_FEEDS_JSON", JSON.stringify({ ati_loads: "https://example.com/loads" }));
+    const source = (await sourceList()).find(item => item.code === "ati_loads")!;
+    const fetchStub = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      new Response("", {status:429,headers:{"Retry-After":"1800"}}));
+    try {
+      await controlSource(source.id, "start", "primary");
+      for (let attempt = 0; attempt < 3; attempt++) {
+        await runWorker();
+        const [job] = await jobList(source.id);
+        expect(job).toMatchObject({attempts:attempt+1,state:attempt===2?"error":"queued"});
+        expect(job!.available_at.getTime()).toBeGreaterThan(Date.now()+1_740_000);
+        await tekQuery("UPDATE tek.jobs SET available_at=now() WHERE id=$1", [job!.id]);
+      }
+      expect((await sourceList()).find(item=>item.id===source.id)).toMatchObject({enabled:false,failures:3});
+    } finally {
+      fetchStub.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  });
+});
