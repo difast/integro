@@ -120,10 +120,12 @@ export async function Records({kind,params,owner,verified=false}: {kind:Kind;par
       </>}
       <section className={panel}>
         <h3 className={heading}>Источники и история взаимодействия</h3>
-        <ul className="list-inside list-disc">{selected.origins.map((item,index)=><li key={index}>
-          {item.url?<a className={jump} href={item.url} target="_blank" rel="noreferrer">{item.source==="manual"?"Ручной ввод":item.source}</a>:
-            item.source==="manual"?"Ручной ввод":item.source} · {tekDateTime(item.seen_at)}
-        </li>)}</ul>
+        <ul className="list-inside list-disc">{selected.origins.map((item,index)=>{
+          const label = item.source==="osm_moscow"?"© OpenStreetMap contributors":item.source==="manual"?"Ручной ввод":item.source;
+          return <li key={index}>
+            {item.url?<a className={jump} href={item.url} target="_blank" rel="noreferrer">{label}</a>:label} · {tekDateTime(item.seen_at)}
+          </li>;
+        })}</ul>
         {selected.history.map(item=><p className="break-words border-t border-line pt-2" key={item.id}>{tekDateTime(item.at)} · {item.actor} · {item.note}</p>)}
         <TekForm command="history" label="Добавить запись взаимодействия" compact>
           <Hidden name="id" value={selected.row.id} />

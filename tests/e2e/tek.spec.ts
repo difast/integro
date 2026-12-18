@@ -11,6 +11,9 @@ test("сервер подготавливает схему ТЭК до откр�
     await expect.poll(async () => (await db.query(
       "SELECT to_regclass('public.requests') IS NOT NULL AND to_regclass('tek.sources') IS NOT NULL AS ready",
     )).rows[0]?.ready).toBe(true);
+    await expect.poll(async () => Number((await db.query(
+      "SELECT count(*) FROM tek.origins WHERE source='osm_moscow'",
+    )).rows[0]?.count), {timeout:20000}).toBeGreaterThan(0);
   } finally {
     await db.end();
   }

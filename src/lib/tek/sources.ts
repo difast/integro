@@ -1,10 +1,11 @@
 import "server-only";
+import osmMoscow from "../../../data/tek/osm-moscow.json";
 import { day, isKind, publicUrl, type Kind } from "./model";
 
-export type Source = { id: string; code: string; label: string; adapter: "import" | "feed" | "telegram"; interval_minutes: number;
+export type Source = { id: string; code: string; label: string; adapter: "import" | "feed" | "telegram" | "snapshot"; interval_minutes: number;
   enabled: boolean; next_run: Date; cursor: string | null; failures: number; channels: string[] };
 export type Collected = { kind: Kind; raw: Record<string, unknown>; externalId?: string; url?: string };
-export type CollectedBatch = { rows: Collected[]; cursor?: string; errors: number };
+export type CollectedBatch = { rows: Collected[]; cursor?: string; errors: number; more?: boolean };
 export const sourceInfo: Record<string,{ docs: string; minimum: number; access: string }> = {
   telegram: { docs:"https://core.telegram.org/bots/api#getupdates", minimum:5, access:"Отдельный токен бота и разрешение владельцев каналов. Bot API получает новые публикации доступных боту каналов." },
   ati_loads: { docs:"https://ati.su/", minimum:10, access:"Доступ к API грузов и условия тарифа подтверждаются ATI.SU. Подключается через согласованную выгрузку." },
@@ -19,6 +20,7 @@ export const sourceInfo: Record<string,{ docs: string; minimum: number; access: 
   fns: { docs:"https://www.nalog.gov.ru/opendata/", minimum:10080, access:"Открытые наборы ФНС. Импорт CSV/XLSX/JSON после преобразования исходного формата." },
   forwarders: { docs:"https://rostransnadzor.gov.ru/", minimum:10080, access:"Публичные сведения реестра. Возможность регулярной выгрузки уточняется у оператора." },
   catalog: { docs:"", minimum:1440, access:"Корпоративные и отраслевые каталоги, которые прямо разрешают выгрузку и хранение." },
+  osm_moscow: { docs:"https://www.openstreetmap.org/copyright", minimum:5, access:`© OpenStreetMap contributors, ODbL. Снимок от ${osmMoscow.date}. Записи о компаниях и объектах требуют проверки.` },
   manual: { docs:"", minimum:1440, access:"Ручной ввод и импорт файлов." },
 };
 
@@ -44,10 +46,12 @@ function telegramToken() {
 }
 export function adapterStatus(source: Source) {
   if (source.adapter === "import") return "Импорт файлов";
+  if (source.adapter === "snapshot") return source.cursor === osmMoscow.date ? "Снимок загружен" : "Снимок готов к загрузке";
   if (source.adapter === "telegram") return !telegramToken() ? "Нужен отдельный токен" : source.channels.length ? "Настроен" : "Добавьте каналы";
   return feedUrl(source.code) ? "Настроена разрешённая лента" : "Импорт файлов · лента не настроена";
 }
 export function canRun(source: Source) {
+  if (source.adapter === "snapshot") return source.code === "osm_moscow" && source.cursor !== osmMoscow.date;
   return source.adapter === "telegram" ? Boolean(telegramToken() && source.channels.length) : source.adapter === "feed" && Boolean(feedUrl(source.code));
 }
 
@@ -150,12 +154,23 @@ async function collectFeed(source: Source): Promise<CollectedBatch> {
   return { rows,errors };
 }
 
-export async function collect(source: Source) {
+export async function collect(source: Source): Promise<CollectedBatch> {
   if (!canRun(source)) throw new AdapterError("Подключение не настроено.");
+  if (source.adapter === "snapshot") {
+    const prefix = `${osmMoscow.date}:`;
+    const offset = source.cursor?.startsWith(prefix) ? Number(source.cursor.slice(prefix.length)) : 0;
+    const items = osmMoscow.rows.slice(offset, offset+200);
+    const rows = items.flatMap(({ kind, data, id, url }) =>
+      isKind(kind) ? [{ kind, raw:data, externalId:id, url }] : []);
+    const next = offset+items.length;
+    const more = next<osmMoscow.rows.length;
+    return { rows,cursor:more?`${prefix}${next}`:osmMoscow.date,errors:items.length-rows.length,more };
+  }
   return source.adapter === "telegram" ? collectTelegram(source) : collectFeed(source);
 }
 
 export async function checkSource(source: Source) {
+  if (source.adapter === "snapshot") return `Снимок от ${osmMoscow.date}. Исходных объектов ${osmMoscow.rows.length}.`;
   if (!canRun(source)) throw new AdapterError("Подключение не настроено.");
   if (source.adapter === "telegram") {
     const result = await getJson(`https://api.telegram.org/bot${telegramToken()}/getMe`);

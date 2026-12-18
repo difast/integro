@@ -140,4 +140,14 @@ export const migrations = [{
         ('Расписание включено','Расписание приостановлено','Источник остановлен','Запуск запланирован','Повтор запланирован')
     );
   `,
+}, {
+  id: "003_tek_osm_moscow_snapshot",
+  sql: `
+    ALTER TABLE tek.sources DROP CONSTRAINT sources_adapter_check;
+    ALTER TABLE tek.sources ADD CONSTRAINT sources_adapter_check
+      CHECK (adapter IN ('import','feed','telegram','snapshot'));
+    INSERT INTO tek.sources(code,label,adapter,interval_minutes)
+      VALUES ('osm_moscow','OpenStreetMap · Москва и область','snapshot',5)
+      ON CONFLICT(code) DO NOTHING;
+  `,
 }];

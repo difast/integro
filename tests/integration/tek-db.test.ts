@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import osmMoscow from "../../data/tek/osm-moscow.json";
 import { closePool, ensureSchema } from "@/lib/db";
 import { closeTekPool, ensureTekSchema, tekQuery, tekTransaction } from "@/lib/tek/db";
 import { applyImport, previewImport, stage, undoImport } from "@/lib/tek/imports";
@@ -25,6 +26,32 @@ describe.skipIf(!process.env.TEST_TEK_DATABASE_URL)("схема ТЭК в общ
     await closePool();
     vi.unstubAllEnvs();
   });
+
+  it("загружает открытый снимок по частям при старте и сохраняет происхождение", async () => {
+    const original=osmMoscow.rows.find(row=>row.kind==="carriers" && row.data.city==="Москва")!;
+    const existing=await saveRecord("carriers",{
+      name:original.data.name, city:"Москва", website:original.data.website ?? "",
+      inn:"4567890124",notes:"Примечание CRM",
+    },"primary");
+    await reviewRecord(existing,1,"confirm","primary");
+    const parts=Math.ceil(osmMoscow.rows.length/200);
+    for (let index=0; index<parts; index++) {
+      expect(await runWorker()).toMatchObject({job:true,errors:0});
+    }
+    expect(await runWorker()).toEqual({job:false});
+    const summary=await tekQuery<{kind:string;total:number}>(`SELECT kind,count(*)::int AS total FROM tek.records
+      WHERE state='review' GROUP BY kind ORDER BY kind`);
+    expect(summary.map(row=>row.kind)).toEqual(["carriers","customers"]);
+    expect(summary.every(row=>row.total>100)).toBe(true);
+    const [provenance]=await tekQuery<{total:number}>(`SELECT count(*)::int AS total FROM tek.origins
+      WHERE source='osm_moscow' AND url LIKE 'https://www.openstreetmap.org/%'`);
+    expect(provenance?.total).toBe(summary.reduce((sum,row)=>sum+row.total,0));
+    const jobs=await jobList((await sourceList()).find(row=>row.code==="osm_moscow")!.id);
+    expect(jobs.reduce((sum,job)=>sum+job.inserted,0)).toBe(provenance?.total);
+    expect(jobs.reduce((sum,job)=>sum+job.inserted+job.duplicates,0)).toBe(osmMoscow.rows.length);
+    expect((await record(existing,"carriers"))?.row).toMatchObject({state:"current",conflict:false,data:{notes:"Примечание CRM"}});
+    expect((await sourceList()).find(row=>row.code==="osm_moscow")).toMatchObject({cursor:osmMoscow.date,enabled:false});
+  },30000);
 
   it("импортирует в отдельную схему, оставляя таблицы Интегро доступными", async () => {
     expect(await tekQuery("SELECT to_regclass('public.requests')::text AS integro,to_regclass('tek.records')::text AS tek"))

@@ -105,12 +105,15 @@ export async function runWorker() {
         try { normalize(entry.kind,raw); } catch { totals.errors++; continue; }
         const result = await upsertCollected(db,entry.kind,raw,{
           source:source.code, url:entry.url, externalId:entry.externalId,
-        },true);
+        },source.adapter!=="snapshot");
         if (result.created) totals.inserted++; else totals.duplicates++;
       }
       await db.query("UPDATE tek.jobs SET state='done',finished_at=now(),lease=NULL,processed=$2,inserted=$3,duplicates=$4,errors=$5 WHERE id=$1",
         [job.id,batch.rows.length+batch.errors,totals.inserted,totals.duplicates,totals.errors]);
-      await db.query("UPDATE tek.sources SET failures=0,cursor=coalesce($2,cursor) WHERE id=$1",[source.id,batch.cursor ?? null]);
+      await db.query(`UPDATE tek.sources SET failures=0,cursor=coalesce($2,cursor),
+        enabled=enabled AND (adapter<>'snapshot' OR $3::boolean),
+        next_run=CASE WHEN $3 THEN now() ELSE next_run END WHERE id=$1`,
+        [source.id,batch.cursor ?? null,batch.more ?? false]);
       await event(db,"worker","Источник обработан",source.code);
       return { job:true,...totals };
     });
@@ -120,7 +123,8 @@ export async function runWorker() {
       await db.query("SELECT id FROM tek.sources WHERE id=$1 FOR UPDATE",[source.id]);
       const live = await db.query("SELECT 1 FROM tek.jobs WHERE id=$1 AND lease=$2 AND state='running' FOR UPDATE",[job.id,lease]);
       if (!live.rowCount) return;
-      const wait = Math.max(source.interval_minutes*60, (error instanceof AdapterError ? error.retryAfter : 0), 60 * 2 ** job.attempts);
+      const interval = source.adapter==="snapshot" ? 60 : source.interval_minutes*60;
+      const wait = Math.max(interval, (error instanceof AdapterError ? error.retryAfter : 0), 60 * 2 ** job.attempts);
       const retry = job.attempts < 2;
       await db.query(`UPDATE tek.jobs SET state=$2,available_at=now()+make_interval(secs=>$3),
         lease=NULL,errors=errors+1,message=$4,finished_at=CASE WHEN $2='error' THEN now() END

@@ -33,7 +33,9 @@ async function Dashboard({params}: {params:URLSearchParams}) {
   const currentPhase=Math.min(3,Math.max(1,(year!-startYear!)*12+month!-startMonth!+1));
   const requested=Number(params.get("phase"));
   const phase=[1,2,3].includes(requested)?requested:currentPhase;
-  const data=await dashboard(phase,period.from,period.to);
+  const [data, candidates]=await Promise.all([dashboard(phase,period.from,period.to),
+    tekQuery<{kind:"customers"|"carriers";total:number}>(`SELECT kind,count(*)::int AS total FROM tek.records r
+      WHERE state='review' AND EXISTS(SELECT 1 FROM tek.origins o WHERE o.record_id=r.id AND o.source='osm_moscow') GROUP BY kind`)]);
   return <div className="space-y-4">
     <section className={panel}>
       <div className="flex flex-wrap items-start justify-between gap-3"><h2 className={heading}>Дашборд</h2><Period {...period} phase={phase} /></div>
@@ -48,6 +50,12 @@ async function Dashboard({params}: {params:URLSearchParams}) {
         ].map(([label,value])=><div className="rounded-md bg-mist p-3" key={label}><dt className="text-muted">{label}</dt><dd className="font-semibold text-ink">{value}</dd></div>)}
       </dl>
       <p className="text-muted">В показатели базы входят подтверждённые актуальные записи. Потенциал суммируется по одному лучшему известному варианту на груз.</p>
+      {candidates.length>0 && <div className="flex flex-wrap gap-3">
+        {candidates.map(({kind,total})=><Link key={kind} href={`/admin/tek/${kind}?state=review`} className={jump}>
+          {kind==="customers"?"Заказчики":"Перевозчики и логистика"} на проверке · {total}
+        </Link>)}
+        <a href="https://www.openstreetmap.org/copyright" className={jump} target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
+      </div>}
     </section>
     <section className={panel}>
       <h3 className={heading}>Выполнение KPI · месяц {phase}</h3>
@@ -195,12 +203,18 @@ async function Parsers({params,owner}: {params:URLSearchParams;owner:boolean}) {
       const active=current.get(source.id);
       return <article className={panel} key={source.id}>
         <h3 className={heading}>{source.label}</h3>
-        <p>{adapterStatus(source)} · {source.adapter==="import"?"По запросу":source.enabled?"Расписание включено":"Расписание выключено"}
+        <p>{adapterStatus(source)} · {source.adapter==="snapshot"?"Стартовая загрузка":source.adapter==="import"?"По запросу":source.enabled?"Расписание включено":"Расписание выключено"}
           {active && ` · ${jobStates[active.state]}`}
           {active?.state==="queued" && ` с ${tekDateTime(active.available_at)}`}</p>
         <p className="text-muted">{info?.access ?? "Подключение с разрешения поставщика данных."}</p>
         {info?.docs && <a className={jump} href={info.docs} target="_blank" rel="noreferrer">Документация источника</a>}
-        {source.adapter!=="import" && <>
+        {source.adapter==="snapshot" && <>
+          <Link className={jump} href={`/admin/tek/parsers?source=${source.id}#jobs`}>Просмотреть журнал загрузки</Link>
+          {owner && !source.enabled && source.failures>0 && <TekForm command="sourceControl" label="Возобновить загрузку" compact>
+            <Hidden name="id" value={source.id} /><Hidden name="operation" value="start" />
+          </TekForm>}
+        </>}
+        {source.adapter!=="import" && source.adapter!=="snapshot" && <>
           <p className="text-muted">Интервал {source.interval_minutes} мин · последняя попытка {last?tekDateTime(last):"—"} · следующая по расписанию {source.enabled?tekDateTime(source.next_run):"—"} · последовательных ошибок {source.failures}</p>
           {owner && <div className="flex flex-wrap gap-2">
             {[["run","Запустить"],["stop","Остановить"],["pause","Приостановить"],["retry","Запустить повторно"],["start","Включить расписание"]].map(([operation,label])=>
