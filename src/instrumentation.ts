@@ -49,4 +49,6 @@ export async function register() {
   const { maintenanceTick } = await import("@/lib/ops/scheduler");
   const timer = setInterval(() => void maintenanceTick(), 60_000);
   timer.unref?.();
+  const { startTekScheduler } = await import("@/lib/tek/scheduler");
+  startTekScheduler();
 }

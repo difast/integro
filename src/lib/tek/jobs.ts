@@ -36,12 +36,13 @@ export async function controlSource(id: string, command: string, actor: string) 
     if (!source || source.adapter === "import") throw new Error("Источник не найден.");
     if (["start","run","retry"].includes(command) && !canRun(source)) throw new Error("Сначала настройте доступ к источнику.");
     if (command === "start") {
-      await db.query("UPDATE tek.sources SET enabled=true,failures=0 WHERE id=$1",[id]);
+      await db.query("UPDATE tek.sources SET enabled=true,failures=0,auto_start=false WHERE id=$1",[id]);
     } else if (command === "pause" || command === "stop") {
-      await db.query("UPDATE tek.sources SET enabled=false WHERE id=$1",[id]);
+      await db.query("UPDATE tek.sources SET enabled=false,auto_start=false WHERE id=$1",[id]);
       await db.query(`UPDATE tek.jobs SET state='stopped',finished_at=now(),lease=NULL
         WHERE source_id=$1 AND (state='queued' OR ($2='stop' AND state='running'))`,[id,command]);
     } else if (command === "run" || command === "retry") {
+      await db.query("UPDATE tek.sources SET auto_start=false WHERE id=$1",[id]);
       await db.query(`INSERT INTO tek.jobs(source_id,available_at)
         VALUES($1,greatest(now(),$2::timestamptz))
         ON CONFLICT (source_id) WHERE state IN ('queued','running') DO NOTHING`,[id,source.next_run]);
@@ -72,10 +73,16 @@ export async function runWorker() {
     await db.query(`UPDATE tek.jobs SET state=CASE WHEN attempts>=3 THEN 'error' ELSE 'queued' END,
       available_at=now()+interval '1 minute', finished_at=CASE WHEN attempts>=3 THEN now() END,
       errors=errors+1, message='Обработка прервана',lease=NULL WHERE state='running' AND started_at<now()-interval '3 minutes'`);
+    const sources = (await db.query<Source>("SELECT * FROM tek.sources WHERE adapter<>'import'")).rows;
+    const runnable = sources.filter(canRun).map(source => source.id);
+    if (!runnable.length) return null;
+    const activated = await db.query<{ code:string }>(`UPDATE tek.sources SET enabled=true,auto_start=false
+      WHERE id=ANY($1::uuid[]) AND auto_start AND NOT enabled AND failures=0 RETURNING code`,[runnable]);
+    for (const source of activated.rows) await event(db,"worker","Расписание включено автоматически",source.code);
     await db.query(`INSERT INTO tek.jobs(source_id) SELECT id FROM tek.sources
-      WHERE enabled AND next_run<=now() ON CONFLICT(source_id) WHERE state IN ('queued','running') DO NOTHING`);
+      WHERE id=ANY($1::uuid[]) AND enabled AND next_run<=now() ON CONFLICT(source_id) WHERE state IN ('queued','running') DO NOTHING`,[runnable]);
     const [job] = (await db.query<{ id: string; source_id: string; attempts: number }>(`SELECT id,source_id,attempts FROM tek.jobs
-      WHERE state='queued' AND available_at<=now() ORDER BY available_at,id FOR UPDATE SKIP LOCKED LIMIT 1`)).rows;
+      WHERE state='queued' AND source_id=ANY($1::uuid[]) AND available_at<=now() ORDER BY available_at,id FOR UPDATE SKIP LOCKED LIMIT 1`,[runnable])).rows;
     if (!job) return null;
     const [source] = (await db.query<Source>("SELECT * FROM tek.sources WHERE id=$1 FOR UPDATE SKIP LOCKED",[job.source_id])).rows;
     if (!source) return null;

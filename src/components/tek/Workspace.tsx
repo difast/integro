@@ -176,7 +176,7 @@ async function Parsers({params,owner}: {params:URLSearchParams;owner:boolean}) {
     <section className={panel}>
       <div className="flex flex-wrap items-center justify-between gap-2"><h2 className={heading}>Управление парсерами</h2>
         <Link className={secondary} href="/admin/tek/settings#import">Импортировать данные</Link></div>
-      <p className="text-muted">Задачи обрабатываются отдельным фоновым вызовом ТЭК. Расписание действует после настройки подключения и включения источника.</p>
+      <p className="text-muted">Сервер проверяет очередь ТЭК каждую минуту. Новые источники автоматически запускаются после подключения. Приостановленные источники можно включить вручную.</p>
       {owner && <details>
         <summary className="cursor-pointer font-medium">Добавить источник</summary>
         <div className="mt-3"><TekForm command="sourceConfig" label="Добавить ленту">
@@ -264,7 +264,7 @@ async function Settings({params,owner,actor}: {params:URLSearchParams;owner:bool
     </section>
     <section className={panel}>
       <h3 className={heading}>Интеграции и доступ</h3>
-      <p className="text-muted">API-ключи хранятся в серверных переменных окружения. Для ТЭК используются отдельная база, расписание и токен фонового запуска.</p>
+      <p className="text-muted">API-ключи хранятся в серверных переменных окружения. ТЭК использует собственную схему PostgreSQL и очередь фоновых задач.</p>
       <Link className={jump} href="/admin/tek/parsers">Перейти к источникам и расписанию</Link>
     </section>
     {owner && <section className={panel}>

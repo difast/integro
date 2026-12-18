@@ -6,13 +6,11 @@ import { migrations } from "./schema";
 const shared = globalThis as typeof globalThis & { tekPool?: Pool; tekSchema?: Promise<void> };
 
 export function tekConnection(env: Record<string,string|undefined> = process.env) {
-  const url = env.TEK_DATABASE_URL?.trim();
-  const target = url && parseDatabaseUrl(url);
-  const current = env.DATABASE_URL && parseDatabaseUrl(env.DATABASE_URL);
-  if (!target || !target.database || !target.user || !url) return null;
-  // Имена баз должны отличаться даже при DNS-алиасах одного PostgreSQL.
-  if ((current && target.database === current.database) || url === env.DATABASE_URL?.trim()) return null;
-  return buildPoolConfig({ DATABASE_URL: url, DATABASE_SSL: env.TEK_DATABASE_SSL, DATABASE_CA_CERT: env.TEK_DATABASE_CA_CERT });
+  const override = env.TEK_DATABASE_URL?.trim();
+  if (!override) return env.DATABASE_URL?.trim() ? buildPoolConfig(env) : null;
+  const target = parseDatabaseUrl(override);
+  if (!target?.database || !target.user) return null;
+  return buildPoolConfig({ DATABASE_URL: override, DATABASE_SSL: env.TEK_DATABASE_SSL, DATABASE_CA_CERT: env.TEK_DATABASE_CA_CERT });
 }
 
 function pool() {
@@ -41,14 +39,20 @@ async function transaction<T>(fn: (db: PoolClient) => Promise<T>) {
 export function ensureTekSchema() {
   return shared.tekSchema ??= transaction(async db => {
     await db.query("SELECT pg_advisory_xact_lock(4812391)");
-    const existing = await db.query<{ main: string | null }>("SELECT to_regclass('public.requests')::text AS main");
-    if (existing.rows[0]?.main) throw new Error("TEK_DATABASE_IS_INTEGRO");
-    await db.query("CREATE TABLE IF NOT EXISTS public.tek_migrations(id text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())");
-    const applied = await db.query<{ id: string }>("SELECT id FROM public.tek_migrations");
+    await db.query("CREATE SCHEMA IF NOT EXISTS tek");
+    await db.query("CREATE TABLE IF NOT EXISTS tek.schema_migrations(id text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())");
+    const [legacy] = (await db.query<{ journal: boolean }>(
+      "SELECT to_regclass('public.tek_migrations') IS NOT NULL AND to_regclass('tek.records') IS NOT NULL AS journal",
+    )).rows;
+    if (legacy?.journal) {
+      await db.query(`INSERT INTO tek.schema_migrations(id,applied_at)
+        SELECT id,applied_at FROM public.tek_migrations ON CONFLICT(id) DO NOTHING`);
+    }
+    const applied = await db.query<{ id: string }>("SELECT id FROM tek.schema_migrations");
     for (const migration of migrations) {
       if (applied.rows.some(row => row.id === migration.id)) continue;
       await db.query(migration.sql);
-      await db.query("INSERT INTO public.tek_migrations(id) VALUES ($1)", [migration.id]);
+      await db.query("INSERT INTO tek.schema_migrations(id) VALUES ($1)", [migration.id]);
     }
   }).catch(error => { shared.tekSchema = undefined; throw error; });
 }

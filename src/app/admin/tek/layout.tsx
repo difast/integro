@@ -13,7 +13,7 @@ export default async function TekLayout({ children }: { children:ReactNode }) {
   return <div className="container-page mt-5 lg:mt-7">
     <h1 className="crm-page-title">ТЭК</h1>
     {!role ? <p className="crm-panel mt-4 p-4">У вашей учётной записи нет доступа к проекту ТЭК.</p> :
-      !tekConnection() ? <p className="crm-panel mt-4 p-4">Подключите отдельную базу PostgreSQL через TEK_DATABASE_URL. После подключения здесь появятся реестры ТЭК.</p> :
+      !tekConnection() ? <p className="crm-panel mt-4 p-4">Проверьте настройки PostgreSQL. По умолчанию ТЭК использует общую базу CRM из DATABASE_URL и свою схему.</p> :
       <>
         <nav aria-label="Разделы ТЭК" className="mt-4 flex flex-wrap gap-2 border-b border-line pb-3">
           {Object.entries(tekSections).map(([key,label])=><Link key={key} href={key==="dashboard"?"/admin/tek":`/admin/tek/${key}`}

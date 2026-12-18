@@ -6,10 +6,11 @@ import { collect, parseAnnouncement, type Source } from "@/lib/tek/sources";
 import { tekConnection } from "@/lib/tek/db";
 
 describe("модуль ТЭК", () => {
-  it("не использует базу Интегро и не принимает её имя через DNS-алиас", () => {
+  it("использует общую базу по умолчанию и сохраняет явно заданное отдельное подключение", () => {
     const DATABASE_URL="postgres://owner:secret@db/integro";
-    expect(tekConnection({DATABASE_URL})).toBeNull();
-    expect(tekConnection({DATABASE_URL,TEK_DATABASE_URL:"postgres://tek:secret@alias/integro"})).toBeNull();
+    expect(tekConnection({})).toBeNull();
+    expect(tekConnection({DATABASE_URL,DATABASE_SSL:"true"})).toMatchObject({database:"integro",user:"owner",ssl:{rejectUnauthorized:true}});
+    expect(tekConnection({DATABASE_URL,TEK_DATABASE_URL:"postgres://tek:secret@alias/integro"})).toMatchObject({database:"integro",user:"tek"});
     expect(tekConnection({DATABASE_URL,TEK_DATABASE_URL:"postgres://tek:secret@db/tek"})).toMatchObject({database:"tek",user:"tek"});
   });
   it("выделяет отрасль и классы транспорта, сохраняет неизвестные поля пустыми", () => {

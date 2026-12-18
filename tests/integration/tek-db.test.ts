@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { closePool, ensureSchema } from "@/lib/db";
 import { closeTekPool, ensureTekSchema, tekQuery, tekTransaction } from "@/lib/tek/db";
 import { applyImport, previewImport, stage, undoImport } from "@/lib/tek/imports";
 import { controlSource, jobList, runWorker, sourceList } from "@/lib/tek/jobs";
@@ -7,20 +8,27 @@ import { today } from "@/lib/tek/model";
 import { dashboard, saveTrip, settings } from "@/lib/tek/report";
 import { lockRecords, maintainRecords, matches, record, refreshMatches, reviewRecord, saveRecord } from "@/lib/tek/repository";
 
-describe.skipIf(!process.env.TEST_TEK_DATABASE_URL)("изолированная база ТЭК", () => {
+const useSharedTestDb = () => {
+  vi.stubEnv("DATABASE_URL",process.env.TEST_TEK_DATABASE_URL);
+  vi.stubEnv("TEK_DATABASE_URL",undefined);
+};
+
+describe.skipIf(!process.env.TEST_TEK_DATABASE_URL)("схема ТЭК в общей базе", () => {
   beforeAll(async () => {
-    vi.stubEnv("TEK_DATABASE_URL",process.env.TEST_TEK_DATABASE_URL);
+    useSharedTestDb();
+    await ensureSchema();
     await ensureTekSchema();
   });
-  beforeEach(() => vi.stubEnv("TEK_DATABASE_URL",process.env.TEST_TEK_DATABASE_URL));
+  beforeEach(useSharedTestDb);
   afterAll(async () => {
     await closeTekPool();
+    await closePool();
     vi.unstubAllEnvs();
   });
 
-  it("не создаёт таблиц Интегро, импортирует с предпросмотром и отменяет только новые неизменённые записи", async () => {
-    expect(await tekQuery("SELECT to_regclass('public.requests') AS integro,to_regclass('tek.records')::text AS tek"))
-      .toEqual([{integro:null,tek:"tek.records"}]);
+  it("импортирует в отдельную схему, оставляя таблицы Интегро доступными", async () => {
+    expect(await tekQuery("SELECT to_regclass('public.requests')::text AS integro,to_regclass('tek.records')::text AS tek"))
+      .toEqual([{integro:"requests",tek:"tek.records"}]);
     const batch=await stage("customers","catalog","primary",{
       headers:["Название","ИНН","Сайт"],rows:[["Поставщик","1234567890",""],["Дубль","1234567890",""],["Завод","0987654321",""]],
     });
@@ -31,6 +39,7 @@ describe.skipIf(!process.env.TEST_TEK_DATABASE_URL)("изолированная 
     await reviewRecord(retained!.id,1,"confirm","primary");
     expect(await undoImport(batch,"primary",true)).toMatchObject({undone:1,retained:1});
     expect((await record(retained!.id,"customers"))?.row.state).toBe("current");
+    expect(await tekQuery("SELECT count(*)::int AS total FROM public.requests")).toEqual([{total:0}]);
   });
 
   it("требует ручной проверки перевозчика, подбирает машину и считает фактическую перевозку отдельно", async () => {
@@ -64,13 +73,17 @@ describe.skipIf(!process.env.TEST_TEK_DATABASE_URL)("изолированная 
       {kind:"customers",id:"feed-1",data:{name:"Из ленты",inn:"9987654321"}}];
     const fetchStub=vi.spyOn(globalThis,"fetch").mockResolvedValueOnce(new Response(JSON.stringify(payload)));
     try {
-      await controlSource(source.id,"run","primary");
       expect(await runWorker()).toMatchObject({inserted:1,duplicates:1,errors:0});
       expect(await jobList(source.id)).toEqual([expect.objectContaining({state:"done",processed:2})]);
+      expect((await sourceList()).find(item=>item.id===source.id)?.enabled).toBe(true);
       const [entry]=await tekQuery<{state:string;data:Record<string,string>}>("SELECT state,data FROM tek.records WHERE name='Из ленты'");
       expect(entry?.state).toBe("review");
       expect(entry?.data.contact).toBeUndefined();
       expect(entry?.data.relationship).toBeUndefined();
+      await controlSource(source.id,"pause","primary");
+      await tekQuery("UPDATE tek.sources SET next_run=now() WHERE id=$1",[source.id]);
+      expect(await runWorker()).toEqual({job:false});
+      expect(fetchStub).toHaveBeenCalledTimes(1);
     } finally {
       fetchStub.mockRestore();
       vi.unstubAllEnvs();

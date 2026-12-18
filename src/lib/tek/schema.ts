@@ -1,7 +1,7 @@
 export const migrations = [{
   id: "001_tek_core",
   sql: `
-    CREATE SCHEMA tek;
+    CREATE SCHEMA IF NOT EXISTS tek;
     CREATE TABLE tek.sources (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
       code text UNIQUE NOT NULL,
@@ -130,5 +130,14 @@ export const migrations = [{
       ('compass','Контур.Компас','feed',1440), ('fns','ФНС · открытые данные','feed',10080),
       ('forwarders','Реестр экспедиторов','feed',10080), ('catalog','Отраслевые каталоги и сайты','feed',1440),
       ('manual','Ручной ввод и файлы','import',1440);
+  `,
+}, {
+  id: "002_tek_source_autostart",
+  sql: `
+    ALTER TABLE tek.sources ADD COLUMN auto_start boolean NOT NULL DEFAULT true;
+    UPDATE tek.sources s SET auto_start=false WHERE s.enabled OR s.failures>0 OR s.adapter='import' OR EXISTS (
+      SELECT 1 FROM tek.events e WHERE e.detail=s.code AND e.action IN
+        ('Расписание включено','Расписание приостановлено','Источник остановлен','Запуск запланирован','Повтор запланирован')
+    );
   `,
 }];

@@ -1,7 +1,20 @@
 import { expect, test } from "@playwright/test";
+import { Client } from "pg";
 import { E2E_ADMIN_LOGIN, E2E_ADMIN_PASSWORD, E2E_MANAGER_LOGIN, E2E_MANAGER_PASSWORD } from "../../playwright.config";
 
-test.skip(!process.env.INTEGRO_TEK_E2E,"Требуются две отдельные тестовые базы.");
+test.skip(!process.env.INTEGRO_TEK_E2E,"Требуется пустая тестовая база CRM.");
+
+test("сервер подготавливает схему ТЭК до открытия CRM", async () => {
+  const db = new Client({connectionString:process.env.TEST_DATABASE_URL});
+  await db.connect();
+  try {
+    await expect.poll(async () => (await db.query(
+      "SELECT to_regclass('public.requests') IS NOT NULL AND to_regclass('tek.sources') IS NOT NULL AS ready",
+    )).rows[0]?.ready).toBe(true);
+  } finally {
+    await db.end();
+  }
+});
 
 test("ТЭК в основном меню, ручной ввод, проверка, изоляция и экспорт", async ({page,request})=>{
   expect((await request.get("/api/tek/export?kind=customers")).status()).toBe(403);
