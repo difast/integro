@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { AlertCircle, ArrowDown, Check, Clock, Loader2, RotateCw, Send, X } from "lucide-react";
 import { WebChatLauncher } from "./WebChatLauncher";
 import { webLeadConfirm, webLeadReview } from "@/lib/webchat/lead";
+import { requestCaptchaToken } from "@/components/request/smartCaptcha";
 
 /**
  * Онлайн-чат на сайте. Сервер сообщает, отвечает ли «Анастасия» автоматически.
@@ -94,6 +95,9 @@ export function WebChatWidget({ workingHours, policyHref, launcherVisible, initi
   const [offline, setOffline] = useState(false);
   const [text, setText] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
+  const captchaRef = useRef<HTMLDivElement>(null);
+  const captchaAttempt = useRef<AbortController | null>(null);
+  useEffect(() => () => captchaAttempt.current?.abort(), []);
   const [loading, setLoading] = useState(initiallyOpen);
   const [newBelow, setNewBelow] = useState(false);
   const showConsentNotice = hasDialog !== true;
@@ -310,12 +314,27 @@ export function WebChatWidget({ workingHours, policyHref, launcherVisible, initi
     try {
       while (queue.current.length) {
         const item = queue.current[0]!;
+        const payload = { text: item.text, key: item.localKey, consent: item.consent === true, source: window.location.pathname };
         let response: Response;
         try {
-          response = await postJson("/api/webchat/messages", { text: item.text, key: item.localKey, consent: item.consent === true, source: window.location.pathname });
+          response = await postJson("/api/webchat/messages", payload);
         } catch {
           markFailed(item, "Нет связи с сервером. Сообщение не отправлено.");
           continue;
+        }
+        if (response.status === 422 && captchaRef.current) {
+          const attempt = new AbortController();
+          captchaAttempt.current = attempt;
+          try {
+            const captchaToken = await requestCaptchaToken(captchaRef.current, attempt.signal);
+            if (!captchaToken || attempt.signal.aborted) throw new Error("SmartCaptcha verification interrupted");
+            response = await postJson("/api/webchat/messages", { ...payload, captchaToken });
+          } catch {
+            markFailed(item, "Не удалось завершить проверку заявки. Попробуйте ещё раз.");
+            continue;
+          } finally {
+            captchaAttempt.current = null;
+          }
         }
         if (response.ok) {
           const data = (await response.json()) as { message: ServerMessage; reply?: ServerMessage; canSubmit?: boolean };
@@ -340,7 +359,9 @@ export function WebChatWidget({ workingHours, policyHref, launcherVisible, initi
             ? "Слишком много сообщений подряд. Подождите немного и повторите."
             : error.error === "too_long"
               ? `Сообщение длиннее ${MAX_LENGTH} символов.`
-              : error.error === "consent"
+              : error.error === "captcha_required" || error.error === "captcha_unavailable"
+                ? "Не удалось подтвердить заявку. Попробуйте ещё раз или воспользуйтесь контактами."
+                : error.error === "consent"
                 ? "Сеанс чата завершился. Ознакомьтесь с уведомлением и отправьте сообщение снова."
                 : "Сервер временно недоступен. Сообщение не отправлено.";
         markFailed(item, reason);
@@ -411,6 +432,7 @@ export function WebChatWidget({ workingHours, policyHref, launcherVisible, initi
   if (isAdmin) return null;
   return (
     <>
+      <div ref={captchaRef} />
       {!open ? <WebChatLauncher visible={launcherVisible} unread={unread} onOpen={() => openChat(true)} /> : null}
 
       {open ? (

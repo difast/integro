@@ -4,14 +4,14 @@ import { describeDbError } from "@/lib/db";
 import { markError, markOk } from "@/lib/ops/monitor";
 import { isRateLimited } from "@/lib/rate-limit";
 import { isAcceptableWrite, json, readSessionToken, writeSessionToken } from "@/lib/webchat/http";
-import { postVisitorMessage, WEBCHAT_MESSAGE_MAX } from "@/lib/webchat/service";
+import { postVisitorMessage, WebLeadCaptchaError, WEBCHAT_MESSAGE_MAX } from "@/lib/webchat/service";
 
 export const dynamic = "force-dynamic";
 
 /** Сообщение посетителя онлайн-чата. Ответ 200 — только после сохранения в базе. */
 export async function POST(request: Request) {
   if (!isAcceptableWrite(request)) return json({ error: "forbidden" }, 403);
-  let body: { text?: unknown; key?: unknown; consent?: unknown; source?: unknown };
+  let body: { text?: unknown; key?: unknown; consent?: unknown; source?: unknown; captchaToken?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -37,6 +37,7 @@ export async function POST(request: Request) {
       consent: body.consent === true,
       consentRevision: company.legalRevisionDate,
       source,
+      captchaToken: typeof body.captchaToken === "string" ? body.captchaToken : undefined,
     });
     if (!result.ok) return json({ error: result.reason }, result.reason === "consent" ? 400 : 409);
     // Новый диалог — новая cookie; в существующем срок cookie продлевается вместе со сроком сессии в базе.
@@ -45,6 +46,9 @@ export async function POST(request: Request) {
     await markOk("web", "visitor_message");
     return json({ message: result.message, duplicate: result.duplicate, reply: result.reply, canSubmit: result.canSubmit });
   } catch (error) {
+    if (error instanceof WebLeadCaptchaError) {
+      return json({ error: error.reason }, error.reason === "captcha_required" ? 422 : 503);
+    }
     const text = describeDbError(error);
     console.error("[webchat] message failed:", text);
     await markError("web", "visitor_message", text);

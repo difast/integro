@@ -14,8 +14,8 @@ let db: typeof import("@/lib/db");
 let web: typeof import("@/lib/webchat/service");
 let chat: typeof import("@/lib/chat/repository");
 
-const post = (token: string | null, text: string, key = randomUUID(), consent = true) =>
-  web.postVisitorMessage({ token, text, key, consent, consentRevision: "20.10.2026", source: "/uslugi/ekspertnye-issledovaniya" });
+const post = (token: string | null, text: string, key = randomUUID(), consent = true, captchaToken?: string) =>
+  web.postVisitorMessage({ token, text, key, consent, consentRevision: "20.10.2026", source: "/uslugi/ekspertnye-issledovaniya", captchaToken });
 
 async function newDialog(text = "Здравствуйте, нужно экспертное исследование") {
   const result = await post(null, text);
@@ -111,6 +111,31 @@ suite("веб-чат и база", () => {
       expect(confirmations[0]?.text).toMatch(/^Заявка № \w+ отправлена\. Менеджер свяжется с вами по указанному контакту\.$/u);
       expect(await db.query("SELECT type, channel FROM notifications")).toEqual([{ type: "request_bot", channel: "web" }]);
     } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("проверяет капчу только при подтверждении заявки и сохраняет черновик при отказе", async () => {
+    vi.stubEnv("GIGACHAT_AUTH_KEY", "test-not-used");
+    vi.stubEnv("SMARTCAPTCHA_SITE_KEY", "test-public");
+    vi.stubEnv("SMARTCAPTCHA_SERVER_KEY", "test-secret");
+    vi.stubEnv("SITE_URL", "https://intsoftholding.ru");
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ status: "ok", host: "intsoftholding.ru" }));
+    try {
+      const { token, session } = await newDialog("Нужен расчёт расходов на восстановление квартиры после залива");
+      expect(await post(token, "Мария, maria@example.test")).toMatchObject({ ok: true, canSubmit: true });
+      const key = randomUUID();
+      await expect(post(token, "Да", key)).rejects.toMatchObject({ reason: "captcha_required" });
+      expect(await db.query("SELECT id FROM requests")).toHaveLength(0);
+      expect(await db.query("SELECT id FROM chat_messages WHERE idempotency_key = $1", [key])).toHaveLength(0);
+      expect((await web.findSession(token))?.lead?.step).toBe("confirm");
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(await post(token, "Да", key, true, "test-valid-token")).toMatchObject({ ok: true, canSubmit: false });
+      expect(await db.query("SELECT id FROM requests WHERE chat_client_id = $1", [session.clientId])).toHaveLength(1);
+      expect(await post(token, "Да", key)).toMatchObject({ ok: true, duplicate: true });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      fetchMock.mockRestore();
       vi.unstubAllEnvs();
     }
   });

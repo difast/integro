@@ -1,4 +1,5 @@
 import "server-only";
+import { verifyRequestCaptcha } from "@/lib/smartcaptcha";
 import { createHash, randomBytes } from "node:crypto";
 import type { PoolClient } from "pg";
 import { services } from "@/config/services";
@@ -68,6 +69,12 @@ export type PostResult =
   | { ok: true; message: VisitorMessage; duplicate: boolean; token: string | null; reply?: VisitorMessage; canSubmit?: boolean }
   | { ok: false; reason: "consent" | "conflict" };
 
+export class WebLeadCaptchaError extends Error {
+  constructor(readonly reason: "captcha_required" | "captcha_unavailable") {
+    super(reason);
+  }
+}
+
 /**
  * Сообщение посетителя. Без действующей сессии создаётся новый диалог и возвращается токен для cookie.
  * Повтор с тем же ключом (сетевой сбой, двойное нажатие) возвращает уже сохранённое сообщение.
@@ -79,6 +86,7 @@ export async function postVisitorMessage(input: {
   consent: boolean;
   consentRevision: string;
   source: string | null;
+  captchaToken?: string;
 }): Promise<PostResult> {
   const session = await findSession(input.token);
   if (!session && !input.consent) return { ok: false, reason: "consent" };
@@ -160,6 +168,11 @@ export async function postVisitorMessage(input: {
       let replyText = lead.text;
       let needsNotify = false;
       if (lead.submit) {
+        // Исключение откатывает входящее подтверждение и оставляет черновик для новой попытки.
+        const verification = await verifyRequestCaptcha(input.captchaToken ?? null);
+        if (verification !== "ok") {
+          throw new WebLeadCaptchaError(verification === "invalid" ? "captcha_required" : "captcha_unavailable");
+        }
         const draft = lead.submit;
         const service = services.find(({ slug }) => slug === draft.service);
         const saved = await createRequest({
