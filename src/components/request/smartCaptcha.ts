@@ -2,8 +2,7 @@ const scriptUrl = "https://smartcaptcha.cloud.yandex.ru/captcha.js?render=onload
 
 type CaptchaEvent = "challenge-visible" | "challenge-hidden" | "network-error" | "javascript-error";
 type SmartCaptcha = {
-  render(container: HTMLElement, options: { sitekey: string; invisible: true; hl: "ru"; callback: (token: string) => void }): number;
-  execute(id: number): void;
+  render(container: HTMLElement, options: { sitekey: string; invisible: false; hl: "ru"; callback: (token: string) => void }): number;
   destroy(id: number): void;
   subscribe(id: number, event: CaptchaEvent, handler: () => void): () => void;
 };
@@ -94,7 +93,7 @@ export async function requestCaptchaToken(
     signal.addEventListener("abort", fail, { once: true });
 
     try {
-      id = sdk.render(container, { sitekey, invisible: true, hl: "ru", callback: complete });
+      id = sdk.render(container, { sitekey, invisible: false, hl: "ru", callback: complete });
       unsubscribe.push(
         sdk.subscribe(id, "challenge-visible", () => {
           visible = true;
@@ -110,7 +109,7 @@ export async function requestCaptchaToken(
         sdk.subscribe(id, "network-error", fail),
         sdk.subscribe(id, "javascript-error", fail),
       );
-      sdk.execute(id);
+      container.scrollIntoView({ block: "nearest", inline: "nearest" });
     } catch {
       fail();
     }

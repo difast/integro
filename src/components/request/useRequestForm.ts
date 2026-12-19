@@ -119,6 +119,7 @@ export function useRequestForm({ idPrefix = "", pageParams, onChallengeVisibilit
   return {
     state,
     pending: pending || checking,
+    checking,
     submit: formAction,
     handleSubmit,
     clientErrors,

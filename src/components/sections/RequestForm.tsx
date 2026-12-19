@@ -41,7 +41,7 @@ export function RequestForm({
   showSetupHint = false,
   hasContacts = false,
 }: RequestFormProps) {
-  const { state, pending, submit, handleSubmit, success, errorMessage, errors, values, errorProps, statusRef, formRef, fieldsKey, captchaRef } =
+  const { state, pending, checking, submit, handleSubmit, success, errorMessage, errors, values, errorProps, statusRef, formRef, fieldsKey, captchaRef } =
     useRequestForm();
 
   return (
@@ -77,8 +77,6 @@ export function RequestForm({
           </div>
         ) : null}
       </div>
-      <div ref={captchaRef} />
-
       <fieldset key={fieldsKey} disabled={!enabled || pending} className="space-y-6">
         <legend className="sr-only">Данные для обращения</legend>
 
@@ -235,15 +233,16 @@ export function RequestForm({
           </p>
         </div>
 
-        <button type="submit" className={buttonClass("primary", "w-full sm:w-auto")}>
-          {pending ? (
-            <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
-          ) : (
-            <ArrowRight aria-hidden="true" className="h-4 w-4" />
-          )}
-          {pending ? "Отправляем…" : "Отправить заявку"}
-        </button>
       </fieldset>
+      <div ref={captchaRef} className="empty:hidden" />
+      <button type="submit" disabled={!enabled || pending} className={buttonClass("primary", "w-full sm:w-auto")}>
+        {pending ? (
+          <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+        ) : (
+          <ArrowRight aria-hidden="true" className="h-4 w-4" />
+        )}
+        {checking ? "Пройдите проверку" : pending ? "Отправляем…" : "Отправить заявку"}
+      </button>
     </form>
   );
 }

@@ -156,7 +156,7 @@ function RequestDialogForm({
   onChallengeVisibility: (visible: boolean) => void;
 }) {
   const p = "rq-";
-  const { pending, submit, handleSubmit, errors, values, errorProps, statusRef, formRef, fieldsKey, success, errorMessage, captchaRef } =
+  const { pending, checking, submit, handleSubmit, errors, values, errorProps, statusRef, formRef, fieldsKey, success, errorMessage, captchaRef } =
     useRequestForm({ idPrefix: p, pageParams, onChallengeVisibility });
   // Ошибки полей показываются у полей; общая плашка — только для ошибок без привязки к полю.
   const hasFieldErrors = Object.keys(errors).length > 0;
@@ -204,7 +204,6 @@ function RequestDialogForm({
         ) : null}
       </div>
 
-      <div ref={captchaRef} />
       <fieldset key={fieldsKey} disabled={pending} className="mt-3 space-y-2">
         <legend className="sr-only">Данные для обращения</legend>
         <div>
@@ -335,11 +334,14 @@ function RequestDialogForm({
           <FieldError id={`${p}consent-error`} message={errors.consent} />
         </div>
 
-        <button type="submit" className={buttonClass("primary", "min-h-11 w-full")}>
-          {pending ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : <ArrowRight aria-hidden="true" className="h-4 w-4" />}
-          {pending ? "Отправляем…" : "Отправить заявку"}
-        </button>
       </fieldset>
+      <div className="mt-2 space-y-2">
+        <div ref={captchaRef} className="empty:hidden" />
+        <button type="submit" disabled={pending} className={buttonClass("primary", "min-h-11 w-full")}>
+          {pending ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : <ArrowRight aria-hidden="true" className="h-4 w-4" />}
+          {checking ? "Пройдите проверку" : pending ? "Отправляем…" : "Отправить заявку"}
+        </button>
+      </div>
     </form>
   );
 }

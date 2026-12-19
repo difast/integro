@@ -295,7 +295,10 @@ export function WebChatWidget({ workingHours, policyHref, launcherVisible, initi
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMode("closed");
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      captchaAttempt.current?.abort();
+    };
   }, [open]);
 
   const saveDraft = (value: string) => {
@@ -432,7 +435,6 @@ export function WebChatWidget({ workingHours, policyHref, launcherVisible, initi
   if (isAdmin) return null;
   return (
     <>
-      <div ref={captchaRef} />
       {!open ? <WebChatLauncher visible={launcherVisible} unread={unread} onOpen={() => openChat(true)} /> : null}
 
       {open ? (
@@ -586,6 +588,7 @@ export function WebChatWidget({ workingHours, policyHref, launcherVisible, initi
                 {notice}
               </p>
             ) : null}
+            <div ref={captchaRef} className="mb-2 empty:hidden" />
             {showConsentNotice ? (
               <p id="webchat-consent-notice" className="mb-2 text-[0.75rem] leading-snug text-muted">
                 Отправляя первое сообщение, вы даёте согласие на обработку данных из чата по{" "}
