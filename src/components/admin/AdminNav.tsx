@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import {
   Bell, BriefcaseBusiness, ChartNoAxesCombined, ChevronRight, ClipboardCheck, ClipboardList, ExternalLink, Wallet,
-  CalendarDays, Files, Megaphone, Menu, MessageCircle, MessagesSquare, MousePointer2, Settings, Truck, UsersRound,
+  CalendarDays, Files, Megaphone, Menu, MessageCircle, MessagesSquare, MousePointer2, Settings, UsersRound,
 } from "lucide-react";
 import { taxPath } from "@/lib/tax-calendar/model";
 
@@ -24,7 +24,6 @@ const groups = [
     { href: "/admin/statistika", label: "Переходы", icon: MousePointer2 },
     { href: "/admin/marketing", label: "Маркетинг", icon: Megaphone },
   ] },
-  { title: "Проекты", items: [{ href: "/admin/tek", label: "ТЭК", icon: Truck }] },
   { title: "Администрирование", items: [
     { href: "/admin/dokumenty", label: "Документы", icon: Files },
     { href: "/admin/ispolniteli", label: "Исполнители", icon: UsersRound },
@@ -45,12 +44,12 @@ export function AdminSectionName() {
   return section?.label ?? "CRM";
 }
 
-export function AdminNav({ onNavigate, showTek = false }: { onNavigate?: () => void; showTek?: boolean }) {
+export function AdminNav({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
 
   return (
     <nav aria-label="Разделы панели" className="crm-nav">
-      {groups.filter(group => showTek || group.title !== "Проекты").map((group) => (
+      {groups.map((group) => (
         <div key={group.title} className="crm-nav-group">
           <p className="crm-nav-title">{group.title}</p>
           <ul className="space-y-1">
@@ -77,7 +76,7 @@ export function AdminNav({ onNavigate, showTek = false }: { onNavigate?: () => v
   );
 }
 
-export function AdminMobileNav({ showTek }: { showTek: boolean }) {
+export function AdminMobileNav() {
   const menu = useRef<HTMLDetailsElement>(null);
 
   function closeMenu() {
@@ -113,7 +112,7 @@ export function AdminMobileNav({ showTek }: { showTek: boolean }) {
       <summary className="crm-icon-button" aria-label="Меню CRM">
         <Menu aria-hidden="true" className="h-5 w-5" />
       </summary>
-      <AdminNav onNavigate={closeMenu} showTek={showTek} />
+      <AdminNav onNavigate={closeMenu} />
     </details>
   );
 }

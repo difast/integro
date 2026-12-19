@@ -5,7 +5,7 @@ import { LogOut } from "lucide-react";
 import { AdminMobileNav, AdminNav, AdminSectionName } from "@/components/admin/AdminNav";
 import { NotificationBell } from "@/components/admin/notifications/NotificationBell";
 import { LogoMark } from "@/components/ui/Logo";
-import { getAdminAccount } from "@/lib/admin/auth";
+import { isAdmin } from "@/lib/admin/auth";
 import { logout } from "./actions";
 import "./crm.css";
 
@@ -26,16 +26,14 @@ function CrmBrand() {
 }
 
 export default async function AdminLayout({ children }: { children: ReactNode }) {
-  const account = await getAdminAccount();
-  const signedIn = account !== null;
-  const showTek = account === "primary" || (account === "manager" && process.env.TEK_ALLOW_MANAGER === "true");
+  const signedIn = await isAdmin();
 
   return (
     <div className={signedIn ? "crm crm-shell" : "crm"}>
       {signedIn ? (
         <aside className="crm-sidebar hidden lg:flex">
           <CrmBrand />
-          <AdminNav showTek={showTek} />
+          <AdminNav />
         </aside>
       ) : null}
       <div className="min-w-0">
@@ -44,7 +42,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
             {signedIn ? (
               <>
                 <div className="flex min-w-0 items-center gap-3">
-                  <AdminMobileNav showTek={showTek} />
+                  <AdminMobileNav />
                   <span className="truncate font-semibold text-ink"><AdminSectionName /></span>
                 </div>
                 <div className="flex shrink-0 items-center gap-2 sm:gap-3">
