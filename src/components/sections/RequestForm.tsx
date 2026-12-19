@@ -41,7 +41,7 @@ export function RequestForm({
   showSetupHint = false,
   hasContacts = false,
 }: RequestFormProps) {
-  const { state, pending, submit, handleSubmit, clientErrors, errors, values, errorProps, statusRef, formRef, fieldsKey } =
+  const { state, pending, submit, handleSubmit, success, errorMessage, errors, values, errorProps, statusRef, formRef, fieldsKey, captchaRef } =
     useRequestForm();
 
   return (
@@ -64,19 +64,20 @@ export function RequestForm({
             </div>
           </div>
         ) : null}
-        {state.status === "success" && !clientErrors ? (
+        {success ? (
           <div className="flex gap-3 rounded-[var(--radius-control)] border-l-[3px] border-dark bg-mist p-4 text-ink">
             <CheckCircle2 aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0" />
             <p className="font-medium">{state.message}</p>
           </div>
         ) : null}
-        {clientErrors || (state.status === "error" && state.message) ? (
+        {errorMessage ? (
           <div role="alert" className="flex gap-3 rounded-[var(--radius-control)] border-l-[3px] border-danger bg-mist p-4 text-ink">
             <AlertCircle aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-danger" />
-            <p className="font-medium">{clientErrors ? "Проверьте заполнение формы." : state.message}</p>
+            <p className="font-medium">{errorMessage}</p>
           </div>
         ) : null}
       </div>
+      <div ref={captchaRef} />
 
       <fieldset key={fieldsKey} disabled={!enabled || pending} className="space-y-6">
         <legend className="sr-only">Данные для обращения</legend>

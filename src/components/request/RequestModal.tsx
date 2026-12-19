@@ -42,6 +42,8 @@ export function RequestModalProvider({
   children: ReactNode;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const captchaVisible = useRef(false);
+  const skipCaptchaClose = useRef(false);
   const [open, setOpen] = useState(false);
   const [options, setOptions] = useState<OpenOptions>({});
   // Новый ключ при каждом открытии — чистая форма с новым ключом отправки.
@@ -72,7 +74,24 @@ export function RequestModalProvider({
     };
   }, [open]);
 
-  const close = () => setOpen(false);
+  const close = () => {
+    captchaVisible.current = false;
+    setOpen(false);
+  };
+  const onChallengeVisibility = useCallback((visible: boolean) => {
+    const dialog = dialogRef.current;
+    if (!dialog?.isConnected) return;
+    // Окно Яндекса находится вне нативного диалога. На время задания снимаем
+    // диалог с верхнего слоя браузера и возвращаем его с той же формой.
+    if (visible && dialog.open) {
+      captchaVisible.current = true;
+      skipCaptchaClose.current = true;
+      dialog.close();
+    } else if (!visible && captchaVisible.current) {
+      captchaVisible.current = false;
+      if (!dialog.open) dialog.showModal();
+    }
+  }, []);
 
   return (
     <RequestModalContext.Provider value={openRequest}>
@@ -80,7 +99,10 @@ export function RequestModalProvider({
       <dialog
         ref={dialogRef}
         aria-labelledby="rq-title"
-        onClose={close}
+        onClose={() => {
+          if (skipCaptchaClose.current) skipCaptchaClose.current = false;
+          else close();
+        }}
         onClick={(event) => {
           // Клик по затемнённому фону закрывает окно.
           if (event.target === event.currentTarget) close();
@@ -94,6 +116,7 @@ export function RequestModalProvider({
             defaultService={options.service ?? ""}
             pageParams={{ ...options.params, forma: "okno" }}
             onClose={close}
+            onChallengeVisibility={onChallengeVisibility}
           />
         ) : null}
       </dialog>
@@ -124,15 +147,17 @@ function RequestDialogForm({
   defaultService,
   pageParams,
   onClose,
+  onChallengeVisibility,
 }: {
   services: ServiceOption[];
   defaultService: string;
   pageParams: Record<string, string>;
   onClose: () => void;
+  onChallengeVisibility: (visible: boolean) => void;
 }) {
   const p = "rq-";
-  const { pending, submit, handleSubmit, errors, values, errorProps, statusRef, formRef, fieldsKey, success, errorMessage } =
-    useRequestForm({ idPrefix: p, pageParams });
+  const { pending, submit, handleSubmit, errors, values, errorProps, statusRef, formRef, fieldsKey, success, errorMessage, captchaRef } =
+    useRequestForm({ idPrefix: p, pageParams, onChallengeVisibility });
   // Ошибки полей показываются у полей; общая плашка — только для ошибок без привязки к полю.
   const hasFieldErrors = Object.keys(errors).length > 0;
   const contactError = errors.phone ?? errors.email;
@@ -179,6 +204,7 @@ function RequestDialogForm({
         ) : null}
       </div>
 
+      <div ref={captchaRef} />
       <fieldset key={fieldsKey} disabled={pending} className="mt-3 space-y-2">
         <legend className="sr-only">Данные для обращения</legend>
         <div>

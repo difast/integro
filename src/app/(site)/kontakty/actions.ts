@@ -18,6 +18,7 @@ import { recordRequestCreated } from "@/lib/requests/history";
 import { createRequest, isUuid } from "@/lib/requests/repository";
 import { parseAttribution } from "@/lib/requests/attribution";
 import { absoluteUrl } from "@/lib/site";
+import { verifyRequestCaptcha } from "@/lib/smartcaptcha";
 
 const MIN_FILL_MS = 3_000;
 
@@ -90,6 +91,17 @@ export async function submitRequest(_prev: RequestFormState, formData: FormData)
     return {
       status: "error",
       message: "Слишком много заявок за короткое время. Попробуйте позже.",
+      values,
+    };
+  }
+
+  const captcha = await verifyRequestCaptcha(formData.get("smartCaptchaToken"));
+  if (captcha !== "ok") {
+    return {
+      status: "error",
+      message: captcha === "invalid"
+        ? "Проверка не пройдена. Нажмите «Отправить заявку» ещё раз."
+        : "Проверка временно недоступна. Попробуйте позже или свяжитесь с нами напрямую.",
       values,
     };
   }

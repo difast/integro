@@ -1,9 +1,10 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState, type FormEvent } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState, type FormEvent } from "react";
 import { submitRequest } from "@/app/(site)/kontakty/actions";
 import { initialRequestState, validateRequest, type RequestFieldName } from "@/lib/request-form";
 import { readAttribution } from "@/lib/requests/attribution";
+import { requestCaptchaToken } from "./smartCaptcha";
 
 function newSubmissionKey(): string {
   if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
@@ -25,12 +26,20 @@ const fieldOrder: RequestFieldName[] = ["name", "phone", "email", "message", "co
  * idPrefix — префикс id полей, если на странице несколько форм.
  * pageParams — дополнительный контекст обращения, добавляется к адресу страницы.
  */
-export function useRequestForm({ idPrefix = "", pageParams }: { idPrefix?: string; pageParams?: Record<string, string> } = {}) {
+export function useRequestForm({ idPrefix = "", pageParams, onChallengeVisibility }: {
+  idPrefix?: string;
+  pageParams?: Record<string, string>;
+  onChallengeVisibility?: (visible: boolean) => void;
+} = {}) {
   const [state, formAction, pending] = useActionState(submitRequest, initialRequestState);
   const startedAtRef = useRef(0);
   const submissionKeyRef = useRef("");
   const statusRef = useRef<HTMLDivElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
+  const captchaRef = useRef<HTMLDivElement>(null);
+  const captchaAttempt = useRef<AbortController | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [captchaError, setCaptchaError] = useState("");
   // Ошибки проверки в браузере: при них форма не отправляется на сервер.
   const [clientErrors, setClientErrors] = useState<Partial<Record<RequestFieldName, string>> | null>(null);
   // Время открытия формы — для серверной проверки от автоматической отправки.
@@ -40,6 +49,7 @@ export function useRequestForm({ idPrefix = "", pageParams }: { idPrefix?: strin
   useEffect(() => {
     startedAtRef.current = Date.now();
     submissionKeyRef.current = newSubmissionKey();
+    return () => captchaAttempt.current?.abort();
   }, []);
 
   const submit = (formData: FormData) => {
@@ -50,12 +60,15 @@ export function useRequestForm({ idPrefix = "", pageParams }: { idPrefix?: strin
     const query = params.toString();
     formData.set("page", `${window.location.pathname}${query ? `?${query}` : ""}`);
     formData.set("attribution", readAttribution());
-    formAction(formData);
+    startTransition(() => formAction(formData));
   };
 
   // Проверка до отправки. Выполняется в onSubmit, а не в action: отмена здесь не
   // запускает действие формы, и React не очищает уже введённые значения.
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (pending || captchaAttempt.current) return;
+    setCaptchaError("");
     const data = new FormData(event.currentTarget);
     const text = (key: string) => String(data.get(key) ?? "").trim();
     const found = validateRequest(
@@ -63,13 +76,31 @@ export function useRequestForm({ idPrefix = "", pageParams }: { idPrefix?: strin
       data.get("consent") === "on",
     );
     if (Object.keys(found).length > 0) {
-      event.preventDefault();
       setClientErrors(found);
       const first = fieldOrder.find((name) => found[name]);
       if (first) requestAnimationFrame(() => document.getElementById(`${idPrefix}${first}`)?.focus());
       return;
     }
     setClientErrors(null);
+    const container = captchaRef.current;
+    if (!container) return;
+    const attempt = new AbortController();
+    captchaAttempt.current = attempt;
+    setChecking(true);
+    try {
+      const token = await requestCaptchaToken(container, attempt.signal, onChallengeVisibility);
+      if (attempt.signal.aborted) return;
+      if (token) data.set("smartCaptchaToken", token);
+      submit(data);
+    } catch {
+      if (!attempt.signal.aborted) {
+        setCaptchaError("Не удалось завершить проверку. Попробуйте ещё раз или свяжитесь с нами напрямую.");
+        requestAnimationFrame(() => statusRef.current?.focus());
+      }
+    } finally {
+      captchaAttempt.current = null;
+      if (!attempt.signal.aborted) setChecking(false);
+    }
   };
 
   useEffect(() => {
@@ -87,8 +118,8 @@ export function useRequestForm({ idPrefix = "", pageParams }: { idPrefix?: strin
 
   return {
     state,
-    pending,
-    submit,
+    pending: pending || checking,
+    submit: formAction,
     handleSubmit,
     clientErrors,
     errors,
@@ -96,9 +127,10 @@ export function useRequestForm({ idPrefix = "", pageParams }: { idPrefix?: strin
     errorProps,
     statusRef,
     formRef,
+    captchaRef,
     // Ключ пересоздаёт поля после ответа сервера, чтобы восстановить введённые значения.
     fieldsKey: `${state.status}-${JSON.stringify(values)}`,
-    success: state.status === "success" && !clientErrors,
-    errorMessage: clientErrors ? "Проверьте заполнение формы." : state.status === "error" ? state.message : undefined,
+    success: state.status === "success" && !clientErrors && !captchaError,
+    errorMessage: clientErrors ? "Проверьте заполнение формы." : captchaError || (state.status === "error" ? state.message : undefined),
   };
 }
