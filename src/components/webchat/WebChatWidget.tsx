@@ -95,7 +95,6 @@ export function WebChatWidget({ workingHours, policyHref, launcherVisible, initi
   const [offline, setOffline] = useState(false);
   const [text, setText] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
-  const captchaRef = useRef<HTMLDivElement>(null);
   const captchaAttempt = useRef<AbortController | null>(null);
   useEffect(() => () => captchaAttempt.current?.abort(), []);
   const [loading, setLoading] = useState(initiallyOpen);
@@ -293,7 +292,9 @@ export function WebChatWidget({ workingHours, policyHref, launcherVisible, initi
   // Esc закрывает окно.
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMode("closed");
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !captchaAttempt.current) setMode("closed");
+    };
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
@@ -325,11 +326,11 @@ export function WebChatWidget({ workingHours, policyHref, launcherVisible, initi
           markFailed(item, "Нет связи с сервером. Сообщение не отправлено.");
           continue;
         }
-        if (response.status === 422 && captchaRef.current) {
+        if (response.status === 422 && panelRef.current) {
           const attempt = new AbortController();
           captchaAttempt.current = attempt;
           try {
-            const captchaToken = await requestCaptchaToken(captchaRef.current, attempt.signal);
+            const captchaToken = await requestCaptchaToken(attempt.signal);
             if (!captchaToken || attempt.signal.aborted) throw new Error("SmartCaptcha verification interrupted");
             response = await postJson("/api/webchat/messages", { ...payload, captchaToken });
           } catch {
@@ -588,7 +589,6 @@ export function WebChatWidget({ workingHours, policyHref, launcherVisible, initi
                 {notice}
               </p>
             ) : null}
-            <div ref={captchaRef} className="mb-2 empty:hidden" />
             {showConsentNotice ? (
               <p id="webchat-consent-notice" className="mb-2 text-[0.75rem] leading-snug text-muted">
                 Отправляя первое сообщение, вы даёте согласие на обработку данных из чата по{" "}

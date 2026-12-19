@@ -41,7 +41,7 @@ export function RequestForm({
   showSetupHint = false,
   hasContacts = false,
 }: RequestFormProps) {
-  const { state, pending, checking, submit, handleSubmit, success, errorMessage, errors, values, errorProps, statusRef, formRef, fieldsKey, captchaRef } =
+  const { state, pending, checking, submit, handleSubmit, success, errorMessage, errors, values, errorProps, statusRef, formRef, fieldsKey } =
     useRequestForm();
 
   return (
@@ -234,7 +234,6 @@ export function RequestForm({
         </div>
 
       </fieldset>
-      <div ref={captchaRef} className="empty:hidden" />
       <button type="submit" disabled={!enabled || pending} className={buttonClass("primary", "w-full sm:w-auto")}>
         {pending ? (
           <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />

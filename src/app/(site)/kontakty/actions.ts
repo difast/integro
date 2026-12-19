@@ -18,7 +18,7 @@ import { recordRequestCreated } from "@/lib/requests/history";
 import { createRequest, isUuid } from "@/lib/requests/repository";
 import { parseAttribution } from "@/lib/requests/attribution";
 import { absoluteUrl } from "@/lib/site";
-import { verifyRequestCaptcha } from "@/lib/smartcaptcha";
+import { smartCaptchaConfig, verifyRequestCaptcha } from "@/lib/smartcaptcha";
 
 const MIN_FILL_MS = 3_000;
 
@@ -87,7 +87,13 @@ export async function submitRequest(_prev: RequestFormState, formData: FormData)
     return { status: "error", message: "Не удалось отправить заявку. Обновите страницу и попробуйте ещё раз.", values };
   }
 
-  if (isRateLimited(await getClientIp())) {
+  const captchaToken = formData.get("smartCaptchaToken");
+  const captchaMode = smartCaptchaConfig().mode;
+  const ip = await getClientIp();
+  // Общий VPN-адрес может принадлежать нескольким клиентам. Больший лимит
+  // выделяется только попыткам, которые всё равно проходят проверку токена.
+  const usesCaptcha = captchaMode === "enabled" && typeof captchaToken === "string" && captchaToken.length > 0 && captchaToken.length <= 8192;
+  if (usesCaptcha ? isRateLimited(`request:captcha:${ip}`, 30) : isRateLimited(ip)) {
     return {
       status: "error",
       message: "Слишком много заявок за короткое время. Попробуйте позже.",
@@ -95,7 +101,7 @@ export async function submitRequest(_prev: RequestFormState, formData: FormData)
     };
   }
 
-  const captcha = await verifyRequestCaptcha(formData.get("smartCaptchaToken"));
+  const captcha = await verifyRequestCaptcha(captchaToken);
   if (captcha !== "ok") {
     return {
       status: "error",

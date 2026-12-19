@@ -19,7 +19,7 @@ function loadSdk() {
       script.remove();
       reject(new Error("SmartCaptcha script unavailable"));
     };
-    const timeout = window.setTimeout(fail, 10000);
+    const timeout = window.setTimeout(fail, 20000);
     script.src = scriptUrl;
     script.async = true;
     script.onload = () => {
@@ -39,15 +39,37 @@ function loadSdk() {
   return sdkPromise;
 }
 
+function createCaptchaDialog() {
+  const dialog = document.createElement("dialog");
+  dialog.setAttribute("aria-label", "Проверка перед отправкой заявки");
+  dialog.className = "fixed inset-0 m-auto w-[min(25rem,calc(100vw-1rem))] max-h-[calc(100dvh-1rem)] overflow-auto rounded-[var(--radius-panel)] bg-white p-4 text-ink shadow-xl backdrop:bg-dark-950/60";
+  const header = document.createElement("div");
+  header.className = "mb-3 flex items-center justify-between gap-2";
+  const title = document.createElement("h2");
+  title.className = "text-base font-semibold";
+  title.textContent = "Подтвердите, что вы не робот";
+  const cancel = document.createElement("button");
+  cancel.type = "button";
+  cancel.className = "min-h-11 rounded-[var(--radius-control)] px-2 text-sm text-muted hover:bg-mist";
+  cancel.textContent = "Отмена";
+  header.append(title, cancel);
+  const container = document.createElement("div");
+  const loading = document.createElement("p");
+  loading.setAttribute("role", "status");
+  loading.textContent = "Загружаем проверку…";
+  container.append(loading);
+  dialog.append(header, container);
+  return { dialog, container, loading, cancel };
+}
+
 export async function requestCaptchaToken(
-  container: HTMLElement,
   signal: AbortSignal,
   onChallengeVisibility?: (visible: boolean) => void,
 ): Promise<string | null> {
   if (signal.aborted) throw new Error("SmartCaptcha verification interrupted");
   const configuration = new AbortController();
   const abort = () => configuration.abort();
-  const configurationTimeout = window.setTimeout(abort, 5000);
+  const configurationTimeout = window.setTimeout(abort, 10000);
   signal.addEventListener("abort", abort, { once: true });
   let data: { siteKey?: unknown };
   try {
@@ -61,10 +83,11 @@ export async function requestCaptchaToken(
   if (data.siteKey === null) return null;
   if (typeof data.siteKey !== "string" || !data.siteKey) throw new Error("Invalid SmartCaptcha configuration");
   const sitekey = data.siteKey;
-  const sdk = await loadSdk();
   if (signal.aborted) throw new Error("SmartCaptcha verification interrupted");
 
   return new Promise((resolve, reject) => {
+    const { dialog, container, loading, cancel } = createCaptchaDialog();
+    let sdk: SmartCaptcha | undefined;
     let id: number | undefined;
     let hiddenTimer: number | undefined;
     let settled = false;
@@ -74,9 +97,14 @@ export async function requestCaptchaToken(
       window.clearTimeout(timeout);
       window.clearTimeout(hiddenTimer);
       signal.removeEventListener("abort", fail);
-      if (visible) onChallengeVisibility?.(false);
-      for (const remove of unsubscribe) remove();
-      if (id !== undefined) sdk.destroy(id);
+      try {
+        for (const remove of unsubscribe) remove();
+        if (id !== undefined) sdk?.destroy(id);
+      } finally {
+        if (dialog.open) dialog.close();
+        dialog.remove();
+        if (visible) onChallengeVisibility?.(false);
+      }
     };
     const complete = (token: string) => {
       if (settled) return;
@@ -91,27 +119,39 @@ export async function requestCaptchaToken(
     const fail = () => complete("");
     const timeout = window.setTimeout(fail, 180000);
     signal.addEventListener("abort", fail, { once: true });
+    cancel.addEventListener("click", fail);
+    dialog.addEventListener("cancel", (event) => {
+      event.preventDefault();
+      fail();
+    });
 
-    try {
-      id = sdk.render(container, { sitekey, invisible: false, hl: "ru", callback: complete });
+    document.body.append(dialog);
+    dialog.showModal();
+    void loadSdk().then((loaded) => {
+      if (settled) return;
+      sdk = loaded;
+      loading.remove();
+      id = loaded.render(container, { sitekey, invisible: false, hl: "ru", callback: complete });
       unsubscribe.push(
-        sdk.subscribe(id, "challenge-visible", () => {
+        loaded.subscribe(id, "challenge-visible", () => {
+          if (settled || visible) return;
           visible = true;
           window.clearTimeout(hiddenTimer);
+          // Задание Яндекса рисуется вне диалогов сайта.
+          dialog.close();
           onChallengeVisibility?.(true);
         }),
-        sdk.subscribe(id, "challenge-hidden", () => {
+        loaded.subscribe(id, "challenge-hidden", () => {
+          if (settled || !visible) return;
           visible = false;
           onChallengeVisibility?.(false);
+          dialog.showModal();
           // У закрытого пользователем окна токена нет. Успешный callback может прийти следом.
           hiddenTimer = window.setTimeout(fail, 1000);
         }),
-        sdk.subscribe(id, "network-error", fail),
-        sdk.subscribe(id, "javascript-error", fail),
+        loaded.subscribe(id, "network-error", fail),
+        loaded.subscribe(id, "javascript-error", fail),
       );
-      container.scrollIntoView({ block: "nearest", inline: "nearest" });
-    } catch {
-      fail();
-    }
+    }).catch(fail);
   });
 }

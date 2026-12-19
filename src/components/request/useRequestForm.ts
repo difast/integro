@@ -36,7 +36,6 @@ export function useRequestForm({ idPrefix = "", pageParams, onChallengeVisibilit
   const submissionKeyRef = useRef("");
   const statusRef = useRef<HTMLDivElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
-  const captchaRef = useRef<HTMLDivElement>(null);
   const captchaAttempt = useRef<AbortController | null>(null);
   const [checking, setChecking] = useState(false);
   const [captchaError, setCaptchaError] = useState("");
@@ -82,13 +81,11 @@ export function useRequestForm({ idPrefix = "", pageParams, onChallengeVisibilit
       return;
     }
     setClientErrors(null);
-    const container = captchaRef.current;
-    if (!container) return;
     const attempt = new AbortController();
     captchaAttempt.current = attempt;
     setChecking(true);
     try {
-      const token = await requestCaptchaToken(container, attempt.signal, onChallengeVisibility);
+      const token = await requestCaptchaToken(attempt.signal, onChallengeVisibility);
       if (attempt.signal.aborted) return;
       if (token) data.set("smartCaptchaToken", token);
       submit(data);
@@ -128,7 +125,6 @@ export function useRequestForm({ idPrefix = "", pageParams, onChallengeVisibilit
     errorProps,
     statusRef,
     formRef,
-    captchaRef,
     // Ключ пересоздаёт поля после ответа сервера, чтобы восстановить введённые значения.
     fieldsKey: `${state.status}-${JSON.stringify(values)}`,
     success: state.status === "success" && !clientErrors && !captchaError,
