@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { mainNav } from "@/config/content";
-import { ButtonLink } from "@/components/ui/Button";
+import { ArrowRight } from "lucide-react";
 import { SiteChrome } from "@/components/layout/SiteChrome";
-import { RequestButton } from "@/components/request/RequestButton";
+import { ButtonLink } from "@/components/ui/Button";
 
 export const metadata: Metadata = {
   title: "Страница не найдена",
@@ -11,40 +10,47 @@ export const metadata: Metadata = {
 };
 
 export default function NotFound() {
-  // Корневая страница 404 находится вне группы (site), поэтому оформление подключается здесь.
   return (
     <SiteChrome>
-      <section className="container-page pt-6 sm:pt-8">
-        <div className="panel bg-white px-6 py-14 sm:px-12 lg:px-16 lg:py-20">
-          <p className="flex items-center gap-3 text-[0.875rem] font-medium text-muted">
-            <span aria-hidden="true" className="h-[2px] w-8 bg-bronze" />
-            Ошибка 404
-          </p>
-          <h1 className="h-page mt-6 max-w-2xl">Страница не найдена</h1>
-          <p className="lead mt-6 max-w-xl">
-            Возможно, адрес введён с ошибкой или страница была перемещена.
-            Перейдите на главную или в один из разделов сайта.
-          </p>
-          <div className="mt-10 flex flex-wrap gap-3">
-            <ButtonLink href="/">На главную</ButtonLink>
-            <RequestButton variant="outline">
-              Оставить заявку
-            </RequestButton>
-          </div>
-          <nav
-            aria-label="Разделы сайта"
-            className="mt-14 border-t border-line pt-6"
+      <section className="container-page py-6 sm:py-8 lg:py-12" aria-labelledby="not-found-title">
+        <div className="panel grid overflow-hidden bg-white lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <div
+            aria-hidden="true"
+            className="relative isolate grid min-h-36 place-items-center overflow-hidden bg-dark px-5 py-6 lg:order-last lg:min-h-full"
           >
-            <ul className="flex flex-wrap gap-x-8 gap-y-3">
-              {mainNav.map((item) => (
-                <li key={item.href}>
-                  <Link href={item.href} className="text-link">
-                    {item.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </nav>
+            <div
+              className="absolute inset-0 -z-10 opacity-[0.07]"
+              style={{
+                backgroundImage: "linear-gradient(#fff 1px, transparent 1px), linear-gradient(90deg, #fff 1px, transparent 1px)",
+                backgroundSize: "36px 36px",
+              }}
+            />
+            <div className="absolute -right-24 -bottom-40 -z-10 size-96 rounded-full border border-bronze/40" />
+            <span className="text-[clamp(4rem,12vw,10rem)] leading-none font-semibold tracking-[-0.07em] text-bronze">
+              404
+            </span>
+          </div>
+
+          <div className="px-5 py-9 sm:px-10 sm:py-12 lg:px-12 lg:py-16">
+            <h1 id="not-found-title" className="h-page">
+              <span className="sr-only">Ошибка 404. </span>
+              Страница не найдена
+            </h1>
+            <p className="lead mt-5 max-w-lg">
+              Проверьте адрес или выберите нужную услугу в каталоге.
+            </p>
+
+            <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+              <ButtonLink href="/">На главную</ButtonLink>
+              <ButtonLink href="/uslugi" variant="outline">
+                Каталог услуг
+                <ArrowRight aria-hidden="true" className="size-4" />
+              </ButtonLink>
+            </div>
+            <p className="mt-7 border-t border-line pt-5 text-muted">
+              Нужна помощь? <Link href="/kontakty" className="text-link">Свяжитесь с нами</Link>.
+            </p>
+          </div>
         </div>
       </section>
     </SiteChrome>
