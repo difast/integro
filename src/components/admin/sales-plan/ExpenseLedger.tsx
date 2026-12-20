@@ -125,7 +125,7 @@ export function ExpenseLedger({ period, today, expenses, total, marketing, count
                 </strong>
                 <span className="col-start-2 row-start-1 text-right text-sm font-semibold tabular-nums text-ink sm:col-start-auto sm:row-start-auto">{formatRub(Number(expense.amount), true)}</span>
                 {expense.campaignId ? (
-                  <Link className={secondary} href={`/admin/marketing?month=${period}#ad-payment-${expense.id}`}>В маркетинг</Link>
+                  <Link className={secondary} href={`/admin/marketing?view=payments&month=${period}#ad-payment-${expense.id}`}>В маркетинг</Link>
                 ) : <div className="flex justify-end gap-1">
                   <button type="button" disabled={pending} aria-label={`Изменить расход «${expense.title}»`} className="crm-icon-button !min-h-8 !min-w-8" onClick={() => open(expense)}><Pencil size={14} aria-hidden="true" /></button>
                   <button type="button" disabled={pending} aria-label={`Удалить расход «${expense.title}»`} className="crm-icon-button !min-h-8 !min-w-8 text-danger" onClick={() => remove(expense)}><Trash2 size={14} aria-hidden="true" /></button>

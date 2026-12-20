@@ -27,8 +27,10 @@ suite("marketing links database", () => {
     await db.query("TRUNCATE requests CASCADE");
     await db.query("TRUNCATE ad_campaigns CASCADE");
     await db.query("DELETE FROM marketing_link_clicks");
-    await db.query("DELETE FROM marketing_links WHERE slug NOT IN ('threads', 'threads-vera')");
-    await db.query("UPDATE marketing_links SET active = true");
+    await db.query("DELETE FROM marketing_links");
+    await db.query(`INSERT INTO marketing_links (slug, title, owner_label, utm_source, utm_medium, utm_campaign) VALUES
+      ('threads-vera', 'Threads — Вера (HR)', 'Вера, HR', 'threads', 'social', 'threads'),
+      ('threads', 'Threads — владелец', 'Владелец', 'threads', 'social', 'threads')`);
   });
 
   afterAll(async () => {
@@ -55,11 +57,41 @@ suite("marketing links database", () => {
         return id;
       });
 
-  it("две ссылки Threads созданы миграцией: Вера (HR) и владелец", async () => {
-    const vera = await repo.getActiveLinkBySlug("threads-vera");
-    const owner = await repo.getActiveLinkBySlug("threads");
-    expect(vera).toMatchObject({ title: "Threads — Вера (HR)", ownerLabel: "Вера, HR", utmSource: "threads" });
-    expect(owner).toMatchObject({ title: "Threads — владелец", ownerLabel: "Владелец", utmSource: "threads" });
+  it("разовая очистка удаляет маркетинг; заявки и обычные расходы остаются", async () => {
+    const lead = await request({ utm_source: "threads", utm_content: "threads" }, "won");
+    const finance = await import("@/lib/sales-plan/expenses");
+    const manual = randomUUID();
+    await finance.saveExpense({ id: manual, date: "2026-12-20", title: "Выезд", amount: "120.50", version: 0 });
+    const campaign = randomUUID();
+    await ads.saveCampaign(campaign, null, {
+      title: "Кампания", platform: "avito", status: "active", service: "",
+      starts_on: "2026-12-01", ends_on: null, placement: "", publication_url: null, published_on: null,
+    }, "/");
+    const expense = randomUUID();
+    await ads.setCampaignBudget(campaign, "2026-12", "100");
+    await ads.saveAdExpense(expense, campaign, null, "2026-12", "2026-12-20", "30", "");
+    await ads.setRequestCampaign(lead, campaign, "call");
+    const link = (await repo.getActiveLinkBySlug("threads"))!;
+    await repo.recordLinkClick(link.id);
+    try {
+      await db.query("DELETE FROM schema_migrations WHERE id = '021_reset_marketing'");
+      await db.closePool();
+      await db.ensureSchema();
+      expect(await repo.listLinkStats(null)).toHaveLength(0);
+      expect(await repo.clicksByDay(null)).toHaveLength(0);
+      expect(await ads.listCampaigns()).toHaveLength(0);
+      expect(await ads.listAdExpenses("2026-12", true)).toHaveLength(0);
+      expect(await ads.requestCampaignSource(lead)).toMatchObject({ selected: "auto", campaign_id: null });
+      expect(await finance.listExpenses("2026-12", 1)).toEqual([expect.objectContaining({ id: manual })]);
+      expect(await db.query("SELECT stage FROM requests WHERE id = $1", [lead])).toEqual([{ stage: "won" }]);
+
+      await repo.createMarketingLink(link);
+      await db.closePool();
+      await db.ensureSchema();
+      expect(await repo.listLinkStats(null)).toEqual([expect.objectContaining({ slug: "threads", clicks: 0, requests: 0 })]);
+    } finally {
+      await finance.deleteExpense(manual, 1);
+    }
   });
 
   it("считает переходы и заявки отдельно по каждой ссылке", async () => {

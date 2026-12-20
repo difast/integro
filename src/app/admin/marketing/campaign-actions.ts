@@ -8,7 +8,8 @@ import { isUuid } from "@/lib/requests/repository";
 import { isPeriod, periodLabel } from "@/lib/sales-plan/period";
 import { parseMoneyValue } from "@/lib/sales-plan/calc";
 import { adPlatforms, adStatuses, adToday, contactTypes, type AdPlatform, type AdStatus, type ContactType } from "@/lib/marketing/campaigns";
-import { saveCampaign, saveAdExpense, setCampaignBudget, setRequestCampaign } from "@/lib/marketing/campaign-repository";
+import { deleteAdExpense, deleteCampaign, deleteCampaignBudget, saveCampaign, saveAdExpense, setCampaignBudget, setRequestCampaign } from "@/lib/marketing/campaign-repository";
+import { deleteStandaloneMarketingLink } from "@/lib/marketing/repository";
 import type { ActionState } from "../actions";
 
 const error = (message: string): ActionState => ({ status: "error", message });
@@ -19,6 +20,42 @@ function date(value: string) {
   return /^20\d{2}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0,10) === value;
 }
 const sessionError = "Сессия истекла. Войдите снова.";
+
+export type MarketingDeletion =
+  | { kind: "campaign" | "expense"; id: string; revision: number }
+  | { kind: "budget"; id: string; month: string; amount: number }
+  | { kind: "link"; id: number };
+
+export async function deleteMarketingAction(target: MarketingDeletion): Promise<ActionState> {
+  if (!(await getAdminAccount())) return error(sessionError);
+  try {
+    let deleted = false;
+    if (target.kind === "link") {
+      if (Number.isSafeInteger(target.id) && target.id > 0) deleted = await deleteStandaloneMarketingLink(target.id);
+    } else if (isUuid(target.id)) {
+      if (target.kind === "budget") {
+        if (isPeriod(target.month) && Number.isFinite(target.amount) && target.amount >= 0) {
+          deleted = await deleteCampaignBudget(target.id, target.month, target.amount);
+        }
+      } else if (Number.isSafeInteger(target.revision) && target.revision > 0) {
+        deleted = target.kind === "campaign"
+          ? await deleteCampaign(target.id, target.revision)
+          : await deleteAdExpense(target.id, target.revision);
+      }
+    }
+    if (!deleted) return error("Запись изменилась или уже удалена. Обновите страницу.");
+    revalidatePath("/admin/marketing");
+    if (target.kind === "campaign" || target.kind === "expense") {
+      revalidatePath("/admin/plan-prodazh");
+      revalidatePath("/admin/analitika");
+    }
+    if (target.kind === "campaign") revalidatePath("/admin/zayavki/[id]", "page");
+    return success("Запись удалена.");
+  } catch (cause) {
+    console.error("[marketing] delete:", describeDbError(cause));
+    return error("Не удалось удалить запись. Попробуйте ещё раз.");
+  }
+}
 
 function failed(cause: unknown): ActionState {
   console.error("[marketing] save:", describeDbError(cause));

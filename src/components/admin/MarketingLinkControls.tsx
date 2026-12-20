@@ -2,6 +2,8 @@
 
 import { useActionState, useState } from "react";
 import { Check, Copy } from "lucide-react";
+import { services } from "@/config/services";
+import { shortLinkPath } from "@/lib/marketing/links";
 import { createLinkAction, toggleLinkAction } from "@/app/admin/marketing/actions";
 import type { ActionState } from "@/app/admin/actions";
 import { ActionMessage } from "@/components/admin/RequestEditor";
@@ -60,32 +62,46 @@ export function ToggleLinkForm({ id, active, title }: { id: number; active: bool
 /** Новая ссылка: название, чья, площадка (utm_source), страница сайта. */
 export function CreateLinkForm() {
   const [state, action, pending] = useActionState(createLinkAction, initial);
+  const [slug, setSlug] = useState("");
   return (
-    <form action={action} className="grid gap-4 sm:grid-cols-2">
-      <label className="text-base font-medium text-ink">
+    <form action={action} onReset={() => setSlug("")} className="grid gap-4 sm:grid-cols-2">
+      <label className="text-base font-medium text-ink sm:col-span-2">
         Название
-        <input name="title" required maxLength={100} placeholder="Instagram — Вера (HR)" className={control} />
+        <input name="title" required maxLength={100} placeholder="Например, пост о проверке смет" className={control} />
       </label>
       <label className="text-base font-medium text-ink">
-        Чья ссылка
-        <input name="ownerLabel" maxLength={100} placeholder="Вера, HR" className={control} />
+        Площадка
+        <input name="utmSource" required maxLength={40} placeholder="Например, telegram" className={control} />
       </label>
       <label className="text-base font-medium text-ink">
-        Короткое имя (будет в адресе /go/…)
-        <input name="slug" required maxLength={40} pattern="[a-z0-9][a-z0-9\-]{1,39}" placeholder="instagram-vera" className={control} />
+        Страница назначения
+        <input name="targetPath" maxLength={200} defaultValue="/" list="marketing-target-paths" className={control} />
       </label>
-      <label className="text-base font-medium text-ink">
-        Площадка (utm_source)
-        <input name="utmSource" required maxLength={40} placeholder="instagram" className={control} />
+      <datalist id="marketing-target-paths">
+        <option value="/">Главная</option>
+        <option value="/uslugi">Каталог услуг</option>
+        <option value="/kontakty">Контакты</option>
+        {services.map(item => <option key={item.slug} value={`/uslugi/${item.slug}`}>{item.title}</option>)}
+      </datalist>
+      <label className="text-base font-medium text-ink sm:col-span-2">
+        Короткое имя ссылки
+        <input name="slug" required maxLength={40} pattern="[a-z0-9][a-z0-9\-]{1,39}" placeholder="smeta-post"
+          value={slug} onChange={event => setSlug(event.target.value.toLowerCase())} className={control} />
+        <span className="mt-1 block break-all font-normal text-muted">Короткий адрес: {shortLinkPath(slug || "…")}</span>
       </label>
-      <label className="text-base font-medium text-ink">
-        Страница сайта
-        <input name="targetPath" maxLength={200} defaultValue="/" className={control} />
-      </label>
-      <label className="text-base font-medium text-ink">
-        Кампания (utm_campaign, необязательно)
-        <input name="utmCampaign" maxLength={40} placeholder="vesna-2027" className={control} />
-      </label>
+      <details className="border-t border-[#c8ddd7] pt-2 sm:col-span-2">
+        <summary className="cursor-pointer py-2 font-medium text-ink">Ответственный и метка кампании</summary>
+        <div className="mt-2 grid gap-4 sm:grid-cols-2">
+          <label className="text-base font-medium text-ink">
+            Чья ссылка
+            <input name="ownerLabel" maxLength={100} className={control} />
+          </label>
+          <label className="text-base font-medium text-ink">
+            Метка кампании
+            <input name="utmCampaign" maxLength={40} placeholder="vesna-2027" className={control} />
+          </label>
+        </div>
+      </details>
       <input type="hidden" name="utmMedium" value="social" />
       <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
         <button type="submit" disabled={pending} className={buttonDark}>

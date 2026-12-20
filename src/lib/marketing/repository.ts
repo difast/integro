@@ -56,7 +56,17 @@ export async function setMarketingLinkActive(id: number, active: boolean): Promi
   return rows.length > 0;
 }
 
+export async function deleteStandaloneMarketingLink(id: number): Promise<boolean> {
+  const rows = await query(
+    `DELETE FROM marketing_links l WHERE l.id=$1
+     AND NOT EXISTS (SELECT 1 FROM ad_campaigns WHERE link_id=l.id) RETURNING l.id`,
+    [id],
+  );
+  return rows.length > 0;
+}
+
 export type LinkStats = MarketingLink & {
+  campaignId: string | null;
   clicks: number;
   /** Заявки с сайта, пришедшие после перехода по ссылке (по UTM-меткам заявки). */
   requests: number;
@@ -73,18 +83,20 @@ export type LinkStats = MarketingLink & {
  */
 export async function listLinkStats(days: number | null): Promise<LinkStats[]> {
   const since = days === null ? null : new Date(Date.now() - days * 24 * 60 * 60 * 1000);
-  const rows = await query<LinkRow & { clicks: string; requests: string; won: string; paid: string; last_click_at: Date | null }>(
+  const rows = await query<LinkRow & { campaign_id: string | null; clicks: string; requests: string; won: string; paid: string; last_click_at: Date | null }>(
     `SELECT ${COLUMNS.split(", ").map((c) => `l.${c}`).join(", ")},
        (SELECT count(*) FROM marketing_link_clicks c WHERE c.link_id = l.id AND ($1::timestamptz IS NULL OR c.created_at >= $1)) AS clicks,
        (SELECT max(c.created_at) FROM marketing_link_clicks c WHERE c.link_id = l.id) AS last_click_at,
-       r.requests, r.won, r.paid
+       r.requests, r.won, r.paid, a.id AS campaign_id
      FROM marketing_links l
+     LEFT JOIN ad_campaigns a ON a.link_id = l.id
      CROSS JOIN LATERAL (
        SELECT count(*) AS requests,
               count(*) FILTER (WHERE stage = 'won') AS won,
               coalesce(sum(paid_amount) FILTER (WHERE payment_status <> 'none'), 0) AS paid
        FROM requests
        WHERE attribution->>'utm_content' = l.slug AND attribution->>'utm_source' = l.utm_source
+         AND created_at >= l.created_at
          AND ($1::timestamptz IS NULL OR created_at >= $1)
      ) r
      ORDER BY l.active DESC, l.created_at, l.id`,
@@ -92,6 +104,7 @@ export async function listLinkStats(days: number | null): Promise<LinkStats[]> {
   );
   return rows.map((r) => ({
     ...toLink(r),
+    campaignId: r.campaign_id,
     clicks: Number(r.clicks),
     requests: Number(r.requests),
     won: Number(r.won),

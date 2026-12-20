@@ -21,6 +21,9 @@ test.beforeAll(async () => {
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
   await db.query("DELETE FROM marketing_link_clicks");
+  await db.query(`INSERT INTO marketing_links (slug, title, owner_label, utm_source, utm_medium, utm_campaign) VALUES
+    ('threads-vera', 'Threads — Вера (HR)', 'Вера, HR', 'threads', 'social', 'threads'),
+    ('threads', 'Threads — владелец', 'Владелец', 'threads', 'social', 'threads') ON CONFLICT (slug) DO NOTHING`);
   await db.query("TRUNCATE admin_sessions, admin_login_attempts");
 });
 
@@ -75,11 +78,16 @@ test("заявка после перехода по ссылке видна во
   await page.waitForURL(/\/admin$/);
   await page.getByRole("navigation", { name: "Разделы панели" }).getByRole("link", { name: "Маркетинг" }).click();
   await expect(page.getByRole("heading", { name: "Маркетинг", level: 1 })).toBeVisible();
+  await page.getByRole("navigation", { name: "Разделы маркетинга" }).getByRole("link", { name: "Короткие ссылки" }).click();
   await expect(page.getByTestId("marketing-row-threads-vera")).toContainText("Вера, HR");
   await expect(page.getByTestId("marketing-row-threads")).toContainText("Владелец");
   await expect(page.getByTestId("marketing-clicks-threads")).toHaveText("1");
   await expect(page.getByTestId("marketing-requests-threads")).toHaveText("1");
   await expect(page.getByTestId("marketing-row-threads-vera")).toContainText("https://intsoftholding.ru/go/threads-vera");
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByTestId("marketing-row-threads-vera").getByRole("button", { name: "Удалить ссылку" }).click();
+  await expect(page.getByTestId("marketing-row-threads-vera")).toHaveCount(0);
+  expect(await clicks("threads-vera")).toBe(0);
 });
 
 test("оплата из маркетинга отображается в финансах и аналитике по месяцу платежа", async ({ page }) => {
@@ -100,7 +108,17 @@ test("оплата из маркетинга отображается в фин�
   await create.getByLabel("Дата начала").fill("2026-05-01");
   await create.getByRole("button", { name: "Добавить кампанию" }).click();
   await expect(campaigns.getByRole("heading", { name: title })).toBeVisible();
+  const card = campaigns.locator("article").filter({ has: page.getByRole("heading", { name: title }) });
+  await card.getByText("Указать бюджет на месяц").click();
+  await card.getByLabel("План на выбранный месяц, ₽").fill("5000");
+  await card.getByRole("button", { name: "Сохранить бюджет" }).click();
+  const deleteBudget = card.getByRole("button", { name: "Удалить бюджет" });
+  await expect(deleteBudget).toBeVisible();
+  page.once("dialog", dialog => dialog.accept());
+  await deleteBudget.click();
+  await expect(deleteBudget).toHaveCount(0);
 
+  await page.getByRole("navigation", { name: "Разделы маркетинга" }).getByRole("link", { name: "Оплаты" }).click();
   const payments = page.getByRole("region", { name: "Оплаты за рекламу" });
   const paymentForm = payments.locator("form").filter({ has: page.getByRole("button", { name: "Записать оплату" }) });
   await paymentForm.getByLabel("Кампания").selectOption({ label: `${title} · Авито Услуги` });
@@ -127,4 +145,18 @@ test("оплата из маркетинга отображается в фин�
   await expect(monthly.getByText(/Маркетинг 3\s530/)).toBeVisible();
   await page.goto("/admin/analitika?week=2026-05-25&detail=expenses");
   await expect(page.getByText(title, { exact: true })).toHaveCount(2);
+
+  await page.goto("/admin/marketing?view=payments&month=2026-05");
+  const payment = payments.getByText(/^29,50\s*₽/).first();
+  await payment.click();
+  page.once("dialog", dialog => dialog.accept());
+  await payments.getByRole("button", { name: "Удалить оплату" }).click();
+  await expect(payments.getByTestId("ad-payment-total")).toContainText(/3\s500,50/);
+  await page.getByRole("navigation", { name: "Разделы маркетинга" }).getByRole("link", { name: "Кампании" }).click();
+  await campaigns.getByText("Редактировать кампанию").click();
+  page.once("dialog", dialog => dialog.accept());
+  await campaigns.getByRole("button", { name: "Удалить кампанию" }).click();
+  await expect(campaigns.getByRole("heading", { name: title })).toHaveCount(0);
+  await page.goto("/admin/plan-prodazh?period=2026-05&view=expenses");
+  await expect(page.getByText(`Маркетинг · ${title}`, { exact: true })).toHaveCount(0);
 });

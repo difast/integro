@@ -2,7 +2,7 @@
 
 import { useActionState, useState, type ReactNode } from "react";
 import { services } from "@/config/services";
-import { saveBudgetAction, saveCampaignAction, saveExpenseAction, saveRequestCampaignAction } from "@/app/admin/marketing/campaign-actions";
+import { deleteMarketingAction, saveBudgetAction, saveCampaignAction, saveExpenseAction, saveRequestCampaignAction, type MarketingDeletion } from "@/app/admin/marketing/campaign-actions";
 import { adPlatforms, adStatuses, contactTypes, type AdExpense, type Campaign, type ContactType } from "@/lib/marketing/campaigns";
 import { ActionMessage } from "@/components/admin/RequestEditor";
 import { buttonClass } from "@/components/ui/Button";
@@ -20,15 +20,29 @@ function Save({ pending, state, label }: { pending: boolean; state: ActionState;
   </div>;
 }
 
+export function MarketingDeleteForm({ target, label, confirmation }: {
+  target: MarketingDeletion; label: string; confirmation: string;
+}) {
+  const [state, action, pending] = useActionState(deleteMarketingAction.bind(null, target), initial);
+  return <form action={action} onSubmit={event => {
+    if (!window.confirm(confirmation)) event.preventDefault();
+  }}>
+    <button type="submit" disabled={pending} className="min-h-11 rounded-lg border border-line px-3 text-base font-medium text-danger hover:bg-mist disabled:opacity-50">
+      {pending ? "Удаляем…" : label}
+    </button>
+    {state.status === "error" && <ActionMessage state={state} />}
+  </form>;
+}
+
 export function CampaignForm({ id, campaign, today }: { id: string; campaign?: Campaign; today: string }) {
   const [state, action, pending] = useActionState(saveCampaignAction.bind(null,id,campaign?.revision ?? null),initial);
   return <form action={action} className="mt-4 space-y-4">
     <div className="grid gap-4 sm:grid-cols-2">
-      <Field label="Название кампании"><input className={input} name="title" required maxLength={100} defaultValue={campaign?.title} /></Field>
       <Field label="Площадка">{campaign ?
         <><input type="hidden" name="platform" value={campaign.platform} /><span className="mt-1 block py-2">{adPlatforms[campaign.platform]}</span></> :
         <select className={input} name="platform">{Object.entries(adPlatforms).map(([key,label]) => <option key={key} value={key}>{label}</option>)}</select>}
       </Field>
+      <Field label="Название кампании"><input className={input} name="title" required maxLength={100} placeholder="Например, экспертиза после залива" defaultValue={campaign?.title} /></Field>
       <Field label="Дата начала"><input className={input} name="starts" type="date" required defaultValue={campaign?.starts_on ?? today} /></Field>
       <Field label="Статус"><select className={input} name="status" defaultValue={campaign?.status ?? "planned"}>
         {Object.entries(adStatuses).map(([key,label]) => <option key={key} value={key}>{label}</option>)}</select></Field>

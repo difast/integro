@@ -749,4 +749,11 @@ export const migrations: Migration[] = [
       CREATE UNIQUE INDEX chat_clients_avito_thread_key ON chat_clients (avito_account_id, avito_thread_id) WHERE channel = 'avito';
     `,
   },
+  {
+    // Разовая очистка маркетинга. Все зависимые таблицы перечислены явно, без CASCADE.
+    id: "021_reset_marketing",
+    sql: `
+      TRUNCATE TABLE ad_request_sources, ad_budgets, ad_expenses, ad_campaigns, marketing_link_clicks, marketing_links;
+    `,
+  },
 ];

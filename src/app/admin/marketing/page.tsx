@@ -1,222 +1,174 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { BarChart3, Link2, Megaphone, Wallet, type LucideIcon } from "lucide-react";
 import { requireAdminPage } from "@/lib/admin/auth";
 import { describeDbError } from "@/lib/db";
 import { shortLinkPath } from "@/lib/marketing/links";
-import { clicksByDay, listLinkStats, type LinkStats } from "@/lib/marketing/repository";
+import { clicksByDay, listLinkStats } from "@/lib/marketing/repository";
 import { formatMoscowDateTime } from "@/lib/requests/csv";
 import { absoluteUrl } from "@/lib/site";
-import { parseStatsPeriod, statsPeriods, type StatsPeriod } from "@/lib/stats/clicks";
+import { parseStatsPeriod, statsPeriods } from "@/lib/stats/clicks";
 import { CopyLinkButton, CreateLinkForm, ToggleLinkForm } from "@/components/admin/MarketingLinkControls";
 import { CampaignWorkspace } from "@/components/admin/marketing/CampaignWorkspace";
+import { MarketingDeleteForm } from "@/components/admin/marketing/CampaignForms";
 
 export const metadata: Metadata = { title: "Маркетинг" };
 
-type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
+type SearchParams = Record<string, string | string[] | undefined>;
+type Props = { searchParams: Promise<SearchParams> };
+const views = ["campaigns", "payments", "results", "links"] as const;
+type View = (typeof views)[number];
+const sections: Record<View, { title: string; icon: LucideIcon }> = {
+  campaigns: { title: "Кампании", icon: Megaphone },
+  payments: { title: "Оплаты", icon: Wallet },
+  results: { title: "Результаты", icon: BarChart3 },
+  links: { title: "Короткие ссылки", icon: Link2 },
+};
 
-const thClass = "px-4 py-3 font-medium";
-const tdNum = "px-4 py-3 text-right tabular-nums";
-
-async function load(period: StatsPeriod) {
-  try {
-    const [links, days] = await Promise.all([listLinkStats(period.days), clicksByDay(period.days)]);
-    return { links, days, failed: false as const };
-  } catch (error) {
-    console.error("[admin] failed to load marketing stats:", describeDbError(error));
-    return { failed: true as const };
+function marketingUrl(params: SearchParams, view: View, period?: string) {
+  const next = new URLSearchParams({ view });
+  for (const key of ["month", "adMonth", "adYear", "period"]) {
+    const value = params[key];
+    if (typeof value === "string") next.set(key, value);
   }
-}
-
-const formatDay = (day: string) => day.split("-").reverse().join(".");
-const percent = (part: number, whole: number) => (whole > 0 ? `${((part / whole) * 100).toFixed(1).replace(".", ",")} %` : "—");
-const rub = (value: number) => (value > 0 ? `${value.toLocaleString("ru-RU", { maximumFractionDigits: 0 })} ₽` : "—");
-
-function linkUrl(link: LinkStats): string {
-  return absoluteUrl(shortLinkPath(link.slug)) ?? shortLinkPath(link.slug);
+  if (period) next.set("period", period);
+  return `/admin/marketing?${next}`;
 }
 
 export default async function AdminMarketingPage({ searchParams }: Props) {
   await requireAdminPage();
   const params = await searchParams;
-  const period = parseStatsPeriod(params.period);
-  const data = await load(period);
-
-  if (data.failed) {
-    return (
-      <div className="container-page mt-10">
-        <div role="alert" className="rounded-[var(--radius-card)] border-l-[3px] border-danger bg-white p-6">
-          <h1 className="text-[1.25rem]">База данных недоступна</h1>
-          <p className="mt-2 text-muted">Не удалось получить статистику. Обновите страницу чуть позже.</p>
-        </div>
-      </div>
-    );
-  }
-
-  const { links } = data;
-  const totals = links.reduce(
-    (sum, l) => ({ clicks: sum.clicks + l.clicks, requests: sum.requests + l.requests, won: sum.won + l.won }),
-    { clicks: 0, requests: 0, won: 0 },
-  );
-  const dayColumns = links.filter((l) => l.active || data.days.some((d) => d.linkId === l.id));
-  const dayRows = [...new Set(data.days.map((d) => d.day))].map((day) => ({
-    day,
-    counts: dayColumns.map((l) => data.days.find((d) => d.day === day && d.linkId === l.id)?.count ?? 0),
-  }));
+  const view = views.find(item => item === params.view) ?? "campaigns";
 
   return (
-    <div className="container-page mt-8 lg:mt-10">
-      <h1 className="crm-page-title">Маркетинг</h1>
-      <CampaignWorkspace params={params} />
-      <h2 id="links-title" className="crm-panel-heading mt-8 scroll-mt-20">Короткие ссылки</h2>
-      <p className="mt-2 max-w-3xl text-muted">
-        Короткие ссылки для соцсетей и рекламы. Переход по ссылке засчитывается и ведёт на сайт с UTM-метками, поэтому
-        заявки, отправленные после перехода, привязываются к ссылке. Хранятся только ссылка и время перехода — без данных
-        о посетителе; роботы и превью ссылок в соцсетях не считаются.
-      </p>
-
-      <nav aria-label="Период" className="mt-6 -mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-        <ul className="flex min-w-max gap-2">
-          {statsPeriods.map((item) => (
-            <li key={item.value}>
-              <Link
-                href={`/admin/marketing?${new URLSearchParams({
-                  period: item.value, ...(typeof params.adMonth === "string" && typeof params.adYear === "string" ?
-                    { adMonth:params.adMonth,adYear:params.adYear } : typeof params.month === "string" ? { month:params.month } : {}),
-                })}#links-title`}
-                aria-current={item.value === period.value ? "page" : undefined}
-                className="inline-flex min-h-11 items-center rounded-full border border-line-strong bg-white px-4 text-base font-medium text-ink aria-[current=page]:border-dark aria-[current=page]:bg-dark aria-[current=page]:text-white"
-              >
-                {item.label}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </nav>
-
-      <dl className="mt-6 grid gap-3 sm:grid-cols-3">
-        <div className="rounded-[var(--radius-card)] bg-dark px-5 py-3 text-white sm:min-w-40">
-          <dt className="text-base text-on-dark">Переходы</dt>
-          <dd className="text-[1.5rem] leading-tight font-medium" data-testid="marketing-clicks-total">
-            {totals.clicks}
-          </dd>
-        </div>
-        <div className="crm-panel px-5 py-3 sm:min-w-40">
-          <dt className="text-base text-muted">Заявки</dt>
-          <dd className="text-[1.5rem] leading-tight font-medium text-ink">{totals.requests}</dd>
-        </div>
-        <div className="crm-panel px-5 py-3 sm:min-w-40">
-          <dt className="text-base text-muted">Сделки</dt>
-          <dd className="text-[1.5rem] leading-tight font-medium text-ink">{totals.won}</dd>
-        </div>
-      </dl>
-
-      <section aria-labelledby="link-report-title" className="mt-8">
-        <h2 id="link-report-title" className="text-[1.25rem]">
-          Ссылки
-        </h2>
-        <div className="relative mt-3 overflow-x-auto crm-panel">
-          <table className="w-full min-w-[860px] border-collapse text-left text-base">
-            <thead>
-              <tr className="border-b border-line text-base text-muted">
-                <th scope="col" className={thClass}>Ссылка</th>
-                <th scope="col" className={thClass}>Чья</th>
-                <th scope="col" className={`${thClass} text-right`}>Переходы</th>
-                <th scope="col" className={`${thClass} text-right`}>Заявки</th>
-                <th scope="col" className={`${thClass} text-right`}>Конверсия</th>
-                <th scope="col" className={`${thClass} text-right`}>Сделки</th>
-                <th scope="col" className={`${thClass} text-right`}>Оплачено</th>
-                <th scope="col" className={thClass}>
-                  <span className="sr-only">Действия</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {links.map((link) => (
-                <tr key={link.id} data-testid={`marketing-row-${link.slug}`} className={link.active ? "" : "text-muted"}>
-                  <td className="px-4 py-3 align-top">
-                    <p className="font-medium text-ink">
-                      {link.title}
-                      {link.active ? null : <span className="ml-2 text-base font-normal text-muted">(отключена)</span>}
-                    </p>
-                    <p className="mt-1 text-base break-all text-muted">{linkUrl(link)}</p>
-                    <p className="mt-0.5 text-base text-muted">
-                      Ведёт на {link.targetPath} · {link.utmSource}
-                      {link.utmCampaign ? ` / ${link.utmCampaign}` : ""}
-                      {link.lastClickAt ? ` · последний переход ${formatMoscowDateTime(link.lastClickAt)}` : ""}
-                    </p>
-                  </td>
-                  <td className="px-4 py-3 align-top">{link.ownerLabel || "—"}</td>
-                  <td className={`${tdNum} align-top`} data-testid={`marketing-clicks-${link.slug}`}>
-                    {link.clicks}
-                  </td>
-                  <td className={`${tdNum} align-top`} data-testid={`marketing-requests-${link.slug}`}>
-                    {link.requests}
-                  </td>
-                  <td className={`${tdNum} align-top`}>{percent(link.requests, link.clicks)}</td>
-                  <td className={`${tdNum} align-top`}>{link.won}</td>
-                  <td className={`${tdNum} align-top`}>{rub(link.paid)}</td>
-                  <td className="px-4 py-3 align-top">
-                    <div className="flex flex-wrap justify-end gap-2">
-                      <CopyLinkButton url={linkUrl(link)} label={link.title} />
-                      <ToggleLinkForm id={link.id} active={link.active} title={link.title} />
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <p className="mt-2 text-base text-muted">
-          Заявки — с сайта, отправленные после перехода по ссылке в той же вкладке браузера. Конверсия — заявки от
-          переходов. Сделки и оплаты — по этим заявкам, по данным карточек.
-        </p>
-      </section>
-
-      {dayRows.length > 0 ? (
-        <section aria-labelledby="days-title" className="mt-8">
-          <h2 id="days-title" className="text-[1.25rem]">
-            Переходы по дням
-          </h2>
-          <div className="mt-3 overflow-x-auto crm-panel">
-            <table className="w-full min-w-[480px] border-collapse text-left text-base">
-              <thead>
-                <tr className="border-b border-line text-base text-muted">
-                  <th scope="col" className={thClass}>День</th>
-                  {dayColumns.map((l) => (
-                    <th key={l.id} scope="col" className={`${thClass} text-right`}>
-                      {l.title}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {dayRows.map((row) => (
-                  <tr key={row.day}>
-                    <td className="px-4 py-3">{formatDay(row.day)}</td>
-                    {row.counts.map((count, i) => (
-                      <td key={dayColumns[i]!.id} className={tdNum}>
-                        {count || "—"}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+    <div className="container-page mt-8 space-y-6 lg:mt-10">
+      <header className="overflow-hidden rounded-[1.5rem] bg-[#173f36] text-white">
+        <div className="flex items-center gap-4 px-5 py-6 sm:px-8 sm:py-8">
+          <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-white/15 sm:size-14">
+            <Megaphone aria-hidden="true" className="size-6" />
+          </span>
+          <div>
+            <h1 className="text-2xl font-semibold sm:text-3xl">Маркетинг</h1>
+            <p className="mt-1 text-base text-[#d2e9e2]">Кампании, рекламные расходы и заявки по площадкам</p>
           </div>
-        </section>
-      ) : null}
-
-      <section aria-labelledby="new-link-title" className="mt-8 crm-panel p-6 sm:p-8">
-        <h2 id="new-link-title" className="text-[1.25rem]">
-          Новая ссылка
-        </h2>
-        <p className="mt-2 max-w-2xl text-base text-muted">
-          Для каждой площадки и каждого человека — своя ссылка, тогда статистика будет раздельной.
-        </p>
-        <div className="mt-5">
-          <CreateLinkForm />
         </div>
-      </section>
+        <nav aria-label="Разделы маркетинга" className="grid grid-cols-2 gap-1 border-t border-white/20 bg-black/10 p-2 sm:grid-cols-4">
+          {views.map(item => {
+            const { title, icon: Icon } = sections[item];
+            return (
+              <Link key={item} href={marketingUrl(params, item)} aria-current={view === item ? "page" : undefined}
+                className="flex min-h-12 items-center gap-2 rounded-xl px-3 text-base font-medium transition-colors hover:bg-white/10 aria-[current=page]:bg-[#e2f2ed] aria-[current=page]:text-[#173f36] sm:justify-center">
+                <Icon aria-hidden="true" className="size-4 shrink-0" />
+                {title}
+              </Link>
+            );
+          })}
+        </nav>
+      </header>
+
+      {view === "links" ? <MarketingLinks params={params} /> : <CampaignWorkspace params={params} view={view} />}
     </div>
+  );
+}
+
+async function MarketingLinks({ params }: { params: SearchParams }) {
+  const period = parseStatsPeriod(params.period);
+  const data = await Promise.all([listLinkStats(period.days), clicksByDay(period.days)]).catch(error => {
+    console.error("[admin] failed to load marketing stats:", describeDbError(error));
+    return null;
+  });
+  if (!data) return <p role="alert" className="rounded-xl bg-white p-5">Статистика ссылок временно недоступна.</p>;
+  const [links, days] = data;
+  const totals = links.reduce(
+    (sum, link) => ({ clicks: sum.clicks + link.clicks, requests: sum.requests + link.requests, won: sum.won + link.won }),
+    { clicks: 0, requests: 0, won: 0 },
+  );
+  const daily = new Map<string, typeof days>();
+  for (const entry of days) {
+    const existing = daily.get(entry.day);
+    if (existing) existing.push(entry);
+    else daily.set(entry.day, [entry]);
+  }
+  const titles = new Map(links.map(link => [link.id, link.title]));
+
+  return (
+    <section id="links-title" className="space-y-5" aria-labelledby="marketing-links-heading">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="marketing-links-heading" className="crm-panel-heading">Короткие ссылки</h2>
+        <nav aria-label="Период статистики ссылок" className="flex flex-wrap gap-2">
+          {statsPeriods.map(item => (
+            <Link key={item.value} href={marketingUrl(params, "links", item.value)}
+              aria-current={item.value === period.value ? "page" : undefined}
+              className="inline-flex min-h-11 items-center rounded-lg border border-line bg-white px-3 text-base font-medium aria-[current=page]:border-[#21594d] aria-[current=page]:bg-[#21594d] aria-[current=page]:text-white">
+              {item.label}
+            </Link>
+          ))}
+        </nav>
+      </div>
+
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+        <section aria-labelledby="new-link-heading" className="rounded-2xl border border-[#c8ddd7] bg-[#edf6f3] p-4 sm:p-6">
+          <h3 id="new-link-heading" className="text-lg font-semibold">Новая ссылка</h3>
+          <p className="mb-4 mt-1 text-muted">Для каждой площадки или публикации создайте свой короткий адрес. CRM свяжет переходы с заявками по UTM-меткам.</p>
+          <CreateLinkForm />
+        </section>
+
+        <div className="min-w-0 space-y-4">
+          <dl className="grid grid-cols-3 gap-2 rounded-xl border border-line bg-white p-4">
+            <div><dt className="text-muted">Переходы</dt><dd data-testid="marketing-clicks-total" className="text-xl font-semibold tabular-nums">{totals.clicks}</dd></div>
+            <div><dt className="text-muted">Заявки</dt><dd className="text-xl font-semibold tabular-nums">{totals.requests}</dd></div>
+            <div><dt className="text-muted">Сделки</dt><dd className="text-xl font-semibold tabular-nums">{totals.won}</dd></div>
+          </dl>
+          {links.length === 0 && <p className="rounded-2xl border border-dashed border-line-strong bg-white p-6 text-muted">Ссылок пока нет. Добавьте короткую ссылку или создайте рекламную кампанию.</p>}
+          {links.map(link => {
+            const path = shortLinkPath(link.slug);
+            const url = absoluteUrl(path) ?? path;
+            const conversion = link.clicks > 0 ? `${(100 * link.requests / link.clicks).toLocaleString("ru-RU", { maximumFractionDigits: 1 })} %` : "—";
+            return (
+              <article key={link.id} data-testid={`marketing-row-${link.slug}`} className="space-y-3 rounded-2xl border border-line bg-white p-4 sm:p-5">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <h3 className="break-words text-lg font-semibold">{link.title}</h3>
+                    <p className="break-words text-muted">{link.utmSource}{link.utmCampaign ? ` / ${link.utmCampaign}` : ""}{link.ownerLabel ? ` · ${link.ownerLabel}` : ""}</p>
+                  </div>
+                  <span className="rounded-lg bg-[#edf6f3] px-2.5 py-1 text-[#21594d]">{link.active ? "Работает" : "Отключена"}</span>
+                </div>
+                <div className="rounded-lg bg-mist px-3 py-2">
+                  <p className="break-all font-medium">{url}</p>
+                  <p className="break-all text-muted">Страница назначения: {link.targetPath}</p>
+                  {link.lastClickAt && <p className="text-muted">Последний переход: {formatMoscowDateTime(link.lastClickAt)}</p>}
+                </div>
+                <dl className="grid grid-cols-2 gap-2 border-y border-line py-3 sm:grid-cols-3">
+                  <div><dt className="text-muted">Переходы</dt><dd data-testid={`marketing-clicks-${link.slug}`} className="font-semibold">{link.clicks}</dd></div>
+                  <div><dt className="text-muted">Заявки</dt><dd data-testid={`marketing-requests-${link.slug}`} className="font-semibold">{link.requests}</dd></div>
+                  <div><dt className="text-muted">Конверсия</dt><dd className="font-semibold">{conversion}</dd></div>
+                  <div><dt className="text-muted">Сделки</dt><dd className="font-semibold">{link.won}</dd></div>
+                  <div><dt className="text-muted">Оплаты клиентов</dt><dd className="font-semibold">{link.paid.toLocaleString("ru-RU", { maximumFractionDigits: 2 })} ₽</dd></div>
+                </dl>
+                <div className="flex flex-wrap items-start gap-2">
+                  <CopyLinkButton url={url} label={link.title} />
+                  <ToggleLinkForm id={link.id} active={link.active} title={link.title} />
+                  {link.campaignId
+                    ? <Link className="inline-flex min-h-11 items-center px-2 font-medium text-[#21594d] underline" href={`${marketingUrl(params, "campaigns")}#campaign-${link.campaignId}`}>К кампании</Link>
+                    : <MarketingDeleteForm target={{ kind: "link", id: link.id }} label="Удалить ссылку"
+                        confirmation={`Удалить «${link.title}» и историю её переходов? Короткий адрес будет вести на главную.`} />}
+                </div>
+              </article>
+            );
+          })}
+          {daily.size > 0 && <details className="rounded-2xl border border-line bg-white p-4 sm:p-5">
+            <summary className="cursor-pointer text-lg font-semibold">Переходы по дням</summary>
+            <dl className="mt-3 divide-y divide-line">
+              {[...daily].map(([day, entries]) => (
+                <div key={day} className="grid gap-1 py-2 sm:grid-cols-[8rem_1fr]">
+                  <dt className="font-medium">{day.split("-").reverse().join(".")}</dt>
+                  <dd><ul>{entries.map(entry => <li className="break-words text-muted" key={entry.linkId}>{titles.get(entry.linkId)} · {entry.count}</li>)}</ul></dd>
+                </div>
+              ))}
+            </dl>
+          </details>}
+        </div>
+      </div>
+    </section>
   );
 }

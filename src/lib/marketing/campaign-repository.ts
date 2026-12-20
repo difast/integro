@@ -44,6 +44,32 @@ export async function setCampaignBudget(id: string, month: string, amount: strin
     ON CONFLICT (campaign_id,month) DO UPDATE SET planned=EXCLUDED.planned`, [id,periodToDate(month),amount]);
 }
 
+export async function deleteCampaign(id: string, revision: number): Promise<boolean> {
+  return withTransaction(async db => {
+    const { rows: [campaign] } = await db.query<{ link_id: number }>(
+      "SELECT link_id FROM ad_campaigns WHERE id=$1 AND revision=$2 FOR UPDATE", [id, revision],
+    );
+    if (!campaign) return false;
+    await db.query("DELETE FROM ad_request_sources WHERE campaign_id=$1", [id]);
+    await db.query("DELETE FROM ad_campaigns WHERE id=$1", [id]);
+    await db.query("DELETE FROM marketing_links WHERE id=$1", [campaign.link_id]);
+    return true;
+  });
+}
+
+export async function deleteCampaignBudget(id: string, month: string, amount: number): Promise<boolean> {
+  const rows = await query(
+    "DELETE FROM ad_budgets WHERE campaign_id=$1 AND month=$2 AND planned=$3 RETURNING campaign_id",
+    [id, periodToDate(month), amount],
+  );
+  return rows.length > 0;
+}
+
+export async function deleteAdExpense(id: string, revision: number): Promise<boolean> {
+  const rows = await query("DELETE FROM ad_expenses WHERE id=$1 AND revision=$2 RETURNING id", [id, revision]);
+  return rows.length > 0;
+}
+
 export async function saveAdExpense(id: string, campaign: string, revision: number | null, month: string, paid: string, amount: string, description: string) {
   if (revision === null) {
     const result = await query<{ id: string }>(`INSERT INTO ad_expenses (id,campaign_id,month,paid_on,amount,description)
