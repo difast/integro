@@ -48,7 +48,7 @@ export default async function AdminMarketingPage({ searchParams }: Props) {
             <Megaphone aria-hidden="true" className="size-6" />
           </span>
           <div>
-            <h1 className="text-2xl font-semibold sm:text-3xl">Маркетинг</h1>
+            <h1 className="text-2xl font-semibold text-white sm:text-3xl">Маркетинг</h1>
             <p className="mt-1 text-base text-[#d2e9e2]">Кампании, рекламные расходы и заявки по площадкам</p>
           </div>
         </div>
@@ -57,7 +57,7 @@ export default async function AdminMarketingPage({ searchParams }: Props) {
             const { title, icon: Icon } = sections[item];
             return (
               <Link key={item} href={marketingUrl(params, item)} aria-current={view === item ? "page" : undefined}
-                className="flex min-h-12 items-center gap-2 rounded-xl px-3 text-base font-medium transition-colors hover:bg-white/10 aria-[current=page]:bg-[#e2f2ed] aria-[current=page]:text-[#173f36] sm:justify-center">
+                className="flex min-h-12 items-center gap-2 rounded-xl px-3 text-base font-medium text-white transition-colors hover:bg-white/10 focus-visible:outline-white aria-[current=page]:bg-[#e2f2ed] aria-[current=page]:text-[#173f36] sm:justify-center">
                 <Icon aria-hidden="true" className="size-4 shrink-0" />
                 {title}
               </Link>
