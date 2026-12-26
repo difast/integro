@@ -56,7 +56,7 @@ export const BACKUP_TABLES = [
 /**
  * Не копируются: сессии и попытки входа (восстанавливать их небезопасно), одноразовые коды, служебная таблица миграций.
  */
-export const EXCLUDED_TABLES = ["admin_sessions", "admin_login_attempts", "admin_link_codes", "schema_migrations"] as const;
+export const EXCLUDED_TABLES = ["admin_sessions", "admin_login_attempts", "admin_link_codes", "schema_migrations", "public_rate_limits", "webchat_ai_leases"] as const;
 
 const MAGIC = Buffer.from("INTEGROBK1");
 

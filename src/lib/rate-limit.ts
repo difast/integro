@@ -1,33 +1,71 @@
 import "server-only";
+import { createHmac, randomUUID } from "node:crypto";
+import { isDatabaseConfigured, query, withTransaction } from "@/lib/db";
 
-/**
- * Ограничение частоты отправки формы в памяти процесса.
- * IP-адреса не записываются на диск и удаляются не позднее чем через
- * 15 минут — так описано в политике обработки персональных данных.
- * Подходит для одного экземпляра приложения.
- */
-// Окно 14 минут + очистка раз в минуту: запись живёт не более 15 минут.
-const WINDOW_MS = 14 * 60_000;
-const hits = new Map<string, number[]>();
+export const PUBLIC_WINDOW_SECONDS = 14 * 60;
+const local = new Map<string, { hits: number; expiry: number }>();
+const cleanupLocal = setInterval(() => {
+  const now = Date.now();
+  for (const [key, state] of local) if (state.expiry <= now) local.delete(key);
+}, 60_000);
+cleanupLocal.unref();
+let nextCleanup = 0;
 
-function purgeExpired(now: number) {
-  for (const [key, times] of hits) {
-    const recent = times.filter((time) => now - time < WINDOW_MS);
-    if (recent.length === 0) hits.delete(key);
-    else if (recent.length !== times.length) hits.set(key, recent);
-  }
+export async function purgePublicLimits(): Promise<void> {
+  await query("DELETE FROM public_rate_limits WHERE expires_at <= now()");
+  await query("DELETE FROM webchat_ai_leases WHERE expires_at <= now()");
 }
 
-// Фоновая очистка, чтобы записи не жили дольше окна, даже если запросов больше нет.
-const timer = setInterval(() => purgeExpired(Date.now()), 60_000);
-timer.unref?.();
-
-export function isRateLimited(key: string, limit = 5): boolean {
+export async function isRateLimited(key: string, limit = 5, seconds = PUBLIC_WINDOW_SECONDS): Promise<boolean> {
+  // Срок и счётчик атомарны в БД. Внутрипроцессный режим сохраняет поддержку установки только с SMTP.
+  const digest = createHmac("sha256", process.env.SMARTCAPTCHA_SERVER_KEY || "integro-public-rate").update(key).digest("hex");
   const now = Date.now();
-  purgeExpired(now);
-  const recent = hits.get(key) ?? [];
-  if (recent.length >= limit) return true;
-  recent.push(now);
-  hits.set(key, recent);
-  return false;
+  if (!isDatabaseConfigured()) {
+    const entry = local.get(digest);
+    const state = entry && entry.expiry > now ? entry : undefined;
+    if (state && state.hits >= limit) return true;
+    if (state) state.hits++;
+    else local.set(digest, { hits: 1, expiry: now + seconds * 1000 });
+    return false;
+  }
+  if (now >= nextCleanup) {
+    nextCleanup = now + 60_000;
+    await query("DELETE FROM public_rate_limits WHERE expires_at <= now()");
+  }
+  const rows = await query(
+    `INSERT INTO public_rate_limits AS limits (key,hits,expires_at) VALUES ($1,1,now()+make_interval(secs=>$3))
+     ON CONFLICT (key) DO UPDATE SET
+       hits=CASE WHEN limits.expires_at<=now() THEN 1 ELSE limits.hits+1 END,
+       expires_at=CASE WHEN limits.expires_at<=now() THEN EXCLUDED.expires_at ELSE limits.expires_at END
+     WHERE limits.expires_at<=now() OR limits.hits<$2 RETURNING hits`,
+    [digest, limit, seconds],
+  );
+  return rows.length === 0;
+}
+
+export async function withWebChatAiBudget<T>(run: () => Promise<T>): Promise<T | undefined> {
+  const id = randomUUID();
+  try {
+    const acquired = await withTransaction(async db => {
+      await db.query("SELECT pg_advisory_xact_lock(4812303)");
+      await db.query("DELETE FROM webchat_ai_leases WHERE expires_at<=now()");
+      const result = await db.query(
+        `INSERT INTO webchat_ai_leases (id,expires_at) SELECT $1,now()+interval '25 seconds'
+         WHERE (SELECT count(*) FROM webchat_ai_leases) < 4 RETURNING id`, [id],
+      );
+      return Boolean(result.rowCount);
+    });
+    if (!acquired) return undefined;
+  } catch {
+    console.warn("[webchat] AI budget unavailable; using local replies");
+    return undefined;
+  }
+  try {
+    if (await isRateLimited("webchat:ai:global", 120, 600)) return undefined;
+    return await run();
+  } finally {
+    await query("DELETE FROM webchat_ai_leases WHERE id=$1", [id]).catch(() => {
+      console.warn("[webchat] Could not release AI lease; it will expire");
+    });
+  }
 }

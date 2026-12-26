@@ -2,6 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { request } from "node:https";
 import { rootCertificates } from "node:tls";
+import { withWebChatAiBudget } from "@/lib/rate-limit";
 import { company } from "@/config/company";
 import { getServiceDetails } from "@/config/service-details";
 import { servicePages } from "@/config/service-pages";
@@ -104,7 +105,11 @@ ${siteContext}
 Контакты (/kontakty): ${[company.contacts.phone, company.contacts.email].filter(Boolean).join(", ")}.
 Порядок работы: /poryadok-raboty. Подбор документа: /kakoy-dokument-nuzhen.`;
 
-export async function selectGigaChatAnswer(options: string, topics: string): Promise<string | undefined> {
+export function selectGigaChatAnswer(options: string, topics: string): Promise<string | undefined> {
+  return withWebChatAiBudget(() => fetchGigaChatAnswer(options, topics));
+}
+
+async function fetchGigaChatAnswer(options: string, topics: string): Promise<string | undefined> {
   const accessToken = await getAccessToken();
   try {
     const result = await postJson<{ choices?: { message?: { content?: string } }[] }>(

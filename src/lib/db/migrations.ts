@@ -756,4 +756,20 @@ export const migrations: Migration[] = [
       TRUNCATE TABLE ad_request_sources, ad_budgets, ad_expenses, ad_campaigns, marketing_link_clicks, marketing_links;
     `,
   },
+  {
+    id: "023_public_request_abuse_controls",
+    sql: `
+      ALTER TABLE requests ADD COLUMN review_reasons text[] DEFAULT '{}';
+      ALTER TABLE requests ADD COLUMN review_completed_at timestamptz;
+      CREATE INDEX requests_review_pending_idx ON requests (created_at DESC)
+        WHERE cardinality(review_reasons) > 0 AND review_completed_at IS NULL;
+      CREATE INDEX requests_recent_phone_idx ON requests (phone_digits, created_at DESC) WHERE phone_digits <> '';
+      CREATE INDEX requests_recent_email_idx ON requests (lower(trim(email)), created_at DESC) WHERE email <> '';
+      CREATE TABLE public_rate_limits (
+        key text PRIMARY KEY, hits integer NOT NULL, expires_at timestamptz NOT NULL
+      );
+      CREATE INDEX public_rate_limits_expiry_idx ON public_rate_limits(expires_at);
+      CREATE TABLE webchat_ai_leases (id uuid PRIMARY KEY, expires_at timestamptz NOT NULL);
+    `,
+  },
 ];

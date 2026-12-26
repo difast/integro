@@ -6,6 +6,7 @@ export type RequestFilters = {
   status: RequestStatus | null;
   sort: "new" | "old";
   page: number;
+  review?: boolean;
   /** Направление плана продаж: id или "none" — без направления. */
   direction?: string | null;
 };
@@ -26,6 +27,7 @@ export function parseFilters(params: RawParams): RequestFilters {
     status: isRequestStatus(status) ? status : null,
     sort: first(params.sort) === "old" ? "old" : "new",
     page: Number.isFinite(page) && page > 1 ? Math.min(page, 10_000) : 1,
+    ...(first(params.review) === "1" ? { review: true } : {}),
     direction: /^[a-z_]{1,30}$/.test(first(params.direction)) ? first(params.direction) : null,
   };
 }
@@ -36,6 +38,7 @@ export function filtersToSearch(filters: Partial<RequestFilters>): string {
   if (filters.q) params.set("q", filters.q);
   if (filters.status) params.set("status", filters.status);
   if (filters.sort === "old") params.set("sort", "old");
+  if (filters.review) params.set("review", "1");
   if (filters.direction) params.set("direction", filters.direction);
   if (filters.page && filters.page > 1) params.set("page", String(filters.page));
   const search = params.toString();
@@ -57,10 +60,11 @@ export function searchDigits(value: string): string {
  * Условие WHERE и параметры для поиска и фильтра. Значения передаются только
  * параметрами запроса, в текст SQL пользовательский ввод не подставляется.
  */
-export function buildWhere(filters: Pick<RequestFilters, "q" | "status"> & { direction?: string | null }): { sql: string; params: unknown[] } {
+export function buildWhere(filters: Pick<RequestFilters, "q" | "status"> & { direction?: string | null; review?: boolean }): { sql: string; params: unknown[] } {
   const conditions: string[] = [];
   const params: unknown[] = [];
 
+  if (filters.review) conditions.push("cardinality(review_reasons)>0 AND review_completed_at IS NULL");
   if (filters.direction === "none") conditions.push("direction_id IS NULL");
   else if (filters.direction) {
     params.push(filters.direction);

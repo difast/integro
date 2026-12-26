@@ -58,7 +58,7 @@ export default async function AdminRequestsPage({ searchParams }: Props) {
     { label: "Завершены", count: counts.byStatus.done ?? 0, icon: CheckCircle2, tone: "bg-[#e7f5ed] text-[#286447]" },
   ];
   const exportFiltered = `/api/admin/export${filtersToSearch({ ...filters, page: 1 })}`;
-  const hasFilters = Boolean(filters.q || filters.status || filters.direction);
+  const hasFilters = Boolean(filters.q || filters.status || filters.direction || filters.review);
   const sortLink = filtersToSearch({ ...filters, page: 1, sort: filters.sort === "new" ? "old" : "new" });
 
   return (
@@ -116,14 +116,18 @@ export default async function AdminRequestsPage({ searchParams }: Props) {
         <nav aria-label="Фильтр по статусу" className="overflow-x-auto border-b border-line px-3 sm:px-5">
           <ul className="flex min-w-max gap-4">
             <li>
-              <Link href={`/admin${filtersToSearch({ ...filters, page: 1, status: null })}`} aria-current={!filters.status ? "page" : undefined} className="crm-status-tab">
+              <Link href={`/admin${filtersToSearch({ ...filters, page: 1, status: null, review: false })}`} aria-current={!filters.status && !filters.review ? "page" : undefined} className="crm-status-tab">
                 Все
               </Link>
+            </li>
+            <li>
+              <Link href={`/admin${filtersToSearch({ ...filters, page: 1, status: null, review: true })}`}
+                aria-current={filters.review ? "page" : undefined} className="crm-status-tab">На проверке</Link>
             </li>
             {requestStatuses.map((status) => (
               <li key={status.value}>
                 <Link
-                  href={`/admin${filtersToSearch({ ...filters, page: 1, status: status.value })}`}
+                  href={`/admin${filtersToSearch({ ...filters, page: 1, status: status.value, review: false })}`}
                   aria-current={filters.status === status.value ? "page" : undefined}
                   className="crm-status-tab"
                 >
@@ -136,6 +140,7 @@ export default async function AdminRequestsPage({ searchParams }: Props) {
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line p-3 sm:p-4">
           <Form role="search" action="/admin" scroll={false} className="flex min-w-0 flex-1 basis-full flex-wrap gap-2 sm:basis-auto">
+            {filters.review && <input type="hidden" name="review" value="1" />}
             {filters.status ? <input type="hidden" name="status" value={filters.status} /> : null}
             {filters.direction ? <input type="hidden" name="direction" value={filters.direction} /> : null}
             {filters.sort === "old" ? <input type="hidden" name="sort" value="old" /> : null}
@@ -181,6 +186,7 @@ export default async function AdminRequestsPage({ searchParams }: Props) {
                     </span>
                     <span className="mt-2 flex flex-wrap items-center gap-1.5">
                       <StatusBadge status={item.status} />
+                      {item.reviewReasons.length > 0 && !item.reviewCompletedAt && <span className="ml-1 rounded-full bg-amber-100 px-2 py-1 text-xs font-medium text-amber-950">На проверке</span>}
                       <span className="rounded-full border border-line-strong px-2 py-0.5 text-[0.75rem] text-ink">{stageLabel(item.stage)}</span>
                       {item.channel !== "site" ? <span className="rounded-full border border-line-strong px-2 py-0.5 text-[0.75rem] text-muted">{channelLabel(item.channel)}</span> : null}
                     </span>
@@ -221,6 +227,7 @@ export default async function AdminRequestsPage({ searchParams }: Props) {
                       <td className="px-5 py-3.5">{item.serviceTitle}</td>
                       <td className="px-4 py-3.5">
                         <StatusBadge status={item.status} />
+                        {item.reviewReasons.length > 0 && !item.reviewCompletedAt && <span className="ml-1 rounded-full bg-amber-100 px-2 py-1 text-xs font-medium text-amber-950">На проверке</span>}
                         <span className="mt-1 block text-xs text-muted">{stageLabel(item.stage)}</span>
                       </td>
                       <td className="px-5 py-3.5 text-right">

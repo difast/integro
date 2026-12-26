@@ -118,3 +118,37 @@ test("карточка заявки показывает поисковый ис
     await db.end();
   }
 });
+
+test("заявка с одним телефоном в описании сохраняется на проверку без уведомления", async ({ page }) => {
+  const db = new Client({ connectionString: databaseUrl });
+  await db.connect();
+  const name = `Проверка антиспама ${Date.now()}`;
+  try {
+    await page.goto("/kontakty");
+    const main = page.getByRole("main");
+    await main.getByLabel("Как к вам обращаться").fill(name);
+    await main.getByLabel("Телефон").fill("+7 900 555-52-39");
+    await main.getByLabel("Опишите задачу").fill("+79005555239");
+    await main.getByRole("checkbox").check();
+    await page.waitForTimeout(3_100);
+    await main.getByRole("button", { name: "Отправить заявку", exact: true }).click();
+    await expect(main.getByText(/Заявка отправлена/)).toBeVisible();
+    const { rows: [stored] } = await db.query("SELECT id, review_reasons FROM requests WHERE name=$1", [name]);
+    expect(stored.review_reasons).toEqual(["contact_only"]);
+    expect((await db.query("SELECT id FROM notifications WHERE dedupe_key=$1", [`request:${stored.id}`])).rowCount).toBe(0);
+    await page.goto("/admin/vhod");
+    await page.getByLabel("Логин").fill(E2E_ADMIN_LOGIN);
+    await page.getByLabel("Пароль").fill(E2E_ADMIN_PASSWORD);
+    await page.getByRole("button", { name: "Войти" }).click();
+    await page.waitForURL(/\/admin$/);
+    await page.getByRole("link", { name: "На проверке", exact: true }).click();
+    await expect(page).toHaveURL(/review=1/);
+    await page.getByRole("link", { name: new RegExp(name) }).first().click();
+    await expect(page.getByText("В описании только контактные данные")).toBeVisible();
+    await page.getByRole("button", { name: "Отметить проверенной" }).click();
+    await expect(page.getByRole("heading", { name: "Заявка проверена" })).toBeVisible();
+  } finally {
+    await db.query("DELETE FROM requests WHERE name=$1", [name]);
+    await db.end();
+  }
+});

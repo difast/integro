@@ -5,7 +5,7 @@ import { company } from "@/config/company";
 import { currentServiceUrl } from "@/config/legacy-service-urls";
 import { sitePrivacyRevisionDate } from "@/config/legal";
 import { services } from "@/config/services";
-import { getClientIp } from "@/lib/client-ip";
+import { getPublicClientIp } from "@/lib/client-ip";
 import { describeDbError, isDatabaseConfigured } from "@/lib/db";
 import { isMailConfigured, sendMail } from "@/lib/mail";
 import { isRateLimited } from "@/lib/rate-limit";
@@ -89,16 +89,17 @@ export async function submitRequest(_prev: RequestFormState, formData: FormData)
 
   const captchaToken = formData.get("smartCaptchaToken");
   const captchaMode = smartCaptchaConfig().mode;
-  const ip = await getClientIp();
-  // Общий VPN-адрес может принадлежать нескольким клиентам. Больший лимит
-  // выделяется только попыткам, которые всё равно проходят проверку токена.
-  const usesCaptcha = captchaMode === "enabled" && typeof captchaToken === "string" && captchaToken.length > 0 && captchaToken.length <= 8192;
-  if (usesCaptcha ? isRateLimited(`request:captcha:${ip}`, 30) : isRateLimited(ip)) {
-    return {
-      status: "error",
-      message: "Слишком много заявок за короткое время. Попробуйте позже.",
-      values,
-    };
+  try {
+    const ip = await getPublicClientIp();
+    const usesCaptcha = captchaMode === "enabled" && typeof captchaToken === "string" && captchaToken.length > 0 && captchaToken.length <= 8192;
+    const limit = usesCaptcha ? 30 : 5;
+    if (await isRateLimited("request:all", 180, 300) ||
+        (!usesCaptcha && await isRateLimited("request:all:other", 30, 300)) ||
+        (ip && await isRateLimited(`request:${usesCaptcha ? "captcha" : "other"}:${ip}`, limit))) {
+      return { status: "error", message: "Слишком много заявок за короткое время. Попробуйте позже.", values };
+    }
+  } catch {
+    return { status: "error", message: SUBMIT_ERROR, values };
   }
 
   const captcha = await verifyRequestCaptcha(captchaToken);
@@ -116,10 +117,12 @@ export async function submitRequest(_prev: RequestFormState, formData: FormData)
   const context = describeRequestContext(page);
   let requestId: string | null = null;
   let isNew = true;
+  let review = false;
   if (databaseEnabled) {
     try {
       const input = {
         submissionKey,
+        screenPublic: true,
         name: values.name,
         phone: values.phone,
         email: values.email,
@@ -134,6 +137,7 @@ export async function submitRequest(_prev: RequestFormState, formData: FormData)
       const saved = await createRequest(input);
       requestId = saved.id;
       isNew = saved.created;
+      review = Boolean(saved.review);
     } catch (error) {
       // В журнал — только код и текст ошибки, без данных заявки.
       console.error("[request-form] failed to save request:", describeDbError(error));
@@ -144,7 +148,7 @@ export async function submitRequest(_prev: RequestFormState, formData: FormData)
       const id = requestId;
       await markOk("site", "create_request");
       await recordRequestCreated(id, "site");
-      await notify({
+      if (!review) await notify({
         type: "request_site",
         channel: "site",
         title: `Новая заявка с сайта: ${serviceTitle}`,
@@ -152,11 +156,11 @@ export async function submitRequest(_prev: RequestFormState, formData: FormData)
         link: `/admin/zayavki/${id}`,
         dedupeKey: `request:${id}`,
       });
-      after(() => deliverPendingNotifications());
+      if (!review) after(() => deliverPendingNotifications());
     }
   }
 
-  if (mailEnabled && isNew) {
+  if (mailEnabled && isNew && !review) {
     const adminLink = requestId ? absoluteUrl(`/admin/zayavki/${requestId}`) : null;
     const text = [
       `Новая заявка с сайта ${company.legalName}`,

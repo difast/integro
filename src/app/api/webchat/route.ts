@@ -1,4 +1,4 @@
-import { getClientIp } from "@/lib/client-ip";
+import { getPublicClientIp } from "@/lib/client-ip";
 import { describeDbError } from "@/lib/db";
 import { isRateLimited } from "@/lib/rate-limit";
 import { isGigaChatConfigured } from "@/lib/webchat/gigachat";
@@ -14,14 +14,17 @@ const ID_RE = /^\d{1,18}$/;
  * ?after=<id>&since=<время> — новые сообщения; ?before=<id> — более ранние; без параметров — последние.
  */
 export async function GET(request: Request) {
-  // Открытый виджет опрашивает сервер раз в несколько секунд; лимит отсекает только злоупотребления.
-  if (isRateLimited(`webchat:poll:${await getClientIp()}`, 2000)) return json({ error: "rate_limited" }, 429, { "Retry-After": "60" });
   const url = new URL(request.url);
   const after = url.searchParams.get("after");
   const before = url.searchParams.get("before");
   const sinceRaw = url.searchParams.get("since");
   const since = sinceRaw && !Number.isNaN(Date.parse(sinceRaw)) ? new Date(sinceRaw).toISOString() : null;
   try {
+    const ip = await getPublicClientIp();
+    if (await isRateLimited("webchat:all:poll", 12000, 60) ||
+        (ip && await isRateLimited(`webchat:poll:${ip}`, 2000))) {
+      return json({ error: "rate_limited" }, 429, { "Retry-After": "60" });
+    }
     const session = await findSession(await readSessionToken());
     const automated = isGigaChatConfigured();
     if (!session) return json({ dialog: false, automated });

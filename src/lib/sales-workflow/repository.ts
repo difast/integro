@@ -97,6 +97,7 @@ export async function syncNewSalesDeals() {
   const calendar = await getSalesCalendar();
   if (!calendar) return;
   const pending = await query<{ id: string }>(`SELECT r.id FROM requests r WHERE r.created_at >= $1 AND r.stage='request'
+    AND (coalesce(cardinality(r.review_reasons),0)=0 OR r.review_completed_at IS NOT NULL)
     AND NOT EXISTS (SELECT 1 FROM sales_deals d WHERE d.request_id=r.id) ORDER BY r.created_at LIMIT 25`, [calendar.enabledAt]);
   for (const { id } of pending) {
     await withTransaction(async db => {

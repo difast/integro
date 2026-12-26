@@ -6,6 +6,7 @@ import { recordChanges } from "./history";
 import type { Attribution } from "./attribution";
 import type { PaymentStatus, RequestChannel, RequestStage } from "./funnel";
 import { buildWhere, PAGE_SIZE, searchDigits, type RequestFilters } from "./filters";
+import { hasContactOnlyDescription, type ReviewReason } from "./screening";
 import type { RequestStatus } from "./statuses";
 
 export type RequestRecord = {
@@ -40,9 +41,11 @@ export type RequestRecord = {
   paidAt: string | null;
   /** Направление плана продаж (sales_directions.id); null — не классифицирована. */
   directionId: string | null;
+  reviewReasons: ReviewReason[];
+  reviewCompletedAt: Date | null;
 };
 
-export type RequestListItem = Pick<RequestRecord, "id" | "createdAt" | "name" | "phone" | "email" | "serviceTitle" | "status" | "channel" | "stage" | "assignee">;
+export type RequestListItem = Pick<RequestRecord, "id" | "createdAt" | "name" | "phone" | "email" | "serviceTitle" | "status" | "channel" | "stage" | "assignee" | "reviewReasons" | "reviewCompletedAt">;
 
 type Row = {
   id: string;
@@ -75,11 +78,13 @@ type Row = {
   paid_amount: string | null;
   paid_at: string | null;
   direction_id: string | null;
+  review_reasons: ReviewReason[] | null;
+  review_completed_at: Date | null;
 };
 
 const FULL_COLUMNS = `id, created_at, updated_at, name, phone, email, service, service_title, message, status, notes, source_page, context, consent_revision, channel, chat_client_id,
   source_note, attribution, stage, stage_changed_at, loss_reason_id, loss_comment, assignee, deal_amount, currency,
-  to_char(contract_date, 'YYYY-MM-DD') AS contract_date, payment_status, paid_amount, to_char(paid_at, 'YYYY-MM-DD') AS paid_at, direction_id`;
+  to_char(contract_date, 'YYYY-MM-DD') AS contract_date, payment_status, paid_amount, to_char(paid_at, 'YYYY-MM-DD') AS paid_at, direction_id, review_reasons, review_completed_at`;
 
 function toRecord(row: Row): RequestRecord {
   return {
@@ -115,6 +120,8 @@ function toRecord(row: Row): RequestRecord {
     paidAmount: row.paid_amount,
     paidAt: row.paid_at,
     directionId: row.direction_id,
+    reviewReasons: row.review_reasons ?? [],
+    reviewCompletedAt: row.review_completed_at,
   };
 }
 
@@ -140,22 +147,57 @@ export type NewRequest = {
   chatClientId?: string | null;
   attribution?: Attribution | null;
   sourceNote?: string | null;
+  screenPublic?: boolean;
 };
 
 type Executor = Pick<PoolClient, "query">;
+
+async function reviewReasons(input: NewRequest, db: Executor): Promise<ReviewReason[]> {
+  const phone = searchDigits(input.phone);
+  const email = input.email.trim().toLowerCase();
+  const reasons: ReviewReason[] = [];
+  if (hasContactOnlyDescription(input.message)) reasons.push("contact_only");
+  // Одинаковый порядок блокировок сериализует заявки по каждому контакту без блокировки всей таблицы.
+  const keys = [phone && `phone:${phone}`, email && `email:${email}`].filter(Boolean).sort();
+  for (const key of keys) await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 125481))", [key]);
+  const { rows: [recent] } = await db.query<{ phone: boolean; email: boolean }>(
+    `SELECT
+       EXISTS (SELECT 1 FROM requests WHERE $1<>'' AND phone_digits=$1 AND phone_digits<>''
+         AND created_at >= now()-interval '24 hours' AND submission_key<>$3) AS phone,
+       EXISTS (SELECT 1 FROM requests WHERE $2<>'' AND lower(trim(email))=$2 AND email<>''
+         AND created_at >= now()-interval '24 hours' AND submission_key<>$3) AS email`,
+    [phone,email,input.submissionKey],
+  );
+  if (recent?.phone) reasons.push("repeat_phone");
+  if (recent?.email) reasons.push("repeat_email");
+  return reasons;
+}
+
+export async function confirmRequestReview(id: string): Promise<void> {
+  await withTransaction(async db => {
+    const result = await db.query(
+      `UPDATE requests SET review_completed_at=now() WHERE id=$1 AND review_completed_at IS NULL
+       AND cardinality(review_reasons)>0 RETURNING id`, [id],
+    );
+    if (result.rowCount) await recordChanges(db, id, [{ field: "spam_review", oldValue: null, newValue: "confirmed" }]);
+  });
+}
 
 /**
  * Сохраняет заявку. Повторная отправка с тем же ключом (двойное нажатие, повтор
  * запроса) не создаёт дубликат: возвращается { created: false } и id существующей записи.
  */
-export async function createRequest(input: NewRequest, db?: Executor): Promise<{ id: string; created: boolean }> {
+export async function createRequest(input: NewRequest, db?: Executor): Promise<{ id: string; created: boolean; review?: boolean }> {
+  if (input.screenPublic && !db) return withTransaction(client => createRequest(input, client));
+  const reasons = input.screenPublic && db ? await reviewReasons(input, db) : [];
+
   const run = async <T extends { id: string }>(sql: string, params: unknown[]): Promise<T[]> =>
     db ? (await db.query<T>(sql, params)).rows : query<T>(sql, params);
   const inserted = await run<{ id: string }>(
     // Направление плана продаж — по услуге, которую выбрал клиент (sales_directions.service_slugs); без услуги — не задано.
-    `INSERT INTO requests (submission_key, name, phone, phone_digits, email, service, service_title, message, source_page, consent_revision, context, channel, chat_client_id, attribution, source_note, stage_changed_at, direction_id)
+    `INSERT INTO requests (submission_key, name, phone, phone_digits, email, service, service_title, message, source_page, consent_revision, context, channel, chat_client_id, attribution, source_note, stage_changed_at, direction_id, review_reasons)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, now(),
-       (SELECT d.id FROM sales_directions d WHERE $6 <> '' AND $6 = ANY (d.service_slugs) ORDER BY d.sort LIMIT 1))
+       (SELECT d.id FROM sales_directions d WHERE $6 <> '' AND $6 = ANY (d.service_slugs) ORDER BY d.sort LIMIT 1), $16)
      ON CONFLICT (submission_key) DO NOTHING
      RETURNING id`,
     [
@@ -174,13 +216,14 @@ export async function createRequest(input: NewRequest, db?: Executor): Promise<{
       input.chatClientId ?? null,
       input.attribution ? JSON.stringify(input.attribution) : null,
       input.sourceNote ?? null,
+      reasons,
     ],
   );
-  if (inserted[0]) return { id: inserted[0].id, created: true };
+  if (inserted[0]) return { id: inserted[0].id, created: true, ...(input.screenPublic ? { review: reasons.length > 0 } : {}) };
 
-  const existing = await run<{ id: string }>("SELECT id FROM requests WHERE submission_key = $1", [input.submissionKey]);
+  const existing = await run<{ id: string; review: boolean }>("SELECT id, coalesce(cardinality(review_reasons),0)>0 AS review FROM requests WHERE submission_key = $1", [input.submissionKey]);
   if (!existing[0]) throw new Error("request insert conflict without existing row");
-  return { id: existing[0].id, created: false };
+  return { id: existing[0].id, created: false, ...(input.screenPublic ? { review: existing[0].review } : {}) };
 }
 
 export async function listRequests(

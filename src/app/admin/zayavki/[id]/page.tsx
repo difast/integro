@@ -1,3 +1,5 @@
+import { confirmRequestReviewAction } from "../../actions";
+import { reviewLabels } from "@/lib/requests/screening";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import Link from "next/link";
@@ -27,6 +29,7 @@ type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<str
 const fieldNames: Record<string, string> = {
   created: "Создана",
   status: "Статус",
+  spam_review: "Проверка заявки",
   stage: "Этап",
   loss_reason: "Причина потери",
   assignee: "Ответственный",
@@ -44,6 +47,7 @@ const actorNames: Record<string, string> = { admin: "сотрудник", system
 
 function historyValue(field: string, value: string | null, reasons: LossReason[], directions: SalesDirection[] = []): string {
   if (value === null || value === "") return "—";
+  if (field === "spam_review" && value === "confirmed") return "Проверено менеджером";
   if (field === "status") return statusLabel(value);
   if (field === "stage") return stageLabel(value);
   if (field === "channel" || field === "created") return channelLabel(value);
@@ -142,6 +146,13 @@ export default async function AdminRequestPage({ params, searchParams }: Props) 
           </div>
         ) : null}
       </header>
+      {request.reviewReasons.length > 0 && <section className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-950" aria-labelledby="review-title">
+        <h2 id="review-title" className="font-semibold">{request.reviewCompletedAt ? "Заявка проверена" : "Заявка на проверке"}</h2>
+        <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">{request.reviewReasons.map(reason => <li key={reason}>{reviewLabels[reason]}</li>)}</ul>
+        {!request.reviewCompletedAt && <form className="mt-3" action={confirmRequestReviewAction.bind(null, request.id)}>
+          <button type="submit" className="min-h-10 rounded-lg border border-amber-800 px-3 text-sm font-medium">Отметить проверенной</button>
+        </form>}
+      </section>}
       {created ? (
         <p role="status" className="mt-4 rounded-[var(--radius-control)] border-l-[3px] border-dark bg-white px-4 py-3 text-ink">
           Заявка создана.

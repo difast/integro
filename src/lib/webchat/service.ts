@@ -67,7 +67,7 @@ const VISIBLE = "(m.direction = 'in' OR (m.direction = 'out' AND m.status = 'sen
 
 export type PostResult =
   | { ok: true; message: VisitorMessage; duplicate: boolean; token: string | null; reply?: VisitorMessage; canSubmit?: boolean }
-  | { ok: false; reason: "consent" | "conflict" };
+  | { ok: false; reason: "consent" | "conflict" | "rate_limited" };
 
 export class WebLeadCaptchaError extends Error {
   constructor(readonly reason: "captcha_required" | "captcha_unavailable") {
@@ -87,10 +87,12 @@ export async function postVisitorMessage(input: {
   consentRevision: string;
   source: string | null;
   captchaToken?: string;
+  allowNewDialog?: () => Promise<boolean>;
 }): Promise<PostResult> {
   const session = await findSession(input.token);
   if (!session && !input.consent) return { ok: false, reason: "consent" };
   if (!isUuid(input.key)) return { ok: false, reason: "conflict" };
+  if (!session && input.allowNewDialog && !(await input.allowNewDialog())) return { ok: false, reason: "rate_limited" };
   const automated = isGigaChatConfigured();
 
   const leadInput = readLeadMessage(input.text);
@@ -177,6 +179,7 @@ export async function postVisitorMessage(input: {
         const service = services.find(({ slug }) => slug === draft.service);
         const saved = await createRequest({
           submissionKey: input.key,
+          screenPublic: true,
           name: draft.name || "Посетитель сайта",
           phone: draft.phone,
           email: draft.email,
@@ -193,12 +196,12 @@ export async function postVisitorMessage(input: {
         replyText = `Заявка № ${number} отправлена. Менеджер свяжется с вами по указанному контакту.`;
         if (saved.created) {
           await db.query("INSERT INTO request_history (request_id, field, new_value, actor) VALUES ($1, 'created', 'web', 'bot')", [saved.id]);
-          await db.query("UPDATE chat_clients SET qualified_at = coalesce(qualified_at, now()) WHERE id = $1", [clientId]);
-          await notify({
+          if (!saved.review) await db.query("UPDATE chat_clients SET qualified_at = coalesce(qualified_at, now()) WHERE id = $1", [clientId]);
+          if (!saved.review) await notify({
             type: "request_bot", channel: "web", title: `Новая заявка № ${number} · Веб-чат`,
             body: service?.title ?? "Заявка из чата на сайте", link: `/admin/zayavki/${saved.id}`, dedupeKey: `request:${saved.id}`,
           }, db);
-          needsNotify = true;
+          needsNotify = !saved.review;
         }
       }
       await db.query("UPDATE chat_clients SET flow_state = $2 WHERE id = $1",

@@ -15,7 +15,7 @@ import { CURRENCIES, isPaymentStatus, isRequestChannel, isRequestStage, manualCh
 import { listDirections } from "@/lib/sales-plan/repository";
 import { recordRequestCreated } from "@/lib/requests/history";
 import { parseDate, parseMoney } from "@/lib/requests/parse";
-import { createRequest, deleteRequest, isUuid, listLossReasons, SalesWorkflowManagedError, saveLossReason, updateRequestWork } from "@/lib/requests/repository";
+import { confirmRequestReview, createRequest, deleteRequest, isUuid, listLossReasons, SalesWorkflowManagedError, saveLossReason, updateRequestWork } from "@/lib/requests/repository";
 import { isRequestStatus, NOTES_MAX_LENGTH } from "@/lib/requests/statuses";
 
 export type ActionState = { status: "idle" | "success" | "error"; message?: string };
@@ -247,4 +247,13 @@ export async function removeRequest(_prev: ActionState, formData: FormData): Pro
     return { status: "error", message: GENERIC_ERROR };
   }
   redirect("/admin?deleted=1");
+}
+
+
+export async function confirmRequestReviewAction(id: string): Promise<void> {
+  await requireAdmin();
+  if (!isUuid(id)) return;
+  await confirmRequestReview(id);
+  revalidatePath("/admin");
+  revalidatePath(`/admin/zayavki/${id}`);
 }

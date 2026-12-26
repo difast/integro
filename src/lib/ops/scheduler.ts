@@ -7,6 +7,7 @@ import { deliverPendingNotifications } from "@/lib/notifications/delivery";
 import { syncNewSalesDeals } from "@/lib/sales-workflow/repository";
 import { enqueueSalesOverdue } from "@/lib/sales-workflow/overview";
 import { enqueueTaxReminders } from "@/lib/tax-calendar/reminders";
+import { purgePublicLimits } from "@/lib/rate-limit";
 import { runHealthChecks } from "./health";
 import { runRetention } from "./retention";
 
@@ -25,6 +26,7 @@ export async function maintenanceTick(now = Date.now()): Promise<void> {
   ticking = true;
   try {
     const tasks: [string, () => Promise<unknown>][] = [
+      ["public_limits", () => purgePublicLimits()],
       ["sales_deals", () => syncNewSalesDeals()],
       ["sales_overdue", () => enqueueSalesOverdue()],
       ["weekly_digest", () => enqueueWeeklyDigest(new Date(now))],

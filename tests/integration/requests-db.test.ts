@@ -87,6 +87,63 @@ suite("requests database", () => {
     expect((await repo.countRequests()).total).toBe(1);
   });
 
+  it("screens public contact-only and repeated requests without dropping them", async () => {
+    const first = await repo.createRequest(sample({ screenPublic:true, message:"+79991234567" }));
+    expect(first.review).toBe(true);
+    const next = await repo.createRequest(sample({ screenPublic:true, phone:"8 (999) 123-45-67", email:" IVAN@example.ru " }));
+    expect(next.review).toBe(true);
+    expect(await repo.getRequest(first.id)).toMatchObject({ reviewReasons:["contact_only"], reviewCompletedAt:null });
+    expect(await repo.getRequest(next.id)).toMatchObject({ reviewReasons:["repeat_phone","repeat_email"] });
+    const filter = { q:"", status:null, sort:"new", page:1, review:true } as const;
+    expect((await repo.listRequests(filter)).items).toHaveLength(2);
+    await repo.confirmRequestReview(next.id);
+    expect((await repo.listRequests(filter)).items.map(row => row.id)).toEqual([first.id]);
+    expect(await repo.getRequest(next.id)).toMatchObject({ reviewReasons:["repeat_phone","repeat_email"] });
+    expect(await repo.getRequest(next.id)).toHaveProperty("reviewCompletedAt", expect.any(Date));
+  });
+
+  it("reads pre-update backups without screening columns", async () => {
+    const saved = await repo.createRequest(sample());
+    await db.query("UPDATE requests SET review_reasons=NULL WHERE id=$1", [saved.id]);
+    expect(await repo.getRequest(saved.id)).toMatchObject({ reviewReasons:[], reviewCompletedAt:null });
+    expect((await repo.listRequests({ q:"", status:null, sort:"new", page:1, review:true })).items).toEqual([]);
+  });
+
+  it("serializes parallel contact matches and accepts a new empty description", async () => {
+    const result = await Promise.all([1,2,3].map(() => repo.createRequest(sample({ screenPublic:true, message:"" }))));
+    expect(result.filter(row => row.review)).toHaveLength(2);
+    const fresh = await repo.createRequest(sample({ screenPublic:true, phone:"+7 900 000-25-31", email:"another@example.test", message:"" }));
+    expect(fresh.review).toBe(false);
+  });
+
+  it("shares rate counters and AI leases across concurrent requests", async () => {
+    const { isRateLimited, withWebChatAiBudget } = await import("@/lib/rate-limit");
+    const scope = randomUUID();
+    expect((await Promise.all(Array.from({ length:10 }, () => isRateLimited(scope, 3)))).filter(blocked => !blocked)).toHaveLength(3);
+    await db.query("UPDATE public_rate_limits SET expires_at=now()-interval '1 second'");
+    expect(await isRateLimited(scope, 3)).toBe(false);
+    let release!: () => void;
+    const gate = new Promise<void>(done => { release=done; });
+    let indexed = 0;
+    let opened!: () => void;
+    const ready = new Promise<void>(done => { opened=done; });
+    const jobs = Array.from({ length:4 }, () => withWebChatAiBudget(async () => {
+      if (++indexed === 4) opened();
+      await gate;
+      return true;
+    }));
+    try {
+      await Promise.race([ready, Promise.all(jobs)]);
+      expect(indexed).toBe(4);
+      expect(await withWebChatAiBudget(async () => true)).toBeUndefined();
+    } finally {
+      release();
+      await Promise.all(jobs);
+    }
+    await expect(withWebChatAiBudget(async () => { throw new Error("provider"); })).rejects.toThrow("provider");
+    expect(await db.query("SELECT 1 FROM webchat_ai_leases")).toEqual([]);
+  });
+
   it("cleans retired service URLs from new submissions and historical records", async () => {
     const { id } = await repo.createRequest(sample({ sourcePage: "/kontakty?usluga=ocenka&utm_source=direct" }));
     const stored = await db.query<{ source_page: string }>("SELECT source_page FROM requests WHERE id = $1", [id]);

@@ -1,5 +1,5 @@
 import { company } from "@/config/company";
-import { getClientIp } from "@/lib/client-ip";
+import { getPublicClientIp } from "@/lib/client-ip";
 import { describeDbError } from "@/lib/db";
 import { markError, markOk } from "@/lib/ops/monitor";
 import { isRateLimited } from "@/lib/rate-limit";
@@ -8,12 +8,39 @@ import { postVisitorMessage, WebLeadCaptchaError, WEBCHAT_MESSAGE_MAX } from "@/
 
 export const dynamic = "force-dynamic";
 
+const MAX_BODY_BYTES = 16 * 1024;
+
+async function readMessageBody(request: Request): Promise<string | null> {
+  if (!request.body || Number(request.headers.get("content-length")) > MAX_BODY_BYTES) return null;
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  let size = 0;
+  let text = "";
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) return text + decoder.decode();
+      size += value.byteLength;
+      if (size > MAX_BODY_BYTES) {
+        await reader.cancel();
+        return null;
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 /** Сообщение посетителя онлайн-чата. Ответ 200 — только после сохранения в базе. */
 export async function POST(request: Request) {
   if (!isAcceptableWrite(request)) return json({ error: "forbidden" }, 403);
   let body: { text?: unknown; key?: unknown; consent?: unknown; source?: unknown; captchaToken?: unknown };
   try {
-    body = await request.json();
+    const raw = await readMessageBody(request);
+    if (raw === null) return json({ error: "too_long" }, 413);
+    body = JSON.parse(raw);
+    if (!body || typeof body !== "object" || Array.isArray(body)) return json({ error: "invalid" }, 400);
   } catch {
     return json({ error: "invalid" }, 400);
   }
@@ -23,13 +50,13 @@ export async function POST(request: Request) {
   if (typeof body.key !== "string") return json({ error: "invalid" }, 400);
   const source = typeof body.source === "string" && /^\/[\w\-./]{0,150}$/.test(body.source) ? body.source : null;
 
-  const ip = await getClientIp();
-  const token = await readSessionToken();
-  // Лимиты (в памяти процесса, окно 14 минут): сообщения с одного адреса и новые диалоги с одного адреса.
-  if (isRateLimited(`webchat:msg:${ip}`, 60)) return json({ error: "rate_limited" }, 429, { "Retry-After": "120" });
-  if (!token && isRateLimited(`webchat:new:${ip}`, 5)) return json({ error: "rate_limited" }, 429, { "Retry-After": "300" });
-
   try {
+    const ip = await getPublicClientIp();
+    const token = await readSessionToken();
+    if (await isRateLimited("webchat:all:messages", 600, 300) ||
+        (ip && await isRateLimited(`webchat:msg:${ip}`, 60))) {
+      return json({ error: "rate_limited" }, 429, { "Retry-After": "120" });
+    }
     const result = await postVisitorMessage({
       token,
       text,
@@ -37,9 +64,14 @@ export async function POST(request: Request) {
       consent: body.consent === true,
       consentRevision: company.legalRevisionDate,
       source,
+      allowNewDialog: async () => !(await isRateLimited("webchat:all:new", 120, 300) ||
+        (ip && await isRateLimited(`webchat:new:${ip}`, 20))),
       captchaToken: typeof body.captchaToken === "string" ? body.captchaToken : undefined,
     });
-    if (!result.ok) return json({ error: result.reason }, result.reason === "consent" ? 400 : 409);
+    if (!result.ok) {
+      if (result.reason === "rate_limited") return json({ error: result.reason }, 429, { "Retry-After": "300" });
+      return json({ error: result.reason }, result.reason === "consent" ? 400 : 409);
+    }
     // Новый диалог — новая cookie; в существующем срок cookie продлевается вместе со сроком сессии в базе.
     const sessionToken = result.token ?? token;
     if (sessionToken) await writeSessionToken(sessionToken);
