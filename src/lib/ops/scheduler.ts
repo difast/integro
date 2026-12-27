@@ -1,7 +1,7 @@
 import "server-only";
 import { runScheduledBackup } from "@/lib/backup/run";
 import { sweepChats } from "@/lib/chat/processor";
-import { describeDbError, isDatabaseConfigured } from "@/lib/db";
+import { describeDbError, isDatabaseConfigured, query } from "@/lib/db";
 import { enqueueWeeklyDigest } from "@/lib/notifications/weekly-digest";
 import { deliverPendingNotifications } from "@/lib/notifications/delivery";
 import { syncNewSalesDeals } from "@/lib/sales-workflow/repository";
@@ -28,6 +28,7 @@ export async function maintenanceTick(now = Date.now()): Promise<void> {
   try {
     const tasks: [string, () => Promise<unknown>][] = [
       ["public_limits", () => purgePublicLimits()],
+      ["admin_email_codes", () => query("DELETE FROM admin_email_challenges WHERE expires_at <= now()")],
       ["sales_deals", () => syncNewSalesDeals()],
       ["sales_overdue", () => enqueueSalesOverdue()],
       ["weekly_digest", () => enqueueWeeklyDigest(new Date(now))],
@@ -44,6 +45,8 @@ export async function maintenanceTick(now = Date.now()): Promise<void> {
     if (now - lastRetention > 24 * 60 * 60_000) {
       lastRetention = now;
       tasks.push(["retention", () => runRetention()]);
+      tasks.push(["expired_admin_sessions", () => query("DELETE FROM admin_sessions WHERE expires_at <= now()")]);
+      tasks.push(["retired_login_attempts", () => query("DELETE FROM admin_login_attempts WHERE attempted_at < now()-interval '1 day'")]);
     }
     for (const [name, task] of tasks) {
       try {

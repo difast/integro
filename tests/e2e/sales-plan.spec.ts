@@ -1,3 +1,4 @@
+import { completeAdminLogin } from "./integrations";
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { Client } from "pg";
@@ -34,7 +35,7 @@ async function login(page: Page) {
   await page.goto("/admin/vhod");
   await page.getByLabel("Логин").fill(E2E_ADMIN_LOGIN);
   await page.getByLabel("Пароль").fill(E2E_ADMIN_PASSWORD);
-  await page.getByRole("button", { name: "Войти" }).click();
+  await completeAdminLogin(page);
   await page.waitForURL(/\/admin$/);
 }
 

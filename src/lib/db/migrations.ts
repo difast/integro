@@ -772,4 +772,23 @@ export const migrations: Migration[] = [
       CREATE TABLE webchat_ai_leases (id uuid PRIMARY KEY, expires_at timestamptz NOT NULL);
     `,
   },
+  {
+    id: "024_admin_email_devices",
+    sql: `
+      ALTER TABLE admin_sessions ALTER COLUMN expires_at DROP NOT NULL;
+      ALTER TABLE admin_sessions
+        ADD COLUMN device_id uuid NOT NULL DEFAULT gen_random_uuid() UNIQUE,
+        ADD COLUMN device_label text,
+        ADD COLUMN last_seen_at timestamptz NOT NULL DEFAULT now();
+      CREATE INDEX admin_sessions_account_idx ON admin_sessions(account, last_seen_at DESC);
+      CREATE TABLE admin_email_challenges (
+        token_hash text PRIMARY KEY,
+        account text NOT NULL CHECK (account IN ('primary','manager')),
+        code_hash text NOT NULL,
+        expires_at timestamptz NOT NULL,
+        attempts integer NOT NULL DEFAULT 0 CHECK (attempts BETWEEN 0 AND 5)
+      );
+      CREATE INDEX admin_email_challenges_expiry_idx ON admin_email_challenges(expires_at);
+    `,
+  },
 ];

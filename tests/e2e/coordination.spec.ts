@@ -1,3 +1,4 @@
+import { completeAdminLogin } from "./integrations";
 import { expect, test } from "@playwright/test";
 import { E2E_ADMIN_LOGIN, E2E_ADMIN_PASSWORD } from "../../playwright.config";
 
@@ -11,7 +12,7 @@ test("Координация: регламент доступен в CRM и чи
 
   await page.getByLabel("Логин").fill(E2E_ADMIN_LOGIN);
   await page.getByLabel("Пароль").fill(E2E_ADMIN_PASSWORD);
-  await page.getByRole("button", { name: "Войти" }).click();
+  await completeAdminLogin(page);
   await page.waitForURL(/\/admin$/);
   await page.getByLabel("Меню CRM").click();
   await page.getByRole("navigation", { name: "Разделы панели" }).getByRole("link", { name: "Координация", exact: true }).click();

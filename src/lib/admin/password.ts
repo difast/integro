@@ -37,6 +37,14 @@ function configuredPassword(account: AdminAccount): string | null {
   return value !== undefined && passwordStatus(value, account.minLength) === "ok" ? value : null;
 }
 
+export function adminEmailFor(id: AdminAccountId): string {
+  return accounts.find(candidate => candidate.id === id)!.login;
+}
+
+export function adminAccountForLogin(login: string): AdminAccountId | "unknown" {
+  return accounts.find(candidate => candidate.login === login.trim().toLowerCase())?.id ?? "unknown";
+}
+
 export function adminAccountEnabled(id: AdminAccountId): boolean {
   const account = accounts.find((candidate) => candidate.id === id);
   return Boolean(account && configuredPassword(account));

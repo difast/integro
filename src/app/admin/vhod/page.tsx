@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AlertCircle } from "lucide-react";
-import { LoginForm } from "@/components/admin/LoginForm";
-import { adminSetupProblems, isAdmin, type AdminSetupProblem } from "@/lib/admin/auth";
+import { LoginCodeForm, LoginForm } from "@/components/admin/LoginForm";
+import { adminSetupProblems, currentLoginChallenge, isAdmin, type AdminSetupProblem } from "@/lib/admin/auth";
 import { ADMIN_PASSWORD_MIN_LENGTH } from "@/lib/admin/password";
 
 export const metadata: Metadata = { title: "Вход" };
@@ -10,12 +10,14 @@ export const metadata: Metadata = { title: "Вход" };
 const problemText: Record<AdminSetupProblem, string> = {
   password_missing: "На сервере не задана переменная окружения ADMIN_PASSWORD.",
   password_too_short: `Пароль в переменной ADMIN_PASSWORD короче ${ADMIN_PASSWORD_MIN_LENGTH} символов.`,
+  smtp_missing: "SMTP не настроен. Без него нельзя отправить код на почту при входе.",
   database_missing: "Не подключена база данных: на сервере не задана переменная DATABASE_URL.",
 };
 
 export default async function LoginPage() {
   if (await isAdmin()) redirect("/admin");
   const problems = adminSetupProblems();
+  const pending = await currentLoginChallenge();
 
   return (
     <div className="container-page mt-10 lg:mt-16">
@@ -39,7 +41,7 @@ export default async function LoginPage() {
           </div>
         ) : (
           <div className="mt-8">
-            <LoginForm />
+            {pending ? <LoginCodeForm /> : <LoginForm />}
           </div>
         )}
       </div>

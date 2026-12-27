@@ -1,3 +1,4 @@
+import { completeAdminLogin, mockCaptchaWidget } from "./integrations";
 import { expect, test } from "@playwright/test";
 import { Client } from "pg";
 import { E2E_ADMIN_LOGIN, E2E_ADMIN_PASSWORD } from "../../playwright.config";
@@ -32,6 +33,7 @@ test.afterAll(async () => {
 });
 
 test.beforeEach(async ({ context }) => {
+  await mockCaptchaWidget(context);
   await context.addInitScript(() => localStorage.setItem("integro-cookie-notice", "accepted-v1"));
 });
 
@@ -74,7 +76,7 @@ test("заявка после перехода по ссылке видна во
   await page.goto("/admin/vhod");
   await page.getByLabel("Логин").fill(E2E_ADMIN_LOGIN);
   await page.getByLabel("Пароль").fill(E2E_ADMIN_PASSWORD);
-  await page.getByRole("button", { name: "Войти" }).click();
+  await completeAdminLogin(page);
   await page.waitForURL(/\/admin$/);
   await page.getByRole("navigation", { name: "Разделы панели" }).getByRole("link", { name: "Маркетинг" }).click();
   await expect(page.getByRole("heading", { name: "Маркетинг", level: 1 })).toBeVisible();
@@ -95,7 +97,7 @@ test("оплата из маркетинга отображается в фин�
   await page.goto("/admin/vhod");
   await page.getByLabel("Логин").fill(E2E_ADMIN_LOGIN);
   await page.getByLabel("Пароль").fill(E2E_ADMIN_PASSWORD);
-  await page.getByRole("button", { name: "Войти" }).click();
+  await completeAdminLogin(page);
   await page.waitForURL(/\/admin$/);
   await page.goto("/admin/marketing?month=2026-05");
 

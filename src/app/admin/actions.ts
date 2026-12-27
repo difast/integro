@@ -2,10 +2,14 @@
 
 import { redirect } from "next/navigation";
 import { describeDbError } from "@/lib/db";
-import { getClientIp } from "@/lib/client-ip";
-import { adminSetupProblems, endSession, getAdminAccount, requireAdmin, startSession } from "@/lib/admin/auth";
-import { verifyAdminCredentials } from "@/lib/admin/password";
-import { clearFailedLogins, deleteAccountSessions, isLoginBlocked, recordFailedLogin } from "@/lib/admin/session-store";
+import { headers } from "next/headers";
+import { getPublicClientIp } from "@/lib/client-ip";
+import { adminSetupProblems, currentAdminSession, currentLoginChallenge, endSession, getAdminAccount, requireAdmin, setAdminSessionCookie, setLoginCodeCookie } from "@/lib/admin/auth";
+import { adminAccountForLogin, adminEmailFor, verifyAdminCredentials } from "@/lib/admin/password";
+import { deleteAccountSessions, deviceLabel, revokeAdminDevice } from "@/lib/admin/session-store";
+import { CODE_TTL_SECONDS, deleteEmailChallenge, newEmailChallenge, verifyEmailChallenge } from "@/lib/admin/email-code";
+import { sendAdminLoginCode } from "@/lib/mail";
+import { isRateLimited } from "@/lib/rate-limit";
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { company } from "@/config/company";
@@ -37,25 +41,67 @@ export async function login(_prev: ActionState, formData: FormData): Promise<Act
     return { status: "error", message: "Введите пароль." };
   }
 
-  const ip = await getClientIp();
   try {
-    if (await isLoginBlocked(ip)) {
-      return { status: "error", message: "Слишком много неудачных попыток. Повторите вход через 15 минут." };
-    }
     const account = verifyAdminCredentials(username, password);
     if (!account) {
-      await recordFailedLogin(ip);
-      // Небольшая задержка дополнительно замедляет перебор.
-      await new Promise((resolve) => setTimeout(resolve, 500));
+      const ip = await getPublicClientIp();
+      const scope = adminAccountForLogin(username);
+      const limited = (ip && await isRateLimited(`admin:password:ip:${ip}`, 10, 900)) ||
+        await isRateLimited(`admin:password:account:${scope}`, 10, 900);
+      if (limited) return { status: "error", message: "Слишком много неудачных попыток. Повторите вход через 15 минут." };
+      await new Promise(resolve => setTimeout(resolve, 500));
       return { status: "error", message: "Неверный логин или пароль." };
     }
-    await clearFailedLogins(ip);
-    await startSession(account);
+    if (await isRateLimited(`admin:email:send:${account}`, 4, 900)) {
+      return { status: "error", message: "Слишком много запросов кода. Используйте последнее письмо или повторите через 15 минут." };
+    }
+    const previous = await currentLoginChallenge();
+    const { token, code } = await newEmailChallenge(account);
+    try {
+      await sendAdminLoginCode(adminEmailFor(account), code);
+    } catch {
+      await deleteEmailChallenge(token).catch(() => {});
+      console.error("[admin] sign-in code delivery failed");
+      return { status: "error", message: "Не удалось отправить код. Повторите позже или обратитесь к администратору." };
+    }
+    if (previous) await deleteEmailChallenge(previous);
+    await setLoginCodeCookie(token, CODE_TTL_SECONDS);
   } catch (error) {
     console.error("[admin] login failed:", describeDbError(error));
-    return { status: "error", message: "Вход временно недоступен: нет связи с базой данных." };
+    return { status: "error", message: "Вход временно недоступен. Повторите позже." };
+  }
+  redirect("/admin/vhod?step=code");
+}
+
+export async function confirmLoginCode(_previous: ActionState, form: FormData): Promise<ActionState> {
+  const code = form.get("code");
+  if (typeof code !== "string" || !/^\d{6}$/.test(code.trim())) return { status:"error", message:"Введите шесть цифр из письма." };
+  const challenge = await currentLoginChallenge();
+  if (!challenge) return { status:"error", message:"Время действия кода истекло. Начните вход заново." };
+  try {
+    const session = await verifyEmailChallenge(challenge, code.trim(), deviceLabel((await headers()).get("user-agent") ?? ""));
+    if (!session) return { status:"error", message:"Код неверный, истёк или исчерпаны попытки. При необходимости начните вход заново." };
+    await setAdminSessionCookie(session.token);
+    await setLoginCodeCookie("", 0);
+  } catch (error) {
+    console.error("[admin] code check failed:", describeDbError(error));
+    return { status:"error", message:"Не удалось проверить код. Повторите позже." };
   }
   redirect("/admin");
+}
+
+export async function cancelLoginCode(): Promise<void> {
+  const challenge = await currentLoginChallenge();
+  if (challenge) await deleteEmailChallenge(challenge).catch(() => {});
+  await setLoginCodeCookie("", 0);
+  redirect("/admin/vhod");
+}
+
+export async function revokeAdminDeviceAction(id: string): Promise<void> {
+  const [account, token] = await Promise.all([getAdminAccount(), currentAdminSession()]);
+  if (!account || !token || !isUuid(id)) return;
+  await revokeAdminDevice(account, id, token);
+  revalidatePath("/admin/ustroystva");
 }
 
 export async function logout(): Promise<void> {

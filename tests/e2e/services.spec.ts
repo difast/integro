@@ -1,3 +1,4 @@
+import { mockCaptchaWidget } from "./integrations";
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import JSZip from "jszip";
@@ -16,6 +17,7 @@ test.afterAll(async () => {
   await db.end();
 });
 test.beforeEach(async ({ context }) => {
+  await mockCaptchaWidget(context);
   await context.addInitScript(() => localStorage.setItem("integro-cookie-notice", "accepted-v1"));
 });
 

@@ -46,7 +46,18 @@ export function isMailConfigured(): boolean {
   return getMailConfig() !== null;
 }
 
-export async function sendMail(message: { subject: string; text: string; replyTo?: string }) {
+export function sendMail(message: { subject: string; text: string; replyTo?: string }) {
+  return deliverMail(message);
+}
+
+export function sendAdminLoginCode(to: string, code: string) {
+  return deliverMail({
+    subject: "Код входа в CRM «Интегро»",
+    text: `Код входа: ${code}. Он действует 10 минут и используется один раз. Если вы не запрашивали код, проигнорируйте письмо.`,
+  }, to);
+}
+
+async function deliverMail(message: { subject: string; text: string; replyTo?: string }, recipient?: string) {
   const config = getMailConfig();
   if (!config) throw new Error("SMTP is not configured");
 
@@ -54,6 +65,7 @@ export async function sendMail(message: { subject: string; text: string; replyTo
     host: config.host,
     port: config.port,
     secure: config.secure,
+    requireTLS: Boolean(recipient && !config.secure),
     auth: { user: config.user, pass: config.password },
     connectionTimeout: 10_000,
     greetingTimeout: 10_000,
@@ -62,7 +74,7 @@ export async function sendMail(message: { subject: string; text: string; replyTo
 
   await transport.sendMail({
     from: config.from,
-    to: config.to,
+    to: recipient ?? config.to,
     subject: message.subject,
     text: message.text,
     replyTo: message.replyTo,

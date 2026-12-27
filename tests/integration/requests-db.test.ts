@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { migrations } from "@/lib/db/migrations";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * Работа с PostgreSQL. Нужна отдельная тестовая база: TEST_DATABASE_URL
@@ -88,11 +88,11 @@ suite("requests database", () => {
   });
 
   it("screens public contact-only and repeated requests without dropping them", async () => {
-    const first = await repo.createRequest(sample({ screenPublic:true, message:"+79991234567" }));
+    const first = await repo.createRequest(sample({ screenPublic:true, message:"+79991234567",fillDurationMs:14_000 }));
     expect(first.review).toBe(true);
     const next = await repo.createRequest(sample({ screenPublic:true, phone:"8 (999) 123-45-67", email:" IVAN@example.ru " }));
     expect(next.review).toBe(true);
-    expect(await repo.getRequest(first.id)).toMatchObject({ reviewReasons:["contact_only"], reviewCompletedAt:null });
+    expect(await repo.getRequest(first.id)).toMatchObject({ reviewReasons:["fast_fill","contact_only"], reviewCompletedAt:null });
     expect(await repo.getRequest(next.id)).toMatchObject({ reviewReasons:["repeat_phone","repeat_email"] });
     const filter = { q:"", status:null, sort:"new", page:1, review:true } as const;
     expect((await repo.listRequests(filter)).items).toHaveLength(2);
@@ -213,8 +213,8 @@ suite("requests database", () => {
   });
 
   it("binds sessions to each account and keeps tokens hashed", async () => {
-    const { token } = await sessions.createSession("primary");
-    const manager = await sessions.createSession("manager");
+    const { token } = await db.withTransaction(client => sessions.createPersistentSession("primary","Chrome · Linux",client));
+    const manager = await db.withTransaction(client => sessions.createPersistentSession("manager","Firefox · Linux",client));
     expect(await sessions.getSessionAccount(token)).toBe("primary");
     expect(await sessions.getSessionAccount(manager.token)).toBe("manager");
     const [stored] = await db.query<{ token_hash: string }>("SELECT token_hash FROM admin_sessions WHERE account = 'primary'");
@@ -230,7 +230,7 @@ suite("requests database", () => {
     expect(await sessions.getSessionAccount(token)).toBeNull();
     expect(await sessions.getSessionAccount(manager.token)).toBe("manager");
 
-    const next = await sessions.createSession("primary");
+    const next = await db.withTransaction(client => sessions.createPersistentSession("primary","Edge · Windows",client));
     await sessions.deleteSession(next.token);
     expect(await sessions.getSessionAccount(next.token)).toBeNull();
 
@@ -238,21 +238,56 @@ suite("requests database", () => {
     expect(await sessions.getSessionAccount(manager.token)).toBeNull();
   });
 
-  it("blocks login after repeated failures per client and globally", async () => {
-    for (let i = 0; i < sessions.MAX_FAILED_PER_CLIENT; i++) {
-      expect(await sessions.isLoginBlocked("10.0.0.1")).toBe(false);
-      await sessions.recordFailedLogin("10.0.0.1");
+  it("alerts once when production captcha is unconfigured", async () => {
+    const { checkCaptchaConfiguration } = await import("@/lib/ops/captcha");
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("SMARTCAPTCHA_SITE_KEY", undefined);
+    vi.stubEnv("SMARTCAPTCHA_SERVER_KEY", undefined);
+    try {
+      await checkCaptchaConfiguration();
+      await checkCaptchaConfiguration();
+      expect(await db.query("SELECT operation FROM system_events WHERE operation='captcha_configuration'")).toHaveLength(1);
+      expect(await db.query("SELECT id FROM notifications WHERE dedupe_key LIKE 'captcha:configuration:%'")).toHaveLength(1);
+    } finally {
+      vi.unstubAllEnvs();
     }
-    expect(await sessions.isLoginBlocked("10.0.0.1")).toBe(true);
-    expect(await sessions.isLoginBlocked("10.0.0.2")).toBe(false);
+  });
 
-    await sessions.clearFailedLogins("10.0.0.1");
-    expect(await sessions.isLoginBlocked("10.0.0.1")).toBe(false);
+  it("uses a one-time email code and revokes only devices from the current account", async () => {
+    const { newEmailChallenge, verifyEmailChallenge } = await import("@/lib/admin/email-code");
+    vi.stubEnv("SMTP_PASSWORD", "test-only-mail-secret");
+    vi.stubEnv("ADMIN_PASSWORD", "fixture-password-primary");
+    vi.stubEnv("ADMIN_MANAGER_PASSWORD", "fixture-password-manager");
+    try {
+      const firstChallenge = await newEmailChallenge("primary");
+      const wrong = firstChallenge.code === "000000" ? "000001" : "000000";
+      expect(await verifyEmailChallenge(firstChallenge.token, wrong, "test")).toBeNull();
+      const results = await Promise.all([1,2].map(() => verifyEmailChallenge(firstChallenge.token, firstChallenge.code, "Firefox")));
+      expect(results.filter(Boolean)).toHaveLength(1);
+      const first = results.find(Boolean)!;
+      const secondChallenge = await newEmailChallenge("primary");
+      const second = (await verifyEmailChallenge(secondChallenge.token, secondChallenge.code, "Chrome"))!;
+      const manager = await db.withTransaction(client => sessions.createPersistentSession("manager", "Safari", client));
+      expect((await db.query("SELECT expires_at FROM admin_sessions")).every(row => row.expires_at === null)).toBe(true);
+      const devices = await sessions.listAdminDevices("primary", first.token);
+      expect(devices.map(device => [device.label, device.current])).toEqual([["Firefox",true],["Chrome",false]]);
+      const [foreign] = await sessions.listAdminDevices("manager", manager.token);
+      await sessions.revokeAdminDevice("primary", foreign!.id, first.token);
+      expect(await sessions.getSessionAccount(manager.token)).toBe("manager");
+      await sessions.revokeAdminDevice("primary", devices.find(device => !device.current)!.id, first.token);
+      expect(await sessions.getSessionAccount(second.token)).toBeNull();
+      expect(await sessions.getSessionAccount(first.token)).toBe("primary");
 
-    for (let i = 0; i < sessions.MAX_FAILED_TOTAL; i++) await sessions.recordFailedLogin(`10.1.0.${i}`);
-    expect(await sessions.isLoginBlocked("10.9.9.9")).toBe(true);
+      const locked = await newEmailChallenge("primary");
+      const invalid = locked.code === "000000" ? "000001" : "000000";
+      for (let i=0; i<5; i++) expect(await verifyEmailChallenge(locked.token, invalid, "test")).toBeNull();
+      expect(await verifyEmailChallenge(locked.token, locked.code, "test")).toBeNull();
 
-    const raw = await db.query<{ client_hash: string }>("SELECT client_hash FROM admin_login_attempts LIMIT 1");
-    expect(raw[0]?.client_hash).not.toContain("10.1.0");
+      const expired = await newEmailChallenge("primary");
+      await db.query("UPDATE admin_email_challenges SET expires_at=now()-interval '1 second' WHERE token_hash=$1", [sessions.hashToken(expired.token)]);
+      expect(await verifyEmailChallenge(expired.token, expired.code, "test")).toBeNull();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

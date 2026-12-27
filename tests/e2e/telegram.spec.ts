@@ -1,3 +1,4 @@
+import { completeAdminLogin } from "./integrations";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { Client } from "pg";
 import { E2E_ADMIN_LOGIN, E2E_ADMIN_PASSWORD, E2E_TG_MOCK, E2E_TG_SECRET, E2E_TG_TOKEN } from "../../playwright.config";
@@ -35,7 +36,7 @@ async function login(page: Page) {
   await page.goto("/admin/vhod");
   await page.getByLabel("Логин").fill(E2E_ADMIN_LOGIN);
   await page.getByLabel("Пароль").fill(E2E_ADMIN_PASSWORD);
-  await page.getByRole("button", { name: "Войти" }).click();
+  await completeAdminLogin(page);
   await page.waitForURL(/\/admin$/);
 }
 

@@ -2,7 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { AlertCircle, Loader2, LogIn } from "lucide-react";
-import { login, type ActionState } from "@/app/admin/actions";
+import { cancelLoginCode, confirmLoginCode, login, type ActionState } from "@/app/admin/actions";
 import { buttonClass } from "@/components/ui/Button";
 
 const initial: ActionState = { status: "idle" };
@@ -60,4 +60,20 @@ export function LoginForm() {
       </button>
     </form>
   );
+}
+
+export function LoginCodeForm() {
+  const [state, action, pending] = useActionState(confirmLoginCode, initial);
+  return <div className="space-y-4">
+    <p className="text-sm text-muted">Код отправлен на почту, указанную как логин. Он действует 10 минут.</p>
+    <form action={action} className="space-y-4">
+      {state.status === "error" && <p role="alert" className="rounded-lg bg-mist p-3 text-sm text-danger">{state.message}</p>}
+      <label htmlFor="login-code" className="block text-sm font-medium">Код из письма</label>
+      <input id="login-code" name="code" inputMode="numeric" autoComplete="one-time-code" required
+        maxLength={6} pattern="[0-9]{6}"
+        className="block min-h-12 w-full rounded-lg border border-line-strong bg-white px-4 text-lg tracking-widest" />
+      <button disabled={pending} className={buttonClass("primary", "w-full")}>{pending ? "Проверяем…" : "Подтвердить вход"}</button>
+    </form>
+    <form action={cancelLoginCode}><button type="submit" className="text-link">Ввести пароль заново</button></form>
+  </div>;
 }

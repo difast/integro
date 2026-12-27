@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { LogOut } from "lucide-react";
+import { LogOut, MonitorSmartphone } from "lucide-react";
 import { AdminMobileNav, AdminNav, AdminSectionName } from "@/components/admin/AdminNav";
+import { SessionHeartbeat } from "@/components/admin/SessionHeartbeat";
 import { NotificationBell } from "@/components/admin/notifications/NotificationBell";
 import { LogoMark } from "@/components/ui/Logo";
 import { isAdmin } from "@/lib/admin/auth";
@@ -30,6 +31,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
 
   return (
     <div className={signedIn ? "crm crm-shell" : "crm"}>
+      {signedIn && <SessionHeartbeat />}
       {signedIn ? (
         <aside className="crm-sidebar hidden lg:flex">
           <CrmBrand />
@@ -47,6 +49,10 @@ export default async function AdminLayout({ children }: { children: ReactNode })
                 </div>
                 <div className="flex shrink-0 items-center gap-2 sm:gap-3">
                   <NotificationBell />
+                  <Link href="/admin/ustroystva" className="crm-icon-button" aria-label="Активные устройства">
+                    <MonitorSmartphone aria-hidden="true" className="h-4 w-4" />
+                    <span className="hidden sm:inline">Устройства</span>
+                  </Link>
                   <form action={logout}>
                     <button type="submit" className="crm-icon-button crm-logout" aria-label="Выйти">
                       <LogOut aria-hidden="true" className="h-4 w-4" />

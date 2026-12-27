@@ -1,3 +1,4 @@
+import { completeAdminLogin, mockCaptchaWidget } from "./integrations";
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { Client } from "pg";
@@ -24,6 +25,7 @@ test.afterAll(async () => {
 });
 
 test.beforeEach(async ({ context }) => {
+  await mockCaptchaWidget(context);
   // Уведомление о cookie закрыто, чтобы не перекрывало кнопки.
   await context.addInitScript(() => localStorage.setItem("integro-cookie-notice", "accepted-v1"));
 });
@@ -48,8 +50,8 @@ async function login(page: Page, password = E2E_ADMIN_PASSWORD, username = E2E_A
   await page.goto("/admin/vhod");
   await page.getByLabel("Логин").fill(username);
   await page.getByLabel("Пароль").fill(password);
-  await page.getByRole("button", { name: "Войти" }).click();
-  if (username === E2E_ADMIN_LOGIN && password === E2E_ADMIN_PASSWORD) await page.waitForURL(/\/admin$/);
+  if (username === E2E_ADMIN_LOGIN && password === E2E_ADMIN_PASSWORD) await completeAdminLogin(page);
+  else await page.getByRole("button", { name: "Войти" }).click();
 }
 
 async function fillRequestForm(page: Page, baseURL: string, name: string) {

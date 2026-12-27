@@ -1,3 +1,7 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { defineConfig } from "@playwright/test";
 
 /**
@@ -19,12 +23,29 @@ export const E2E_TG_TOKEN = "123456789:AAE_e2e-telegram-token-0123456789";
 export const E2E_TG_SECRET = "e2e-telegram-webhook-secret-0123456789abcdef";
 export const E2E_TG_MOCK = "http://127.0.0.1:3204";
 
+if (!process.env.E2E_MAIL_DIRECTORY) {
+  const directory = mkdtempSync(join(tmpdir(), "integro-e2e-mail-"));
+  execFileSync("openssl", [
+    "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=localhost",
+    "-addext", "subjectAltName=DNS:localhost,IP:127.0.0.1",
+    "-keyout", join(directory,"key.pem"), "-out", join(directory,"cert.pem"),
+  ], { stdio:"ignore" });
+  process.env.E2E_MAIL_DIRECTORY = directory;
+}
+const preload = resolve("tests/e2e/integrations-preload.cjs");
+
 const common = {
   ADMIN_PASSWORD: E2E_ADMIN_PASSWORD,
   ADMIN_MANAGER_PASSWORD: E2E_MANAGER_PASSWORD,
-  SMTP_HOST: "",
-  SMTP_USER: "",
-  SMTP_PASSWORD: "",
+  SMTP_HOST: "127.0.0.1",
+  SMTP_PORT: "3205",
+  SMTP_SECURE: "true",
+  NODE_EXTRA_CA_CERTS: join(process.env.E2E_MAIL_DIRECTORY,"cert.pem"),
+  SMTP_USER: "e2e@example.test",
+  SMTP_PASSWORD: "e2e-smtp-password",
+  SMARTCAPTCHA_SITE_KEY: "e2e-captcha-public",
+  SMARTCAPTCHA_SERVER_KEY: "e2e-captcha-secret",
+  NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require=${JSON.stringify(preload)}`.trim(),
   MAIL_TO: "",
   NODE_ENV: "production",
   SITE_URL: "https://intsoftholding.ru",
@@ -37,6 +58,12 @@ export default defineConfig({
   reporter: [["list"]],
   use: { baseURL: "http://localhost:3201", locale: "ru-RU" },
   webServer: [
+    {
+      command: "node tests/e2e/smtp-mock-server.mjs",
+      url: "http://127.0.0.1:3206",
+      env: { E2E_MAIL_DIRECTORY: process.env.E2E_MAIL_DIRECTORY },
+      reuseExistingServer: false,
+    },
     {
       command: "node tests/e2e/max-mock-server.mjs 3203",
       url: `${E2E_MAX_MOCK}/__health`,

@@ -1,3 +1,4 @@
+import { completeAdminLogin, mockCaptchaWidget } from "./integrations";
 import { expect, test } from "@playwright/test";
 import { Client } from "pg";
 import { E2E_ADMIN_LOGIN, E2E_ADMIN_PASSWORD } from "../../playwright.config";
@@ -6,6 +7,7 @@ const databaseUrl = process.env.TEST_DATABASE_URL;
 test.skip(!databaseUrl, "TEST_DATABASE_URL is not set");
 
 test.beforeEach(async ({ context }) => {
+  await mockCaptchaWidget(context);
   await context.addInitScript(() => localStorage.setItem("integro-cookie-notice", "accepted-v1"));
 });
 
@@ -42,7 +44,7 @@ test("контакты: телефон обязателен, описание м
     await page.goto("/admin/vhod");
     await page.getByLabel("Логин").fill(E2E_ADMIN_LOGIN);
     await page.getByLabel("Пароль").fill(E2E_ADMIN_PASSWORD);
-    await page.getByRole("button", { name: "Войти" }).click();
+    await completeAdminLogin(page);
     await page.waitForURL(/\/admin$/);
     await page.goto(`/admin/zayavki/${result.rows[0].id}`);
     await expect(page.getByText("Описание не указано.")).toBeVisible();
@@ -106,7 +108,7 @@ test("карточка заявки показывает поисковый ис
     await page.goto("/admin/vhod");
     await page.getByLabel("Логин").fill(E2E_ADMIN_LOGIN);
     await page.getByLabel("Пароль").fill(E2E_ADMIN_PASSWORD);
-    await page.getByRole("button", { name: "Войти" }).click();
+    await completeAdminLogin(page);
     await page.waitForURL(/\/admin$/);
     await page.goto(`/admin/zayavki/${rows[0].id}`);
     const visit = page.getByRole("region", { name: "Переходы на сайте" });
@@ -134,12 +136,12 @@ test("заявка с одним телефоном в описании сохр
     await main.getByRole("button", { name: "Отправить заявку", exact: true }).click();
     await expect(main.getByText(/Заявка отправлена/)).toBeVisible();
     const { rows: [stored] } = await db.query("SELECT id, review_reasons FROM requests WHERE name=$1", [name]);
-    expect(stored.review_reasons).toEqual(["contact_only"]);
+    expect(stored.review_reasons).toEqual(expect.arrayContaining(["fast_fill","contact_only"]));
     expect((await db.query("SELECT id FROM notifications WHERE dedupe_key=$1", [`request:${stored.id}`])).rowCount).toBe(0);
     await page.goto("/admin/vhod");
     await page.getByLabel("Логин").fill(E2E_ADMIN_LOGIN);
     await page.getByLabel("Пароль").fill(E2E_ADMIN_PASSWORD);
-    await page.getByRole("button", { name: "Войти" }).click();
+    await completeAdminLogin(page);
     await page.waitForURL(/\/admin$/);
     await page.getByRole("link", { name: "На проверке", exact: true }).click();
     await expect(page).toHaveURL(/review=1/);

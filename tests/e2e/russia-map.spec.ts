@@ -1,9 +1,11 @@
+import { mockCaptchaWidget } from "./integrations";
 import { expect, test } from "@playwright/test";
 import { Client } from "pg";
 
 /** Карта субъектов РФ на главной: полнота, интерактивность, анимация, reduced motion, заявка с регионом, телефон. */
 
 test.beforeEach(async ({ context }) => {
+  await mockCaptchaWidget(context);
   await context.addInitScript(() => localStorage.setItem("integro-cookie-notice", "accepted-v1"));
 });
 
