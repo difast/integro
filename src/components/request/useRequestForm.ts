@@ -69,6 +69,7 @@ export function useRequestForm({ idPrefix = "", pageParams, onChallengeVisibilit
     if (pending || captchaAttempt.current) return;
     setCaptchaError("");
     const data = new FormData(event.currentTarget);
+    data.set("filledAt", String(Date.now()));
     const text = (key: string) => String(data.get(key) ?? "").trim();
     const found = validateRequest(
       { name: text("name"), phone: text("phone"), email: text("email"), message: text("message") },
@@ -104,6 +105,7 @@ export function useRequestForm({ idPrefix = "", pageParams, onChallengeVisibilit
     if (state.status === "success") {
       formRef.current?.reset();
       submissionKeyRef.current = newSubmissionKey();
+      startedAtRef.current = Date.now();
     }
     if (state.status !== "idle") statusRef.current?.focus();
   }, [state]);

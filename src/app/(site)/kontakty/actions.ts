@@ -18,7 +18,8 @@ import { recordRequestCreated } from "@/lib/requests/history";
 import { createRequest, isUuid } from "@/lib/requests/repository";
 import { parseAttribution } from "@/lib/requests/attribution";
 import { absoluteUrl } from "@/lib/site";
-import { smartCaptchaConfig, verifyRequestCaptcha } from "@/lib/smartcaptcha";
+import { validateAndMonitorCaptcha } from "@/lib/ops/captcha";
+import { smartCaptchaConfig } from "@/lib/smartcaptcha";
 
 const MIN_FILL_MS = 3_000;
 
@@ -48,13 +49,18 @@ export async function submitRequest(_prev: RequestFormState, formData: FormData)
   // Защита от спама: скрытое поле и минимальное время заполнения формы.
   const honeypot = field(formData, "website", 200);
   const startedAt = Number(field(formData, "startedAt", 20));
-  if (honeypot || !startedAt || Date.now() - startedAt < MIN_FILL_MS) {
+  const receivedAt = Date.now();
+  if (honeypot || !Number.isFinite(startedAt) || startedAt <= 0 || receivedAt - startedAt < MIN_FILL_MS) {
     return {
       status: "error",
       message: "Не удалось отправить заявку. Подождите несколько секунд и попробуйте ещё раз.",
       values,
     };
   }
+
+  const filledAt = Number(field(formData, "filledAt", 20));
+  const fillDurationMs = Number.isFinite(filledAt) && filledAt >= startedAt && filledAt <= receivedAt
+    ? filledAt - startedAt : receivedAt - startedAt;
 
   // Те же правила, что и в браузере (src/lib/request-form.ts), — сервер проверяет всё повторно.
   const fieldErrors: RequestFormState["fieldErrors"] = validateRequest(values, formData.get("consent") === "on");
@@ -102,7 +108,7 @@ export async function submitRequest(_prev: RequestFormState, formData: FormData)
     return { status: "error", message: SUBMIT_ERROR, values };
   }
 
-  const captcha = await verifyRequestCaptcha(captchaToken);
+  const captcha = await validateAndMonitorCaptcha(captchaToken);
   if (captcha !== "ok") {
     return {
       status: "error",
@@ -123,6 +129,7 @@ export async function submitRequest(_prev: RequestFormState, formData: FormData)
       const input = {
         submissionKey,
         screenPublic: true,
+        fillDurationMs,
         name: values.name,
         phone: values.phone,
         email: values.email,

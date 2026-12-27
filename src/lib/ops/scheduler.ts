@@ -8,6 +8,7 @@ import { syncNewSalesDeals } from "@/lib/sales-workflow/repository";
 import { enqueueSalesOverdue } from "@/lib/sales-workflow/overview";
 import { enqueueTaxReminders } from "@/lib/tax-calendar/reminders";
 import { purgePublicLimits } from "@/lib/rate-limit";
+import { checkCaptchaConfiguration } from "./captcha";
 import { runHealthChecks } from "./health";
 import { runRetention } from "./retention";
 
@@ -38,6 +39,7 @@ export async function maintenanceTick(now = Date.now()): Promise<void> {
     if (now - lastHealth > 30 * 60_000) {
       lastHealth = now;
       tasks.push(["health", () => runHealthChecks()]);
+      tasks.push(["captcha_configuration", () => checkCaptchaConfiguration()]);
     }
     if (now - lastRetention > 24 * 60 * 60_000) {
       lastRetention = now;

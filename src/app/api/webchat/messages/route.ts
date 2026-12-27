@@ -1,6 +1,7 @@
 import { company } from "@/config/company";
 import { getPublicClientIp } from "@/lib/client-ip";
 import { describeDbError } from "@/lib/db";
+import { monitorCaptchaResult } from "@/lib/ops/captcha";
 import { markError, markOk } from "@/lib/ops/monitor";
 import { isRateLimited } from "@/lib/rate-limit";
 import { isAcceptableWrite, json, readSessionToken, writeSessionToken } from "@/lib/webchat/http";
@@ -79,6 +80,7 @@ export async function POST(request: Request) {
     return json({ message: result.message, duplicate: result.duplicate, reply: result.reply, canSubmit: result.canSubmit });
   } catch (error) {
     if (error instanceof WebLeadCaptchaError) {
+      await monitorCaptchaResult(error.reason === "captcha_required" ? "invalid" : "unavailable");
       return json({ error: error.reason }, error.reason === "captcha_required" ? 422 : 503);
     }
     const text = describeDbError(error);

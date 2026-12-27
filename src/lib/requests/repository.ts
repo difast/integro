@@ -148,6 +148,7 @@ export type NewRequest = {
   attribution?: Attribution | null;
   sourceNote?: string | null;
   screenPublic?: boolean;
+  fillDurationMs?: number;
 };
 
 type Executor = Pick<PoolClient, "query">;
@@ -156,6 +157,7 @@ async function reviewReasons(input: NewRequest, db: Executor): Promise<ReviewRea
   const phone = searchDigits(input.phone);
   const email = input.email.trim().toLowerCase();
   const reasons: ReviewReason[] = [];
+  if (input.fillDurationMs !== undefined && input.fillDurationMs >= 0 && input.fillDurationMs < 20_000) reasons.push("fast_fill");
   if (hasContactOnlyDescription(input.message)) reasons.push("contact_only");
   // Одинаковый порядок блокировок сериализует заявки по каждому контакту без блокировки всей таблицы.
   const keys = [phone && `phone:${phone}`, email && `email:${email}`].filter(Boolean).sort();

@@ -7,7 +7,7 @@ export function smartCaptchaConfig(): CaptchaConfig {
   const siteKey = process.env.SMARTCAPTCHA_SITE_KEY?.trim();
   const secret = process.env.SMARTCAPTCHA_SERVER_KEY?.trim();
   if (siteKey && secret) return { mode: "enabled", siteKey, secret } as const;
-  return { mode: siteKey || secret ? "incomplete" : "disabled" } as const;
+  return { mode: siteKey || secret || process.env.NODE_ENV === "production" ? "incomplete" : "disabled" } as const;
 }
 
 export async function verifyRequestCaptcha(value: FormDataEntryValue | null): Promise<"ok" | "invalid" | "unavailable"> {

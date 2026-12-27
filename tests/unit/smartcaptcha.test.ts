@@ -57,4 +57,12 @@ describe("SmartCaptcha формы заявки", () => {
     expect(await verifyRequestCaptcha(null)).toBe("ok");
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+  it("отключает отправку в production без обоих ключей", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("SMARTCAPTCHA_SITE_KEY", undefined);
+    vi.stubEnv("SMARTCAPTCHA_SERVER_KEY", undefined);
+    expect(GET().status).toBe(503);
+    expect(await verifyRequestCaptcha(null)).toBe("unavailable");
+  });
+
 });
