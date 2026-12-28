@@ -1,5 +1,6 @@
 "use client";
 
+import { MailingConsentField } from "@/components/request/MailingConsentField";
 import Link from "next/link";
 import { AlertCircle, ArrowRight, CheckCircle2, ChevronDown, Loader2 } from "lucide-react";
 import { limits } from "@/lib/request-form";
@@ -191,7 +192,6 @@ export function RequestForm({
           третьих лиц — они не нужны для предварительного анализа задачи.
         </p>
 
-        {/* Согласие оформлено отдельно: одно поле, без предварительной отметки и без иных подтверждений. */}
         <div className="border-t border-line pt-6">
           <div className="flex gap-3">
             <input
@@ -224,6 +224,7 @@ export function RequestForm({
             </div>
           </details>
 
+          <MailingConsentField id="mailing-consent" checked={values.mailingConsent} />
           <p className="mt-5 text-[0.8125rem] leading-relaxed text-muted">
             Порядок обработки персональных данных описан в{" "}
             <Link href={legalDocuments.policy.href} className="text-link" target="_blank">

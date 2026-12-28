@@ -2,6 +2,7 @@ import "server-only";
 import { currentServiceUrl } from "@/config/legacy-service-urls";
 import type { PoolClient } from "pg";
 import { query, withTransaction } from "@/lib/db";
+import { recordMailingOptIn } from "@/lib/mailing/repository";
 import { recordChanges } from "./history";
 import type { Attribution } from "./attribution";
 import type { PaymentStatus, RequestChannel, RequestStage } from "./funnel";
@@ -149,6 +150,7 @@ export type NewRequest = {
   sourceNote?: string | null;
   screenPublic?: boolean;
   fillDurationMs?: number;
+  mailingConsent?: boolean;
 };
 
 type Executor = Pick<PoolClient, "query">;
@@ -221,7 +223,12 @@ export async function createRequest(input: NewRequest, db?: Executor): Promise<{
       reasons,
     ],
   );
-  if (inserted[0]) return { id: inserted[0].id, created: true, ...(input.screenPublic ? { review: reasons.length > 0 } : {}) };
+  if (inserted[0]) {
+    if (db && input.screenPublic && input.mailingConsent && (input.channel ?? "site") === "site" && input.email) {
+      await recordMailingOptIn(db, inserted[0].id, input.email);
+    }
+    return { id: inserted[0].id, created: true, ...(input.screenPublic ? { review: reasons.length > 0 } : {}) };
+  }
 
   const existing = await run<{ id: string; review: boolean }>("SELECT id, coalesce(cardinality(review_reasons),0)>0 AS review FROM requests WHERE submission_key = $1", [input.submissionKey]);
   if (!existing[0]) throw new Error("request insert conflict without existing row");

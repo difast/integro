@@ -19,6 +19,9 @@ export const BACKUP_TABLES = [
   "sales_directions",
   "chat_clients",
   "requests",
+  "mailing_subscriptions",
+  "mailing_campaigns",
+  "mailing_recipients",
   "request_history",
   "sales_deals",
   "sales_tasks",
@@ -186,6 +189,9 @@ export async function restoreTables(client: ClientBase, gz: Buffer): Promise<Res
       if (batch.length >= 500) await flush();
     }
     await flush();
+    // После восстановления состояние SMTP в момент копирования неизвестно. Повторно ничего не отправляем.
+    await client.query("DELETE FROM mailing_subscriptions WHERE confirmed_at IS NULL AND unsubscribed_at IS NULL");
+    await client.query("UPDATE mailing_recipients SET status=CASE WHEN status='sending' THEN 'unknown' ELSE 'skipped' END WHERE status IN ('pending','sending')");
     // Счётчики идентификаторов — после максимальных восстановленных значений.
     for (const name of BACKUP_TABLES) {
       const { rows: idColumn } = await client.query(

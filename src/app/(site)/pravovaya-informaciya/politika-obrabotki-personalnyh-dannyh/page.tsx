@@ -1,12 +1,14 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { company } from "@/config/company";
-import { legalDocuments, sitePrivacyRevisionDate } from "@/config/legal";
+import { legalDocuments } from "@/config/legal";
 import { pageMetadata } from "@/lib/metadata";
 import { getSiteUrl } from "@/lib/site";
 import { Clause, Facts, Items, LegalDocument, type LegalSectionData } from "@/components/legal/LegalDocument";
 
 const doc = legalDocuments.policy;
+
+const privacyPolicyRevisionDate = "28.12.2026";
 
 export const metadata = pageMetadata({
   title: doc.title,
@@ -201,6 +203,17 @@ export default function PrivacyPolicyPage() {
               { label: "Сроки", value: "См. раздел 7." },
             ]}
           />
+          <PurposeBlock
+            title="Цель 5. Информационные и рекламные письма"
+            rows={[
+              { label: "Содержание цели", value: "Подтверждение подписки, отправка писем об услугах и новостях Оператора, обработка отписки." },
+              { label: "Субъекты", value: "Посетители, отдельно согласившиеся получать рассылку." },
+              { label: "Данные", value: "Адрес электронной почты, дата и редакция согласия, сведения о подтверждении подписки, отправке и отписке." },
+              { label: "Правовые основания", value: "Отдельное добровольное согласие. См. раздел 5." },
+              { label: "Способ обработки", value: "Автоматизированный. Сайт подтверждает подписку по электронной почте и отправляет письма через почтовый сервис Оператора." },
+              { label: "Сроки", value: "До отписки или прекращения рассылки. После отписки сведения используются для исключения адреса из рассылки и учёта отзыва." },
+            ]}
+          />
           <Clause n="3.2.">
             <p>
               На общедоступных страницах Сайта используется сервис веб-аналитики «Яндекс Метрика» (ООО «ЯНДЕКС»).
@@ -315,6 +328,13 @@ export default function PrivacyPolicyPage() {
               онлайн-чат после ознакомления с уведомлением о согласии. Если переписка ведётся в целях заключения
               договора по инициативе посетителя, обработка также осуществляется на основании пункта 5 части 1
               статьи 6 Закона о персональных данных.
+            </p>
+          </Clause>
+          <Clause n="5.3.1.">
+            <p>
+              Обработка в цели 5 осуществляется на основании{" "}
+              <Link href={legalDocuments.mailingConsent.href} className="text-link">отдельного согласия на получение рассылки</Link>.
+              Получение рекламных сообщений регулируется статьёй 18 Федерального закона «О рекламе».
             </p>
           </Clause>
           <Clause n="5.4.">
@@ -606,7 +626,7 @@ export default function PrivacyPolicyPage() {
             </p>
           </Clause>
           <Clause n="12.4.">
-            <p>Текущая редакция — от {sitePrivacyRevisionDate}.</p>
+            <p>Текущая редакция — от {privacyPolicyRevisionDate}.</p>
           </Clause>
         </>
       ),
@@ -616,7 +636,7 @@ export default function PrivacyPolicyPage() {
   return (
     <LegalDocument
       title={doc.title}
-      revisionDate={sitePrivacyRevisionDate}
+      revisionDate={privacyPolicyRevisionDate}
       lead={`Порядок обработки и защиты персональных данных, которые ${company.legalName} получает через сайт.`}
       sections={sections}
     />

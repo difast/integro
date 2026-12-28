@@ -22,6 +22,11 @@ export const legalDocuments = {
     description:
       "Цели, состав и правовые основания обработки, сроки, меры защиты и права субъектов персональных данных.",
   },
+  mailingConsent: {
+    href: `${legalIndexPath}/soglasie-na-rassylku`,
+    title: "Согласие на получение рассылки",
+    description: "Условия получения информационных и рекламных писем и порядок отказа от рассылки.",
+  },
   consent: {
     href: `${legalIndexPath}/soglasie-na-obrabotku-personalnyh-dannyh`,
     title: "Согласие на обработку персональных данных",
@@ -33,4 +38,5 @@ export const legalDocumentList: LegalDocumentLink[] = [
   legalDocuments.organization,
   legalDocuments.policy,
   legalDocuments.consent,
+  legalDocuments.mailingConsent,
 ];

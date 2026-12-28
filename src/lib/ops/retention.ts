@@ -46,6 +46,7 @@ export async function runRetention(): Promise<{ chats: number; requests: number 
     await query(`DELETE FROM backup_runs WHERE started_at < now() - make_interval(days => $1)`, [SERVICE_RETENTION.backupRunsDays]);
     await query("DELETE FROM admin_link_codes WHERE expires_at < now() - interval '1 day'");
 
+    await query("DELETE FROM mailing_subscriptions WHERE confirmed_at IS NULL AND unsubscribed_at IS NULL AND requested_at < now()-interval '7 days'");
     const settings = await getRetentionSettings();
     let chats = 0;
     let requests = 0;

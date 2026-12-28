@@ -799,4 +799,39 @@ export const migrations: Migration[] = [
         CHECK (kind IN ('other','avito_subscription','avito_listing'));
     `,
   },
+  {
+    id: "026_email_mailings",
+    sql: `
+      CREATE TABLE mailing_subscriptions (
+        email text PRIMARY KEY,
+        request_id uuid NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
+        consent_revision text NOT NULL,
+        requested_at timestamptz NOT NULL DEFAULT now(),
+        confirmation_token uuid NOT NULL UNIQUE DEFAULT gen_random_uuid(),
+        confirmation_started_at timestamptz,
+        confirmed_at timestamptz,
+        unsubscribe_token uuid NOT NULL UNIQUE DEFAULT gen_random_uuid(),
+        unsubscribed_at timestamptz
+      );
+      CREATE INDEX mailing_subscriptions_request_idx ON mailing_subscriptions(request_id);
+      CREATE INDEX mailing_subscriptions_pending_idx ON mailing_subscriptions(requested_at) WHERE confirmation_started_at IS NULL AND confirmed_at IS NULL AND unsubscribed_at IS NULL;
+      CREATE TABLE mailing_campaigns (
+        id uuid PRIMARY KEY,
+        subject text NOT NULL,
+        body text NOT NULL,
+        actor text NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE TABLE mailing_recipients (
+        campaign_id uuid NOT NULL REFERENCES mailing_campaigns(id) ON DELETE CASCADE,
+        email text NOT NULL REFERENCES mailing_subscriptions(email) ON DELETE CASCADE,
+        opt_in_token uuid NOT NULL,
+        status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','sending','sent','failed','skipped','unknown')),
+        started_at timestamptz,
+        PRIMARY KEY (campaign_id, email)
+      );
+      CREATE INDEX mailing_recipients_started_idx ON mailing_recipients(started_at) WHERE started_at IS NOT NULL;
+      CREATE INDEX mailing_recipients_pending_idx ON mailing_recipients(campaign_id, email) WHERE status = 'pending';
+    `,
+  },
 ];

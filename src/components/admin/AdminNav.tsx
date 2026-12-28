@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import {
   Bell, BriefcaseBusiness, ChartNoAxesCombined, ChevronRight, ClipboardCheck, ClipboardList, ExternalLink, Wallet,
-  CalendarDays, Files, Megaphone, Menu, MessageCircle, MessagesSquare, MousePointer2, Settings, UsersRound,
+  CalendarDays, Files, Mail, Megaphone, Menu, MessageCircle, MessagesSquare, MousePointer2, Settings, UsersRound,
 } from "lucide-react";
 import { taxPath } from "@/lib/tax-calendar/model";
 
@@ -14,6 +14,7 @@ const groups = [
     { href: "/admin", label: "Заявки", icon: ClipboardList },
     { href: "/admin/obrashcheniya", label: "Обращения", icon: MessagesSquare },
     { href: "/admin/veb-chat", label: "Веб-чат", icon: MessageCircle },
+    { href: "/admin/rassylki", label: "Контакты и рассылки", icon: Mail },
   ] },
   { title: "Продажи и отчёты", items: [
     { href: "/admin/otdel-prodazh", label: "Отдел продаж", icon: BriefcaseBusiness },

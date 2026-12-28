@@ -60,7 +60,7 @@ test("помощник: результат, переход к заявке и к
   await dialog.getByLabel("Телефон").fill("+7 900 111-22-33");
   await dialog.getByLabel("Эл. почта").fill("helper@example.ru");
   await dialog.getByLabel("Опишите задачу").fill("Обоснование стоимости строительных работ");
-  await dialog.getByRole("checkbox").check();
+  await dialog.locator('input[name="consent"]').check();
   await page.waitForTimeout(3_200);
   await dialog.getByRole("button", { name: "Отправить заявку" }).click();
   await expect(page.getByRole("heading", { name: "Заявка отправлена" })).toBeVisible();

@@ -47,6 +47,10 @@ export async function register() {
       : `[backup] daily backups off: ${backup.problems.join(" ") || "set BACKUP_S3_* to store backups"}`,
   );
   const { maintenanceTick } = await import("@/lib/ops/scheduler");
-  const timer = setInterval(() => void maintenanceTick(), 60_000);
+  const { deliverMailings } = await import("@/lib/mailing/worker");
+  const timer = setInterval(() => {
+    void maintenanceTick();
+    void deliverMailings();
+  }, 60_000);
   timer.unref?.();
 }

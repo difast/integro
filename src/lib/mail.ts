@@ -47,7 +47,7 @@ export function isMailConfigured(): boolean {
   return getMailConfig() !== null;
 }
 
-type MailMessage = { subject: string; text: string; html: string; replyTo?: string };
+type MailMessage = { subject: string; text: string; html: string; replyTo?: string; headers?: Record<string, string> };
 
 export function sendMail(message: MailMessage) {
   return deliverMail(message);
@@ -55,6 +55,10 @@ export function sendMail(message: MailMessage) {
 
 export function sendAdminLoginCode(to: string, code: string) {
   return deliverMail(renderAdminLoginEmail(code), to);
+}
+
+export function sendMailingMessage(to: string, message: MailMessage) {
+  return deliverMail(message, to);
 }
 
 async function deliverMail(message: MailMessage, recipient?: string) {
@@ -79,5 +83,6 @@ async function deliverMail(message: MailMessage, recipient?: string) {
     text: message.text,
     html: message.html,
     replyTo: message.replyTo,
+    headers: message.headers,
   });
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { MailingConsentField } from "@/components/request/MailingConsentField";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -185,7 +186,7 @@ function RequestDialogForm({
   }
 
   return (
-    <form ref={formRef} action={submit} onSubmit={handleSubmit} noValidate className="ym-hide-content p-4 sm:p-6">
+    <form ref={formRef} action={submit} onSubmit={handleSubmit} noValidate className="ym-hide-content p-3 sm:p-6">
       <div className="flex items-start justify-between gap-4">
         <h2 id="rq-title" className="pt-1 text-[1.25rem] leading-tight sm:text-[1.375rem]">
           Оставить заявку
@@ -204,7 +205,7 @@ function RequestDialogForm({
         ) : null}
       </div>
 
-      <fieldset key={fieldsKey} disabled={pending} className="mt-3 space-y-2">
+      <fieldset key={fieldsKey} disabled={pending} className="mt-2 space-y-1.5 sm:mt-3 sm:space-y-2">
         <legend className="sr-only">Данные для обращения</legend>
         <div>
           <label htmlFor={`${p}name`} className={labelClass}>
@@ -297,7 +298,7 @@ function RequestDialogForm({
             maxLength={limits.message}
             placeholder="Объект, цель, сроки. Без паспортных данных и сведений о третьих лицах"
             defaultValue={values.message}
-            className={`${inputClass} h-16 resize-none sm:h-20`}
+            className={`${inputClass} h-14 resize-none sm:h-20`}
             {...errorProps("message")}
           />
           <FieldError id={`${p}message-error`} message={errors.message} />
@@ -332,6 +333,7 @@ function RequestDialogForm({
             </label>
           </div>
           <FieldError id={`${p}consent-error`} message={errors.consent} />
+          <MailingConsentField id={`${p}mailing-consent`} checked={values.mailingConsent} compact />
         </div>
 
       </fieldset>

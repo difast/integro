@@ -79,3 +79,30 @@ export function renderAdminLoginEmail(code: string) {
 <p style="margin:0;color:${palette.muted};font-size:14px">${note}</p>`;
   return { subject: title, text, html: emailLayout(title, body) };
 }
+
+const mailingParagraph = (value: string) => escapeHtml(value).replaceAll(/\r\n?|\n/g, "<br>");
+
+export function renderMailingEmail(subject: string, body: string, unsubscribeUrl: string) {
+  const unsubscribe = "Отписаться от рассылки";
+  return {
+    subject,
+    text: `${body}\n\n${company.legalName}\n${unsubscribe}: ${unsubscribeUrl}`,
+    html: emailLayout(subject, `
+<p style="margin:0;overflow-wrap:anywhere">${mailingParagraph(body)}</p>
+<p style="margin:20px 0 0;font-size:14px"><a href="${escapeHtml(unsubscribeUrl)}" style="color:${palette.muted};text-decoration:underline">${unsubscribe}</a></p>`),
+  };
+}
+
+export function renderSubscriptionEmail(confirmUrl: string) {
+  const subject = "Подтвердите подписку на письма «Интегро»";
+  const intro = "При отправке заявки на сайте этот адрес указали для получения информационных и рекламных писем.";
+  const note = "Если вы не хотите подписываться, проигнорируйте письмо. Ссылка действует 24 часа.";
+  return {
+    subject,
+    text: `${intro}\n\nПодтвердить подписку: ${confirmUrl}\n\n${note}`,
+    html: emailLayout(subject, `
+<p style="margin:0 0 16px">${intro}</p>
+<p style="margin:0 0 16px"><a href="${escapeHtml(confirmUrl)}" style="display:inline-block;background:${palette.ink};color:#fff;border-radius:4px;padding:10px 16px;text-decoration:none;font-weight:bold">Подтвердить подписку</a></p>
+<p style="margin:0;color:${palette.muted};font-size:14px">${note}</p>`),
+  };
+}

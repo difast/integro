@@ -1,5 +1,6 @@
 "use server";
 
+import { isMailingEmail } from "@/lib/mailing/model";
 import { after } from "next/server";
 import { currentServiceUrl } from "@/config/legacy-service-urls";
 import { sitePrivacyRevisionDate } from "@/config/legal";
@@ -38,12 +39,13 @@ const SUBMIT_ERROR =
   "Не удалось отправить заявку из-за технической ошибки. Попробуйте ещё раз немного позже или свяжитесь с нами напрямую.";
 
 export async function submitRequest(_prev: RequestFormState, formData: FormData): Promise<RequestFormState> {
-  const values: RequestFields = {
+  const values: RequestFields & { mailingConsent: boolean } = {
     name: field(formData, "name", limits.name),
     phone: field(formData, "phone", limits.phone),
     email: field(formData, "email", limits.email),
     service: field(formData, "service", 64),
     message: field(formData, "message", limits.message),
+    mailingConsent: formData.get("mailingConsent") === "on",
   };
 
   // Защита от спама: скрытое поле и минимальное время заполнения формы.
@@ -69,6 +71,7 @@ export async function submitRequest(_prev: RequestFormState, formData: FormData)
     values.service === "" || values.service === "other"
       ? "Не выбрано"
       : services.find((service) => service.slug === values.service)?.title;
+  if (values.mailingConsent && !isMailingEmail(values.email)) fieldErrors.email = "Укажите email для рассылки или снимите отметку о подписке";
   if (!serviceTitle) fieldErrors.service = "Выберите направление из списка";
 
   if (Object.keys(fieldErrors).length > 0) {
@@ -133,6 +136,7 @@ export async function submitRequest(_prev: RequestFormState, formData: FormData)
         name: values.name,
         phone: values.phone,
         email: values.email,
+        mailingConsent: values.mailingConsent,
         service: values.service === "other" ? "" : values.service,
         serviceTitle: serviceTitle as string,
         message: values.message,

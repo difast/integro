@@ -1,5 +1,6 @@
 "use client";
 
+import { isMailingEmail } from "@/lib/mailing/model";
 import { startTransition, useActionState, useEffect, useRef, useState, type FormEvent } from "react";
 import { submitRequest } from "@/app/(site)/kontakty/actions";
 import { initialRequestState, validateRequest, type RequestFieldName } from "@/lib/request-form";
@@ -75,6 +76,9 @@ export function useRequestForm({ idPrefix = "", pageParams, onChallengeVisibilit
       { name: text("name"), phone: text("phone"), email: text("email"), message: text("message") },
       data.get("consent") === "on",
     );
+    if (data.get("mailingConsent") === "on" && !isMailingEmail(text("email"))) {
+      found.email = "Укажите email для рассылки или снимите отметку о подписке";
+    }
     if (Object.keys(found).length > 0) {
       setClientErrors(found);
       const first = fieldOrder.find((name) => found[name]);

@@ -25,7 +25,7 @@ test("контакты: телефон обязателен, описание м
     await expect(phone).toHaveAttribute("required", "");
     await form.getByLabel("Как к вам обращаться").fill(name);
     await form.getByLabel("Электронная почта").fill("contact@example.test");
-    await form.getByRole("checkbox").check();
+    await form.locator('input[name="consent"]').check();
     await form.getByRole("button", { name: "Отправить заявку", exact: true }).click();
     await expect(form.getByText("Укажите номер телефона")).toBeVisible();
     await expect(phone).toBeFocused();
@@ -64,9 +64,10 @@ test("всплывающая заявка отправляется с телеф
     await page.getByRole("main").getByRole("link", { name: "Оставить заявку" }).first().click();
     const dialog = page.getByRole("dialog", { name: "Оставить заявку" });
     await expect(dialog.locator('input[type="file"]')).toHaveCount(0);
+    await expect(dialog.locator('input[name="mailingConsent"]')).not.toBeChecked();
     await dialog.getByLabel("Как к вам обращаться").fill(name);
     await dialog.getByLabel("Телефон").fill("+7 900 555-12-35");
-    await dialog.getByRole("checkbox").check();
+    await dialog.locator('input[name="consent"]').check();
     await page.waitForTimeout(3_100);
     await dialog.getByRole("button", { name: "Отправить заявку" }).click();
     await expect(page.getByRole("heading", { name: "Заявка отправлена" })).toBeVisible();
@@ -93,7 +94,7 @@ test("карточка заявки показывает поисковый ис
     const main = page.getByRole("main");
     await main.getByLabel("Как к вам обращаться").fill(name);
     await main.getByLabel("Телефон").fill("+7 900 555-52-36");
-    await main.getByRole("checkbox").check();
+    await main.locator('input[name="consent"]').check();
     await page.waitForTimeout(3_100);
     await main.getByRole("button", { name: "Отправить заявку", exact: true }).click();
     await expect(main.getByText(/Заявка отправлена/)).toBeVisible();
@@ -131,7 +132,7 @@ test("заявка с одним телефоном в описании сохр
     await main.getByLabel("Как к вам обращаться").fill(name);
     await main.getByLabel("Телефон").fill("+7 900 555-52-39");
     await main.getByLabel("Опишите задачу").fill("+79005555239");
-    await main.getByRole("checkbox").check();
+    await main.locator('input[name="consent"]').check();
     await page.waitForTimeout(3_100);
     await main.getByRole("button", { name: "Отправить заявку", exact: true }).click();
     await expect(main.getByText(/Заявка отправлена/)).toBeVisible();

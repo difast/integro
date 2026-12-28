@@ -14,7 +14,7 @@ export type RequestFormState = {
   status: "idle" | "success" | "error";
   message?: string;
   fieldErrors?: Partial<Record<RequestFieldName, string>>;
-  values?: Partial<RequestFields>;
+  values?: Partial<RequestFields> & { mailingConsent?: boolean };
 };
 
 export const initialRequestState: RequestFormState = { status: "idle" };
