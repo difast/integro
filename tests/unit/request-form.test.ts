@@ -5,6 +5,13 @@ import { describeRequestContext } from "@/lib/requests/context";
 const ok = { name: "Иван", phone: "+7 (999) 123-45-67", email: "", message: "Нужна оценка квартиры" };
 
 describe("validateRequest", () => {
+  it("для запроса звонка достаточно телефона и согласия", () => {
+    const callback = { name: "", phone: "+7 900 123-45-67", email: "", message: "" };
+    expect(validateRequest(callback, true, "callback")).toEqual({});
+    expect(validateRequest(callback, false, "callback")).toHaveProperty("consent");
+    expect(validateRequest({ ...callback, phone: "" }, true, "callback")).toEqual({ phone: "Укажите номер телефона" });
+  });
+
   it("accepts a valid request", () => {
     expect(validateRequest(ok, true)).toEqual({});
     expect(validateRequest({ ...ok, message: "" }, true)).toEqual({});

@@ -2,7 +2,7 @@
 
 import { isMailingEmail } from "@/lib/mailing/model";
 import { startTransition, useActionState, useEffect, useRef, useState, type FormEvent } from "react";
-import { submitRequest } from "@/app/(site)/kontakty/actions";
+import { submitCallbackRequest, submitRequest } from "@/app/(site)/kontakty/actions";
 import { initialRequestState, validateRequest, type RequestFieldName } from "@/lib/request-form";
 import { readAttribution } from "@/lib/requests/attribution";
 import { requestCaptchaToken } from "./smartCaptcha";
@@ -27,12 +27,13 @@ const fieldOrder: RequestFieldName[] = ["name", "phone", "email", "message", "co
  * idPrefix — префикс id полей, если на странице несколько форм.
  * pageParams — дополнительный контекст обращения, добавляется к адресу страницы.
  */
-export function useRequestForm({ idPrefix = "", pageParams, onChallengeVisibility }: {
+export function useRequestForm({ idPrefix = "", pageParams, onChallengeVisibility, callback = false }: {
   idPrefix?: string;
+  callback?: boolean;
   pageParams?: Record<string, string>;
   onChallengeVisibility?: (visible: boolean) => void;
 } = {}) {
-  const [state, formAction, pending] = useActionState(submitRequest, initialRequestState);
+  const [state, formAction, pending] = useActionState(callback ? submitCallbackRequest : submitRequest, initialRequestState);
   const startedAtRef = useRef(0);
   const submissionKeyRef = useRef("");
   const statusRef = useRef<HTMLDivElement>(null);
@@ -75,6 +76,7 @@ export function useRequestForm({ idPrefix = "", pageParams, onChallengeVisibilit
     const found = validateRequest(
       { name: text("name"), phone: text("phone"), email: text("email"), message: text("message") },
       data.get("consent") === "on",
+      callback ? "callback" : "form",
     );
     if (data.get("mailingConsent") === "on" && !isMailingEmail(text("email"))) {
       found.email = "Укажите email для рассылки или снимите отметку о подписке";

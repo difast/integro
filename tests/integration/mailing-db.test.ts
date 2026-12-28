@@ -67,6 +67,20 @@ suite("рассылки CRM в PostgreSQL", () => {
     expect(send).toHaveBeenCalledWith("review@example.test", expect.objectContaining({ subject: "Подтвердите подписку на письма «Интегро»" }));
   });
 
+  it("запрос звонка сохраняет телефон и не подменяет известное имя в контактах", async () => {
+    const phone = "+7 900 432-10-98";
+    const callback = { name: "Обратный звонок", context: "Обратный звонок", phone, message: "" };
+    await create("", callback);
+    expect((await subscriptions.listMailingContacts(phone, 0)).contacts).toEqual([
+      expect.objectContaining({ name: "", phone, email: "" }),
+    ]);
+    await create("", { phone, name: "Иван" });
+    await create("", callback);
+    expect((await subscriptions.listMailingContacts(phone, 0)).contacts).toEqual([
+      expect.objectContaining({ name: "Иван", phone, email: "" }),
+    ]);
+  });
+
   it("создаёт одну доставку на email и учитывает отписку после постановки в очередь", async () => {
     for (const email of ["alice@example.test", "bob@example.test"]) {
       await create(email, { mailingConsent: true });

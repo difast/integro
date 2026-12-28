@@ -1,3 +1,4 @@
+import { isCallbackServicePage } from "@/lib/requests/callback";
 import Link from "next/link";
 import { ArrowRight, Compass, FileText, Scale } from "lucide-react";
 import { getService, services } from "@/config/services";
@@ -257,7 +258,7 @@ export function ServicePageView({ page }: { page: ServicePage }) {
         </div>
       </section>
 
-      <CtaBand service={page.slug} />
+      <CtaBand service={page.slug} callback={isCallbackServicePage(page.slug)} />
 
       {articles.length > 0 ? (
         <section aria-labelledby="articles-title" className="container-page mt-12 lg:mt-16">

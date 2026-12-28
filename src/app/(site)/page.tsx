@@ -255,7 +255,7 @@ export default function HomePage() {
         </section>
       ) : null}
 
-      <CtaBand />
+      <CtaBand callback />
     </>
   );
 }

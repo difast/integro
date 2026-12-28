@@ -4,6 +4,7 @@ import { isMailingEmail } from "@/lib/mailing/model";
 import { after } from "next/server";
 import { currentServiceUrl } from "@/config/legacy-service-urls";
 import { sitePrivacyRevisionDate } from "@/config/legal";
+import { getServicePage } from "@/config/service-pages";
 import { services } from "@/config/services";
 import { getPublicClientIp } from "@/lib/client-ip";
 import { describeDbError, isDatabaseConfigured } from "@/lib/db";
@@ -11,6 +12,7 @@ import { isMailConfigured, sendMail } from "@/lib/mail";
 import { renderRequestEmail } from "@/lib/mail-templates";
 import { isRateLimited } from "@/lib/rate-limit";
 import { limits, validateRequest, type RequestFields, type RequestFormState } from "@/lib/request-form";
+import { callbackLabel, isCallbackServicePage } from "@/lib/requests/callback";
 import { describeRequestContext } from "@/lib/requests/context";
 import { deliverPendingNotifications } from "@/lib/notifications/delivery";
 import { notify } from "@/lib/notifications/service";
@@ -32,21 +34,36 @@ function field(formData: FormData, key: string, max: number): string {
 /** Путь страницы с формой: только относительный адрес сайта, без протокола и домена. */
 function sourcePage(formData: FormData): string | null {
   const value = field(formData, "page", 300);
-  return /^\/(?!\/)[\w\-./?=&%~]*$/.test(value) ? currentServiceUrl(value).slice(0, 300) : null;
+  return /^\/(?!\/)[\w\-./?=&%~+]*$/.test(value) ? currentServiceUrl(value).slice(0, 300) : null;
 }
 
 const SUBMIT_ERROR =
   "Не удалось отправить заявку из-за технической ошибки. Попробуйте ещё раз немного позже или свяжитесь с нами напрямую.";
 
 export async function submitRequest(_prev: RequestFormState, formData: FormData): Promise<RequestFormState> {
+  return processRequest(formData, false);
+}
+
+export async function submitCallbackRequest(_prev: RequestFormState, formData: FormData): Promise<RequestFormState> {
+  return processRequest(formData, true);
+}
+
+async function processRequest(formData: FormData, callback: boolean): Promise<RequestFormState> {
+  const page = sourcePage(formData);
+  const path = page?.split("?")[0];
+  const callbackSlug = /^\/uslugi\/([a-z0-9-]+)$/.exec(path ?? "")?.[1];
+  const callbackPage = callback && callbackSlug && isCallbackServicePage(callbackSlug) ? getServicePage(callbackSlug) : null;
   const values: RequestFields & { mailingConsent: boolean } = {
-    name: field(formData, "name", limits.name),
+    name: callback ? callbackLabel : field(formData, "name", limits.name),
     phone: field(formData, "phone", limits.phone),
-    email: field(formData, "email", limits.email),
-    service: field(formData, "service", 64),
-    message: field(formData, "message", limits.message),
-    mailingConsent: formData.get("mailingConsent") === "on",
+    email: callback ? "" : field(formData, "email", limits.email),
+    service: callback ? callbackPage?.formService ?? "" : field(formData, "service", 64),
+    message: callback ? "" : field(formData, "message", limits.message),
+    mailingConsent: !callback && formData.get("mailingConsent") === "on",
   };
+  if (callback && path !== "/" && !callbackPage) {
+    return { status: "error", message: "Обновите страницу и попробуйте ещё раз.", values };
+  }
 
   // Защита от спама: скрытое поле и минимальное время заполнения формы.
   const honeypot = field(formData, "website", 200);
@@ -65,7 +82,7 @@ export async function submitRequest(_prev: RequestFormState, formData: FormData)
     ? filledAt - startedAt : receivedAt - startedAt;
 
   // Те же правила, что и в браузере (src/lib/request-form.ts), — сервер проверяет всё повторно.
-  const fieldErrors: RequestFormState["fieldErrors"] = validateRequest(values, formData.get("consent") === "on");
+  const fieldErrors: RequestFormState["fieldErrors"] = validateRequest(values, formData.get("consent") === "on", callback ? "callback" : "form");
 
   const serviceTitle =
     values.service === "" || values.service === "other"
@@ -116,14 +133,16 @@ export async function submitRequest(_prev: RequestFormState, formData: FormData)
     return {
       status: "error",
       message: captcha === "invalid"
-        ? "Проверка не пройдена. Нажмите «Отправить заявку» ещё раз."
+        ? callback ? "Проверка не пройдена. Нажмите «Перезвоните мне» ещё раз."
+          : "Проверка не пройдена. Нажмите «Отправить заявку» ещё раз."
         : "Проверка временно недоступна. Попробуйте позже или свяжитесь с нами напрямую.",
       values,
     };
   }
 
-  const page = sourcePage(formData);
-  const context = describeRequestContext(page);
+  const pageContext = describeRequestContext(page);
+  const context = callback ? [callbackLabel, pageContext].filter(Boolean).join("; ").slice(0, 300) : pageContext;
+  const requestTopic = callback ? "обратный звонок" : serviceTitle === "Не выбрано" ? "обращение" : serviceTitle;
   let requestId: string | null = null;
   let isNew = true;
   let review = false;
@@ -162,7 +181,7 @@ export async function submitRequest(_prev: RequestFormState, formData: FormData)
       if (!review) await notify({
         type: "request_site",
         channel: "site",
-        title: `Новая заявка с сайта: ${serviceTitle}`,
+        title: `Новая заявка с сайта: ${callback ? requestTopic : serviceTitle}`,
         body: values.name,
         link: `/admin/zayavki/${id}`,
         dedupeKey: `request:${id}`,
@@ -174,11 +193,11 @@ export async function submitRequest(_prev: RequestFormState, formData: FormData)
   if (mailEnabled && isNew && !review) {
     const adminLink = requestId ? absoluteUrl(`/admin/zayavki/${requestId}`) : null;
     const email = renderRequestEmail({
-      title: "Новая заявка с сайта",
+      title: callback ? "Запрос обратного звонка" : "Новая заявка с сайта",
       fields: [
-        ["Имя", values.name],
+        ...(callback ? [] : [["Имя", values.name] as const]),
         ["Телефон", values.phone || "—"],
-        ["Email", values.email || "—"],
+        ...(callback ? [] : [["Email", values.email || "—"] as const]),
         ["Направление", serviceTitle ?? "Не выбрано"],
         ...(context ? [["Контекст", context] as const] : []),
         ["Отправлено", `${new Date().toLocaleString("ru-RU", { timeZone: "Europe/Moscow" })} (МСК)`],
@@ -190,7 +209,7 @@ export async function submitRequest(_prev: RequestFormState, formData: FormData)
 
     try {
       await sendMail({
-        subject: `Заявка с сайта: ${serviceTitle === "Не выбрано" ? "обращение" : serviceTitle}`,
+        subject: `Заявка с сайта: ${requestTopic}`,
         ...email,
         replyTo: values.email || undefined,
       });
@@ -207,6 +226,7 @@ export async function submitRequest(_prev: RequestFormState, formData: FormData)
 
   return {
     status: "success",
-    message: "Заявка отправлена. Мы свяжемся с вами по указанным контактам.",
+    message: callback ? "Запрос принят. Мы перезвоним по указанному номеру."
+      : "Заявка отправлена. Мы свяжемся с вами по указанным контактам.",
   };
 }

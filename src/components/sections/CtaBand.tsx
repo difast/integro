@@ -1,5 +1,6 @@
 import { ArrowRight } from "lucide-react";
 import { company } from "@/config/company";
+import { CallbackForm } from "@/components/request/CallbackForm";
 import { RequestButton } from "@/components/request/RequestButton";
 
 type CtaBandProps = {
@@ -7,6 +8,7 @@ type CtaBandProps = {
   text?: string;
   /** slug услуги для предзаполнения формы */
   service?: string;
+  callback?: boolean;
 };
 
 /** Призыв к обращению: тёмная панель с бронзовой линией и кнопкой. */
@@ -14,6 +16,7 @@ export function CtaBand({
   title = "Опишите задачу — сообщим, какой документ вам нужен",
   text = "После предварительного анализа ответим, возможно ли решение задачи, какие материалы потребуются, а также каковы сроки и стоимость работ.",
   service,
+  callback = false,
 }: CtaBandProps) {
   const { email, workingHours } = company.contacts;
   const href = service ? `/kontakty?usluga=${service}#zayavka` : "/kontakty#zayavka";
@@ -48,6 +51,15 @@ export function CtaBand({
           </div>
         </div>
       </div>
+      {callback && (
+        <section aria-labelledby="callback-title" className="panel mt-4 grid gap-5 border-l-[3px] border-l-bronze bg-mist px-6 py-6 sm:px-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:items-center lg:gap-12 lg:px-16">
+          <div>
+            <h2 id="callback-title" className="text-[1.5rem] leading-tight text-ink">Заказать звонок</h2>
+            <p className="mt-2 max-w-md text-[0.9375rem] leading-relaxed text-muted">Оставьте телефон. Мы перезвоним, чтобы обсудить вашу задачу.</p>
+          </div>
+          <CallbackForm />
+        </section>
+      )}
     </section>
   );
 }

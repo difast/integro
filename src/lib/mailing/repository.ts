@@ -1,6 +1,8 @@
 import "server-only";
 import type { PoolClient } from "pg";
 import { query, withTransaction } from "@/lib/db";
+import { callbackLabel } from "@/lib/requests/callback";
+import { searchDigits } from "@/lib/requests/filters";
 import { isMailingEmail, mailingConsentRevision } from "./model";
 
 const reviewed = "(coalesce(cardinality(r.review_reasons),0)=0 OR r.review_completed_at IS NOT NULL)";
@@ -25,16 +27,19 @@ export async function recordMailingOptIn(db: Pick<PoolClient, "query">, requestI
 export const contactsPageSize = 40;
 
 export async function listMailingContacts(search: string, offset: number) {
-  const params = [search.toLowerCase(), search.replace(/\D/g, ""), contactsPageSize, offset];
+  const params = [search.toLowerCase(), searchDigits(search), contactsPageSize, offset, callbackLabel];
   const rows = await query<{ id: string; name: string; email: string; phone: string; total: number }>(`
     WITH keyed AS (
-      SELECT id,name,email,phone,phone_digits,created_at, CASE
+      SELECT id,CASE WHEN name=$5 AND strpos(coalesce(context,''),$5)=1 THEN '' ELSE name END AS name,
+        email,phone,phone_digits,created_at, CASE
         WHEN trim(email)<>'' THEN 'email:' || lower(trim(email))
         WHEN phone_digits<>'' THEN 'phone:' || phone_digits ELSE 'id:' || id::text END AS contact_key
       FROM requests
       WHERE trim(name)<>'' OR trim(email)<>'' OR trim(phone)<>''
     ), latest AS (
-      SELECT DISTINCT ON (contact_key) * FROM keyed ORDER BY contact_key, created_at DESC, id
+      SELECT DISTINCT ON (contact_key) id,email,phone,phone_digits,created_at,
+        first_value(name) OVER (PARTITION BY contact_key ORDER BY (name=''),created_at DESC,id) AS name
+      FROM keyed ORDER BY contact_key,created_at DESC,id
     )
     SELECT id,name,email,phone,count(*) OVER ()::int AS total FROM latest
     WHERE $1='' OR strpos(lower(name),$1)>0 OR strpos(lower(email),$1)>0
