@@ -120,10 +120,11 @@ test("оплата из маркетинга отображается в фин�
   await deleteBudget.click();
   await expect(deleteBudget).toHaveCount(0);
 
-  await page.getByRole("navigation", { name: "Разделы маркетинга" }).getByRole("link", { name: "Оплаты" }).click();
+  await card.getByRole("link", { name: "Записать оплату подписки" }).click();
   const payments = page.getByRole("region", { name: "Оплаты за рекламу" });
   const paymentForm = payments.locator("form").filter({ has: page.getByRole("button", { name: "Записать оплату" }) });
-  await paymentForm.getByLabel("Кампания").selectOption({ label: `${title} · Авито Услуги` });
+  await expect(paymentForm.getByLabel("Кампания")).not.toHaveValue("");
+  await expect(paymentForm.getByLabel("Вид оплаты")).toHaveValue("avito_subscription");
   await paymentForm.getByLabel("Сумма, ₽").fill("3 500,50");
   await paymentForm.getByLabel("Дата оплаты").fill("2026-05-28");
   await paymentForm.getByText("Месяц размещения и примечание").click();
@@ -131,9 +132,12 @@ test("оплата из маркетинга отображается в фин�
   await paymentForm.getByRole("button", { name: "Записать оплату" }).click();
   await expect(payments.getByTestId("ad-payment-total")).toContainText(/3\s500,50/);
   await expect(paymentForm.getByLabel("Сумма, ₽")).toHaveValue("");
+  await paymentForm.getByLabel("Вид оплаты").selectOption("avito_listing");
   await paymentForm.getByLabel("Сумма, ₽").fill("29,50");
   await paymentForm.getByRole("button", { name: "Записать оплату" }).click();
   await expect(payments.getByTestId("ad-payment-total")).toContainText(/3\s530/);
+  await expect(payments.getByText("Месячная подписка", { exact: true }).locator("..").filter({ has: page.locator("dd") })).toContainText(/3\s500,50/);
+  await expect(payments.getByText("Плата за объявления", { exact: true }).locator("..").filter({ has: page.locator("dd") })).toContainText(/29,50/);
 
   await page.goto("/admin/plan-prodazh?period=2026-05&view=expenses");
   const ledger = page.getByRole("list", { name: "Расходы за месяц" });
@@ -149,7 +153,7 @@ test("оплата из маркетинга отображается в фин�
   await expect(page.getByText(title, { exact: true })).toHaveCount(2);
 
   await page.goto("/admin/marketing?view=payments&month=2026-05");
-  const payment = payments.getByText(/^29,50\s*₽/).first();
+  const payment = payments.locator("summary").filter({ hasText: /^29,50\s*₽/ });
   await payment.click();
   page.once("dialog", dialog => dialog.accept());
   await payments.getByRole("button", { name: "Удалить оплату" }).click();

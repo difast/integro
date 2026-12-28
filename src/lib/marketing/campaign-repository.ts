@@ -1,7 +1,7 @@
 import "server-only";
 import { query, withTransaction } from "@/lib/db";
 import { periodToDate, shiftPeriod } from "@/lib/sales-plan/period";
-import type { AdExpense, Campaign, CampaignInput, CampaignMetrics, ContactType } from "./campaigns";
+import type { AdExpense, AdExpenseKind, Campaign, CampaignInput, CampaignMetrics, ContactType } from "./campaigns";
 
 const columns = `c.*, c.starts_on::text, c.ends_on::text, c.published_on::text,
   l.title,l.slug,l.utm_source,l.utm_medium,l.utm_campaign,l.target_path`;
@@ -70,24 +70,30 @@ export async function deleteAdExpense(id: string, revision: number): Promise<boo
   return rows.length > 0;
 }
 
-export async function saveAdExpense(id: string, campaign: string, revision: number | null, month: string, paid: string, amount: string, description: string) {
+export async function saveAdExpense(
+  id: string, campaign: string, revision: number | null, month: string, paid: string, amount: string,
+  description: string, kind: AdExpenseKind = "other",
+) {
+  const values = [id, campaign, periodToDate(month), paid, amount, description, kind];
   if (revision === null) {
-    const result = await query<{ id: string }>(`INSERT INTO ad_expenses (id,campaign_id,month,paid_on,amount,description)
-      VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (id) DO NOTHING RETURNING id`, [id,campaign,periodToDate(month),paid,amount,description]);
+    const result = await query<{ id: string }>(`INSERT INTO ad_expenses (id,campaign_id,month,paid_on,amount,description,kind)
+      SELECT $1,c.id,$3,$4,$5,$6,$7 FROM ad_campaigns c WHERE c.id=$2 AND ($7='other' OR c.platform='avito')
+      ON CONFLICT (id) DO NOTHING RETURNING id`, values);
     return Boolean(result[0]) || Boolean((await query(
       `SELECT 1 FROM ad_expenses WHERE id=$1 AND campaign_id=$2 AND month=$3 AND paid_on=$4
-        AND amount=$5 AND description=$6 AND revision=1`,
-      [id,campaign,periodToDate(month),paid,amount,description],
+        AND amount=$5 AND description=$6 AND coalesce(kind,'other')=$7 AND revision=1`,
+      values,
     ))[0]);
   }
-  return Boolean((await query(`UPDATE ad_expenses SET month=$4, paid_on=$5, amount=$6, description=$7, revision=revision+1
-    WHERE id=$1 AND campaign_id=$2 AND revision=$3 RETURNING id`, [id,campaign,revision,periodToDate(month),paid,amount,description]))[0]);
+  return Boolean((await query(`UPDATE ad_expenses e SET month=$3, paid_on=$4, amount=$5, description=$6, kind=$7, revision=e.revision+1
+    FROM ad_campaigns c WHERE e.id=$1 AND e.campaign_id=$2 AND e.revision=$8 AND c.id=e.campaign_id
+      AND ($7='other' OR c.platform='avito') RETURNING e.id`, [...values, revision]))[0]);
 }
 
 export function listAdExpenses(month: string, byPaymentDate = false) {
   const filter = byPaymentDate ? "paid_on >= $1 AND paid_on < $2" : "month = $1";
   const dates = byPaymentDate ? [periodToDate(month), periodToDate(shiftPeriod(month, 1))] : [periodToDate(month)];
-  return query<AdExpense>(`SELECT id,campaign_id,to_char(month,'YYYY-MM') AS month,paid_on::text,amount,description,revision
+  return query<AdExpense>(`SELECT id,campaign_id,to_char(month,'YYYY-MM') AS month,paid_on::text,amount,description,coalesce(kind,'other') AS kind,revision
     FROM ad_expenses WHERE ${filter} ORDER BY paid_on DESC,id`, dates);
 }
 

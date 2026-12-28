@@ -7,6 +7,13 @@ export const adPlatforms = {
 export const adStatuses = { planned: "Запланирована", active: "Идёт", paused: "На паузе", completed: "Завершена" } as const;
 export const contactTypes = { call: "Звонок", message: "Сообщение", other: "Другой контакт" } as const;
 
+export const adExpenseKinds = {
+  avito_subscription: "Месячная подписка",
+  avito_listing: "Плата за объявления",
+  other: "Без категории",
+} as const;
+
+export type AdExpenseKind = keyof typeof adExpenseKinds;
 export type AdPlatform = keyof typeof adPlatforms;
 export type AdStatus = keyof typeof adStatuses;
 export type ContactType = keyof typeof contactTypes;
@@ -16,7 +23,7 @@ export type Campaign = {
   placement: string; publication_url: string | null; published_on: string | null; revision: number;
 };
 export type CampaignInput = Pick<Campaign, "title" | "platform" | "status" | "service" | "starts_on" | "ends_on" | "placement" | "publication_url" | "published_on">;
-export type AdExpense = { id: string; campaign_id: string; paid_on: string; month: string; amount: string; description: string; revision: number };
+export type AdExpense = { id: string; campaign_id: string; paid_on: string; month: string; amount: string; description: string; kind: AdExpenseKind; revision: number };
 export type CampaignMetrics = { plan: number | null; spend: number | null; cash: number | null; leads: number; won: number; revenue: number };
 
 export const adToday = (now = new Date()) => new Intl.DateTimeFormat("en-CA", {

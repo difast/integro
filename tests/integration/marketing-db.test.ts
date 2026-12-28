@@ -172,6 +172,30 @@ suite("marketing links database", () => {
     }
   });
 
+  it("различает подписку и объявления Авито, включая проверку вида оплаты при повторе", async () => {
+    const avito = randomUUID();
+    const other = randomUUID();
+    for (const [id, platform] of [[avito, "avito"], [other, "yandex_direct"]] as const) {
+      await ads.saveCampaign(id, null, {
+        title: id, platform, status: "active", service: "", starts_on: "2026-12-01",
+        ends_on: null, placement: "", publication_url: null, published_on: null,
+      }, "/");
+    }
+    const subscription = randomUUID();
+    const listing = randomUUID();
+    expect(await ads.saveAdExpense(subscription, avito, null, "2026-12", "2026-12-20", "3000", "", "avito_subscription")).toBe(true);
+    expect(await ads.saveAdExpense(subscription, avito, null, "2026-12", "2026-12-20", "3000", "", "avito_listing")).toBe(false);
+    expect(await ads.saveAdExpense(listing, avito, null, "2026-12", "2026-12-20", "200", "", "avito_listing")).toBe(true);
+    expect(await ads.saveAdExpense(randomUUID(), other, null, "2026-12", "2026-12-20", "200", "", "avito_listing")).toBe(false);
+    expect((await ads.listAdExpenses("2026-12", true)).filter(item => item.campaign_id === avito)).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: subscription, kind: "avito_subscription" }),
+      expect.objectContaining({ id: listing, kind: "avito_listing" }),
+    ]));
+    expect((await ads.campaignMetrics("2026-12")).get(avito)).toMatchObject({ spend: 3200, cash: 3200 });
+    await db.query("UPDATE ad_expenses SET kind = NULL WHERE id = $1", [listing]);
+    expect(await ads.listAdExpenses("2026-12", true)).toContainEqual(expect.objectContaining({ id: listing, kind: "other" }));
+  });
+
   it("назначает один источник для каждого обращения и учитывает рублёвые оплаты без дублей", async () => {
     const ids = [randomUUID(),randomUUID()];
     for (const [index,id] of ids.entries()) await ads.saveCampaign(id,null,{

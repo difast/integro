@@ -7,7 +7,7 @@ import { services } from "@/config/services";
 import { isUuid } from "@/lib/requests/repository";
 import { isPeriod, periodLabel } from "@/lib/sales-plan/period";
 import { parseMoneyValue } from "@/lib/sales-plan/calc";
-import { adPlatforms, adStatuses, adToday, contactTypes, type AdPlatform, type AdStatus, type ContactType } from "@/lib/marketing/campaigns";
+import { adExpenseKinds, adPlatforms, adStatuses, adToday, contactTypes, type AdExpenseKind, type AdPlatform, type AdStatus, type ContactType } from "@/lib/marketing/campaigns";
 import { deleteAdExpense, deleteCampaign, deleteCampaignBudget, saveCampaign, saveAdExpense, setCampaignBudget, setRequestCampaign } from "@/lib/marketing/campaign-repository";
 import { deleteStandaloneMarketingLink } from "@/lib/marketing/repository";
 import type { ActionState } from "../actions";
@@ -116,13 +116,15 @@ export async function saveExpenseAction(id: string, fixedCampaign: string | null
   const month = field(data,"month") || paidOn.slice(0, 7);
   const amount = parseMoneyValue(field(data,"amount"));
   const description = field(data,"description");
+  const kind = (field(data, "kind") || "other") as AdExpenseKind;
   if (!isUuid(id) || !isUuid(campaign)) return error("Выберите рекламную кампанию.");
   if (!amount.ok || amount.value === null || amount.value <= 0) return error("Введите сумму оплаты больше нуля, например 3 500,50.");
   if (!date(paidOn) || paidOn > adToday()) return error("Укажите дату оплаты. Она не должна быть позже сегодняшней.");
+  if (!Object.hasOwn(adExpenseKinds, kind)) return error("Выберите вид оплаты.");
   if (!isPeriod(month) || description.length > 200) return error("Проверьте месяц размещения и примечание.");
   try {
-    if (!(await saveAdExpense(id,campaign,revision,month,paidOn,amount.value.toFixed(2),description))) {
-      return error("Запись изменилась. Обновите страницу и повторите.");
+    if (!(await saveAdExpense(id,campaign,revision,month,paidOn,amount.value.toFixed(2),description,kind))) {
+      return error("Не удалось записать оплату. Проверьте кампанию и вид оплаты или обновите страницу.");
     }
     revalidatePath("/admin/marketing");
     revalidatePath("/admin/plan-prodazh");

@@ -8,11 +8,13 @@ import { createLinkAction, toggleLinkAction } from "@/app/admin/marketing/action
 import type { ActionState } from "@/app/admin/actions";
 import { ActionMessage } from "@/components/admin/RequestEditor";
 
+import { marketingButtonMotion } from "./marketing/styles";
+
 const initial: ActionState = { status: "idle" };
 const control =
   "mt-1.5 block min-h-12 w-full min-w-0 rounded-[var(--radius-control)] border border-line-strong bg-white px-3 py-2 text-base text-ink focus:border-dark focus:outline-none";
 const buttonDark =
-  "inline-flex min-h-12 items-center justify-center rounded-[var(--radius-control)] bg-dark px-4 text-base font-medium text-white hover:bg-ink disabled:opacity-50";
+  `inline-flex min-h-12 items-center justify-center rounded-[var(--radius-control)] bg-dark px-4 text-base font-medium text-white hover:bg-ink disabled:opacity-50 ${marketingButtonMotion}`;
 
 /** Копирование короткой ссылки в буфер обмена. */
 export function CopyLinkButton({ url, label, buttonText = "Скопировать" }: { url: string; label: string; buttonText?: string }) {
@@ -31,7 +33,7 @@ export function CopyLinkButton({ url, label, buttonText = "Скопироват�
       type="button"
       onClick={copy}
       aria-label={`Скопировать ссылку: ${label}`}
-      className="inline-flex min-h-11 items-center gap-1.5 rounded-[var(--radius-control)] border border-line-strong bg-white px-3 text-base font-medium text-ink hover:border-dark"
+      className={`inline-flex min-h-11 items-center gap-1.5 rounded-[var(--radius-control)] border border-line-strong bg-white px-3 text-base font-medium text-ink hover:border-dark ${marketingButtonMotion}`}
     >
       {copied ? <Check aria-hidden="true" className="h-4 w-4" /> : <Copy aria-hidden="true" className="h-4 w-4" />}
       <span aria-live="polite">{copied ? "Скопировано" : buttonText}</span>
@@ -50,7 +52,7 @@ export function ToggleLinkForm({ id, active, title }: { id: number; active: bool
         type="submit"
         disabled={pending}
         aria-label={`${active ? "Отключить" : "Включить"} ссылку: ${title}`}
-        className="inline-flex min-h-11 items-center rounded-[var(--radius-control)] border border-line-strong bg-white px-3 text-base font-medium text-ink hover:border-dark disabled:opacity-50"
+        className={`inline-flex min-h-11 items-center rounded-[var(--radius-control)] border border-line-strong bg-white px-3 text-base font-medium text-ink hover:border-dark disabled:opacity-50 ${marketingButtonMotion}`}
       >
         {active ? "Отключить" : "Включить"}
       </button>

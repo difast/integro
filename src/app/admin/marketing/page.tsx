@@ -9,6 +9,7 @@ import { formatMoscowDateTime } from "@/lib/requests/csv";
 import { absoluteUrl } from "@/lib/site";
 import { parseStatsPeriod, statsPeriods } from "@/lib/stats/clicks";
 import { CopyLinkButton, CreateLinkForm, ToggleLinkForm } from "@/components/admin/MarketingLinkControls";
+import { marketingButtonMotion } from "@/components/admin/marketing/styles";
 import { CampaignWorkspace } from "@/components/admin/marketing/CampaignWorkspace";
 import { MarketingDeleteForm } from "@/components/admin/marketing/CampaignForms";
 
@@ -57,7 +58,7 @@ export default async function AdminMarketingPage({ searchParams }: Props) {
             const { title, icon: Icon } = sections[item];
             return (
               <Link key={item} href={marketingUrl(params, item)} aria-current={view === item ? "page" : undefined}
-                className="flex min-h-12 items-center gap-2 rounded-xl px-3 text-base font-medium text-white transition-colors hover:bg-white/10 focus-visible:outline-white aria-[current=page]:bg-[#e2f2ed] aria-[current=page]:text-[#173f36] sm:justify-center">
+                className={`flex min-h-12 items-center gap-2 rounded-xl px-3 text-base font-medium text-white hover:bg-white/10 focus-visible:outline-white aria-[current=page]:bg-[#e2f2ed] aria-[current=page]:text-[#173f36] sm:justify-center ${marketingButtonMotion}`}>
                 <Icon aria-hidden="true" className="size-4 shrink-0" />
                 {title}
               </Link>

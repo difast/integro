@@ -791,4 +791,12 @@ export const migrations: Migration[] = [
       CREATE INDEX admin_email_challenges_expiry_idx ON admin_email_challenges(expires_at);
     `,
   },
+  {
+    // В резервных копиях до этой миграции у оплат нет вида. При чтении NULL считается «Без категории».
+    id: "025_ad_expense_kind",
+    sql: `
+      ALTER TABLE ad_expenses ADD COLUMN kind text DEFAULT 'other'
+        CHECK (kind IN ('other','avito_subscription','avito_listing'));
+    `,
+  },
 ];

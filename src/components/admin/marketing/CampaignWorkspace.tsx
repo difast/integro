@@ -4,13 +4,24 @@ import { services } from "@/config/services";
 import { describeDbError } from "@/lib/db";
 import { absoluteUrl } from "@/lib/site";
 import { currentPeriod, isPeriod, monthNames, periodLabel } from "@/lib/sales-plan/period";
-import { adMoney, adPlatforms, adStatuses, adToday, type AdPlatform, type CampaignMetrics } from "@/lib/marketing/campaigns";
+import { adExpenseKinds, adMoney, adPlatforms, adStatuses, adToday, type AdExpenseKind, type AdPlatform, type CampaignMetrics } from "@/lib/marketing/campaigns";
 import { campaignMetrics, listAdExpenses, listCampaigns } from "@/lib/marketing/campaign-repository";
 import { buildTargetUrl, shortLinkPath } from "@/lib/marketing/links";
 import { CopyLinkButton } from "@/components/admin/MarketingLinkControls";
+import { marketingButtonMotion } from "./styles";
 import { BudgetForm, CampaignForm, ExpenseForm, MarketingDeleteForm } from "./CampaignForms";
 
 const linkClass = "font-medium text-bronze-deep underline underline-offset-2";
+const sectionToggle = `cursor-pointer rounded-lg px-2 py-2 font-medium hover:bg-mist ${marketingButtonMotion}`;
+const expenseLinkClass = `inline-flex min-h-11 items-center rounded-lg border border-[#c8ddd7] bg-[#edf6f3] px-3 py-2 font-medium text-[#173f36] hover:bg-[#dceee8] ${marketingButtonMotion}`;
+const avitoKinds = ["avito_subscription", "avito_listing"] as const;
+
+function expenseLink(month: string, campaign: string, kind?: AdExpenseKind) {
+  const params = new URLSearchParams({ view: "payments", month, campaign });
+  if (kind) params.set("kind", kind);
+  return `/admin/marketing?${params.toString()}#add-ad-payment`;
+}
+
 const selectClass = "mt-1.5 block min-h-12 max-w-full rounded-[var(--radius-control)] border border-line-strong bg-white px-3 text-base";
 const cell = "px-3 py-2.5 text-right tabular-nums";
 const date = (value: string) => value.split("-").reverse().join(".");
@@ -74,6 +85,11 @@ export async function CampaignWorkspace({ params, view }: {
   });
   if (!data) return <p className="crm-panel mt-4 p-4" role="alert">Кампании временно недоступны.</p>;
   const [campaigns, metrics, expenses] = data;
+  const selectedCampaign = campaigns.find(campaign => campaign.id === params.campaign);
+  const selectedKind = selectedCampaign?.platform === "avito"
+    ? avitoKinds.find(kind => kind === params.kind) : undefined;
+  const avitoIds = new Set(campaigns.filter(campaign => campaign.platform === "avito").map(campaign => campaign.id));
+  const avitoPaid = expenses.filter(expense => avitoIds.has(expense.campaign_id));
   const reported = campaigns.filter(campaign => {
     const row = metrics.get(campaign.id) ?? empty;
     return (campaign.starts_on.slice(0,7) <= month && (!campaign.ends_on || campaign.ends_on.slice(0,7) >= month)) ||
@@ -104,7 +120,7 @@ export async function CampaignWorkspace({ params, view }: {
         <label className="font-medium">Год<select className={selectClass} name="adYear" defaultValue={String(year)}>
           {years.map(value => <option value={value} key={value}>{value}</option>)}
         </select></label>
-        <button className="min-h-12 rounded-lg bg-[#21594d] px-4 font-medium text-white hover:bg-[#173f36]">Показать</button>
+        <button className={`min-h-12 rounded-lg bg-[#21594d] px-4 font-medium text-white hover:bg-[#173f36] ${marketingButtonMotion}`}>Показать</button>
       </form>
     </div>
     {view === "payments" && <section id="ad-payments" aria-labelledby="ad-payments-title" className="scroll-mt-20 space-y-5">
@@ -115,26 +131,40 @@ export async function CampaignWorkspace({ params, view }: {
         </div>
       </div>
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-        <div className="rounded-2xl border border-[#c8ddd7] bg-[#edf6f3] p-4 sm:p-6">
+        <div id="add-ad-payment" className="scroll-mt-20 rounded-2xl border border-[#c8ddd7] bg-[#edf6f3] p-4 sm:p-6">
           <h3 className="mb-3 text-lg font-semibold text-ink">Добавить оплату</h3>
           {campaigns.length ? (
-            <ExpenseForm key={month} id={randomUUID()} campaigns={campaigns.map(({ id, title, platform }) => ({ id, title, platform }))} month={month} today={today} />
+            <ExpenseForm key={`${month}:${selectedCampaign?.id ?? ""}:${selectedKind ?? ""}`} id={randomUUID()} campaigns={campaigns}
+              month={month} today={today} selectedCampaign={selectedCampaign?.id} selectedKind={selectedKind} />
           ) : <p className="text-muted">Чтобы записать оплату, <Link className={linkClass} href={`/admin/marketing?view=campaigns&month=${month}`}>добавьте кампанию</Link>.</p>}
         </div>
         <div className="rounded-2xl border border-line bg-white p-4 sm:p-6">
           <h3 className="text-lg font-semibold text-ink">{periodLabel(month)}</h3>
           <p className="mt-1">Оплачено <strong className="tabular-nums" data-testid="ad-payment-total">{adMoney(summary.cash ?? 0)}</strong></p>
+          {avitoPaid.length > 0 && <div className="mt-4 rounded-lg border border-[#c8ddd7] bg-[#edf6f3] p-3">
+            <h4 className="font-semibold text-ink">Оплаты Авито за месяц</h4>
+            <dl className="mt-2 space-y-1">
+              {([...avitoKinds, "other"] as const).map(kind => {
+                const sum = total(avitoPaid.filter(expense => expense.kind === kind).map(expense => Number(expense.amount)));
+                if (kind === "other" && sum === null) return null;
+                return <div className="flex flex-wrap justify-between gap-x-3" key={kind}>
+                  <dt>{adExpenseKinds[kind]}</dt><dd className="font-medium tabular-nums">{adMoney(sum)}</dd>
+                </div>;
+              })}
+            </dl>
+          </div>}
           {expenses.length ? (
             <ul className="mt-3 divide-y divide-line border-t border-line">
               {expenses.map(expense => {
                 const campaign = campaigns.find(item => item.id === expense.campaign_id);
                 return <li key={expense.id} id={`ad-payment-${expense.id}`} className="scroll-mt-20 py-2">
                   <details>
-                    <summary className="cursor-pointer py-2 font-medium">
+                    <summary className={sectionToggle}>
                       {adMoney(Number(expense.amount))} · {date(expense.paid_on)} · {campaign?.title}
+                      {campaign?.platform === "avito" && <span className="block pl-4 text-muted">{adExpenseKinds[expense.kind]}</span>}
                     </summary>
                     <div className="border-l-2 border-line py-2 pl-3">
-                      <ExpenseForm key={expense.revision} id={expense.id} month={month} today={today} expense={expense} />
+                      <ExpenseForm key={expense.revision} id={expense.id} month={month} today={today} expense={expense} platform={campaign?.platform} />
                       <div className="mt-4">
                         <MarketingDeleteForm target={{ kind: "expense", id: expense.id, revision: expense.revision }}
                           label="Удалить оплату" confirmation="Удалить оплату? Сумма исчезнет из финансов и аналитики." />
@@ -162,7 +192,7 @@ export async function CampaignWorkspace({ params, view }: {
         </div>)}
       </dl>
       {platformRows.length ? <details open className="rounded-2xl border border-line bg-white p-4">
-        <summary className="cursor-pointer py-2 font-medium">Результаты по площадкам и кампаниям</summary>
+        <summary className={sectionToggle}>Результаты по площадкам и кампаниям</summary>
         <div className="hidden overflow-x-auto lg:block" role="region" tabIndex={0} aria-label="Результаты по площадкам и кампаниям">
         <table className="w-full min-w-[800px] border-collapse">
           <thead className="border-b border-line text-muted"><tr>
@@ -184,7 +214,7 @@ export async function CampaignWorkspace({ params, view }: {
           <h3 className="font-semibold">{adPlatforms[platform]}</h3>
           <MobileNumbers row={row} costsKnown={costsKnown} balanceKnown={balanceKnown} />
           <details className="mt-3 border-t border-line pt-2">
-            <summary className="cursor-pointer py-2 font-medium">Кампании площадки</summary>
+            <summary className={sectionToggle}>Кампании площадки</summary>
             <ul className="divide-y divide-line">
               {items.map(campaign => <li key={campaign.id} className="py-2">
                 <Link className={linkClass} href={`/admin/marketing?view=campaigns&month=${month}#campaign-${campaign.id}`}>{campaign.title}</Link>
@@ -205,8 +235,7 @@ export async function CampaignWorkspace({ params, view }: {
       </div>
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <details className="rounded-2xl border border-[#c8ddd7] bg-[#edf6f3] p-4 sm:p-6" open>
-          <summary className="cursor-pointer py-2 text-lg font-semibold">Добавить кампанию</summary>
-          <p className="text-muted">Выберите площадку, укажите название и дату старта. Бюджет можно задать после сохранения.</p>
+          <summary className={`${sectionToggle} text-lg font-semibold`}>Добавить кампанию</summary>
           <CampaignForm id={randomUUID()} today={today} />
         </details>
         <div className="space-y-4">
@@ -234,8 +263,14 @@ export async function CampaignWorkspace({ params, view }: {
                 {campaign.publication_url && <a className={linkClass} href={campaign.publication_url} target="_blank" rel="noopener noreferrer">Открыть размещение</a>}
               </div>
               <p className="text-muted">{periodLabel(month)} · бюджет {adMoney(metric.plan)} · размещение {adMoney(metric.spend)} · заявок {metric.leads}</p>
+              <div className="flex flex-wrap gap-2">
+                {campaign.platform === "avito" ? <>
+                  <Link className={expenseLinkClass} href={expenseLink(month, campaign.id, "avito_subscription")}>Записать оплату подписки</Link>
+                  <Link className={expenseLinkClass} href={expenseLink(month, campaign.id, "avito_listing")}>Записать оплату объявлений</Link>
+                </> : <Link className={expenseLinkClass} href={expenseLink(month, campaign.id)}>Записать оплату</Link>}
+              </div>
               <details className="border-t border-line pt-2">
-                <summary className="cursor-pointer py-2 font-medium">Указать бюджет на месяц</summary>
+                <summary className={sectionToggle}>Указать бюджет на месяц</summary>
                 <div className="mt-3 max-w-md">
                   <BudgetForm key={`${month}:${metric.plan}`} campaign={campaign.id} month={month} amount={metric.plan} />
                   {metric.plan !== null && <div className="mt-3">
@@ -245,7 +280,7 @@ export async function CampaignWorkspace({ params, view }: {
                 </div>
               </details>
               <details className="border-t border-line pt-2">
-                <summary className="cursor-pointer py-2 font-medium">Редактировать кампанию</summary>
+                <summary className={sectionToggle}>Редактировать кампанию</summary>
                 <CampaignForm key={campaign.revision} id={campaign.id} campaign={campaign} today={today} />
                 <div className="mt-4">
                   <MarketingDeleteForm target={{ kind: "campaign", id: campaign.id, revision: campaign.revision }}
