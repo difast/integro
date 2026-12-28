@@ -1,13 +1,13 @@
 "use server";
 
 import { after } from "next/server";
-import { company } from "@/config/company";
 import { currentServiceUrl } from "@/config/legacy-service-urls";
 import { sitePrivacyRevisionDate } from "@/config/legal";
 import { services } from "@/config/services";
 import { getPublicClientIp } from "@/lib/client-ip";
 import { describeDbError, isDatabaseConfigured } from "@/lib/db";
 import { isMailConfigured, sendMail } from "@/lib/mail";
+import { renderRequestEmail } from "@/lib/mail-templates";
 import { isRateLimited } from "@/lib/rate-limit";
 import { limits, validateRequest, type RequestFields, type RequestFormState } from "@/lib/request-form";
 import { describeRequestContext } from "@/lib/requests/context";
@@ -169,25 +169,25 @@ export async function submitRequest(_prev: RequestFormState, formData: FormData)
 
   if (mailEnabled && isNew && !review) {
     const adminLink = requestId ? absoluteUrl(`/admin/zayavki/${requestId}`) : null;
-    const text = [
-      `Новая заявка с сайта ${company.legalName}`,
-      "",
-      `Имя: ${values.name}`,
-      `Телефон: ${values.phone || "—"}`,
-      `Email: ${values.email || "—"}`,
-      `Направление: ${serviceTitle}`,
-      ...(context ? [`Контекст: ${context}`] : []),
-      "",
-      ...(values.message ? ["Описание задачи:", values.message, ""] : []),
-      `Отправлено: ${new Date().toLocaleString("ru-RU", { timeZone: "Europe/Moscow" })} (МСК)`,
-      `Заявитель отметил согласие на обработку персональных данных (редакция согласия от ${sitePrivacyRevisionDate}).`,
-      ...(adminLink ? ["", `Заявка в панели администратора: ${adminLink}`] : []),
-    ].join("\n");
+    const email = renderRequestEmail({
+      title: "Новая заявка с сайта",
+      fields: [
+        ["Имя", values.name],
+        ["Телефон", values.phone || "—"],
+        ["Email", values.email || "—"],
+        ["Направление", serviceTitle ?? "Не выбрано"],
+        ...(context ? [["Контекст", context] as const] : []),
+        ["Отправлено", `${new Date().toLocaleString("ru-RU", { timeZone: "Europe/Moscow" })} (МСК)`],
+      ],
+      description: values.message,
+      details: `Заявитель отметил согласие на обработку персональных данных (редакция от ${sitePrivacyRevisionDate}).`,
+      adminLink,
+    });
 
     try {
       await sendMail({
         subject: `Заявка с сайта: ${serviceTitle === "Не выбрано" ? "обращение" : serviceTitle}`,
-        text,
+        ...email,
         replyTo: values.email || undefined,
       });
     } catch (error) {

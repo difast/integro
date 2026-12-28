@@ -11,11 +11,17 @@ const auth = { cert: readFileSync(join(directory, "cert.pem")), key: readFileSyn
 function decodeBody(data) {
   const boundary = data.indexOf("\r\n\r\n");
   const head = data.slice(0, boundary);
-  let body = data.slice(boundary + 4);
+  const body = data.slice(boundary + 4);
+  const multipartBoundary = /boundary="([^"]+)"/i.exec(head)?.[1];
+  if (multipartBoundary) {
+    const parts = body.split(`--${multipartBoundary}`);
+    const plain = parts.find(part => /^\r\nContent-Type: text\/plain\b/i.test(part));
+    return plain ? decodeBody(plain.trimStart()) : "";
+  }
   if (/content-transfer-encoding: base64/i.test(head)) return Buffer.from(body, "base64").toString();
   if (/content-transfer-encoding: quoted-printable/i.test(head)) {
-    body = body.replace(/=\r\n/g, "").replace(/=([0-9A-F]{2})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
-    return Buffer.from(body, "latin1").toString();
+    const bytes = body.replace(/=\r\n/g, "").replace(/=([0-9A-F]{2})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+    return Buffer.from(bytes, "latin1").toString();
   }
   return body;
 }
@@ -37,7 +43,7 @@ const smtp = tlsServer(auth, socket => {
       buffer = buffer.slice(newline + 2);
       if (accepting && line === ".") {
         accepting = false;
-        const code = /^Код входа: (\d{6})\./m.exec(decodeBody(mail.join("\r\n")))?.[1];
+        const code = /^Код входа: (\d{6})\r?$/m.exec(decodeBody(mail.join("\r\n")))?.[1];
         if (code && recipient) {
           const name = createHash("sha256").update(recipient).digest("hex");
           await writeFile(join(directory, name), code, { mode: 0o600 });

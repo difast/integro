@@ -6,6 +6,7 @@ import { botButtons, botDirections, botFollowUps, botTexts } from "@/config/chat
 import { getService } from "@/config/services";
 import { describeDbError, query, withTransaction } from "@/lib/db";
 import { isMailConfigured, sendMail } from "@/lib/mail";
+import { renderRequestEmail } from "@/lib/mail-templates";
 import { searchDigits } from "@/lib/requests/filters";
 import { createRequest } from "@/lib/requests/repository";
 import { deliverPendingNotifications } from "@/lib/notifications/delivery";
@@ -127,7 +128,7 @@ type AfterCommit = {
   /** Ответ сотруднику на привязку уведомлений, вне карточек клиентов. */
   adminReply: { externalUserId: number; chatId: number | null; text: string } | null;
   callback: { event: Extract<Known, { kind: "callback" }>; notification?: string; clearKeyboard: boolean } | null;
-  notify: { requestId: string; number: string; summary: string[] } | null;
+  notify: { requestId: string; number: string; fields: ReadonlyArray<readonly [string, string]>; description: string } | null;
 };
 
 async function upsertClient(db: PoolClient, channel: Channel, event: Known): Promise<ClientRow> {
@@ -442,15 +443,13 @@ async function handleEvent(db: PoolClient, adapter: ChannelAdapter, eventId: str
       after.notify = {
         requestId: saved.id,
         number,
-        summary: [
-          `Имя: ${draft.name}`,
-          `Телефон: ${draft.phone || "—"}`,
-          `Направление: ${directionLabel(draft.direction)}`,
-          ...(draft.contactTime ? [`Удобное время связи: ${draft.contactTime}`] : []),
-          "",
-          "Описание:",
-          draft.description,
+        fields: [
+          ["Имя", draft.name],
+          ["Телефон", draft.phone || "—"],
+          ["Направление", directionLabel(draft.direction)],
+          ...(draft.contactTime ? [["Удобное время связи", draft.contactTime] as const] : []),
         ],
+        description: draft.description,
       };
     }
   }
@@ -509,14 +508,13 @@ async function runAfterCommit(after: AfterCommit): Promise<void> {
     try {
       await sendMail({
         subject: `Заявка из ${title} № ${after.notify.number}`,
-        text: [
-          `Новая заявка из ${title} ${company.legalName}`,
-          "",
-          ...after.notify.summary,
-          "",
-          `Клиент дал согласие на обработку персональных данных в чат-боте (редакция от ${company.legalRevisionDate}).`,
-          ...(link ? ["", `Заявка в панели администратора: ${link}`] : []),
-        ].join("\n"),
+        ...renderRequestEmail({
+          title: `Новая заявка из ${title} № ${after.notify.number}`,
+          fields: after.notify.fields,
+          description: after.notify.description,
+          details: `Клиент дал согласие на обработку персональных данных в чат-боте (редакция от ${company.legalRevisionDate}).`,
+          adminLink: link,
+        }),
       });
     } catch (error) {
       console.error(`[${after.adapter.channel}] request saved, notification email failed:`, error instanceof Error ? error.message : "unknown error");

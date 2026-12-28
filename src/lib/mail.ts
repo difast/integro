@@ -1,6 +1,7 @@
 import "server-only";
 import nodemailer from "nodemailer";
 import { company } from "@/config/company";
+import { renderAdminLoginEmail } from "@/lib/mail-templates";
 
 type MailConfig = {
   host: string;
@@ -46,18 +47,17 @@ export function isMailConfigured(): boolean {
   return getMailConfig() !== null;
 }
 
-export function sendMail(message: { subject: string; text: string; replyTo?: string }) {
+type MailMessage = { subject: string; text: string; html: string; replyTo?: string };
+
+export function sendMail(message: MailMessage) {
   return deliverMail(message);
 }
 
 export function sendAdminLoginCode(to: string, code: string) {
-  return deliverMail({
-    subject: "Код входа в CRM «Интегро»",
-    text: `Код входа: ${code}. Он действует 10 минут и используется один раз. Если вы не запрашивали код, проигнорируйте письмо.`,
-  }, to);
+  return deliverMail(renderAdminLoginEmail(code), to);
 }
 
-async function deliverMail(message: { subject: string; text: string; replyTo?: string }, recipient?: string) {
+async function deliverMail(message: MailMessage, recipient?: string) {
   const config = getMailConfig();
   if (!config) throw new Error("SMTP is not configured");
 
@@ -77,6 +77,7 @@ async function deliverMail(message: { subject: string; text: string; replyTo?: s
     to: recipient ?? config.to,
     subject: message.subject,
     text: message.text,
+    html: message.html,
     replyTo: message.replyTo,
   });
 }
