@@ -128,7 +128,7 @@ function backupState(runs: BackupRun[], scheduled: boolean): { state: "ok" | "er
 }
 
 export default async function SystemPage({ searchParams }: Props) {
-  await requireAdminPage();
+  const account = await requireAdminPage();
   const params = await searchParams;
   const period = periods.find((p) => p.value === params.period)?.value ?? "7";
   const days = Number(period);
@@ -317,9 +317,9 @@ export default async function SystemPage({ searchParams }: Props) {
               ]}
             />
             {backup.problems.length ? <p className="mt-2 text-[0.8125rem] text-danger">{backup.problems.join(" ")}</p> : null}
-            <div className="mt-4">
+            {account === "primary" && <div className="mt-4">
               <BackupButtons s3Ready={Boolean(backup.s3)} keyReady={Boolean(backup.key)} />
-            </div>
+            </div>}
             {runs.length ? (
               <ul className="mt-4 divide-y divide-line border-t border-line text-[0.8125rem]" aria-label="Последние запуски">
                 {runs.slice(0, 5).map((run) => (

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Marked, Renderer } from "marked";
-import { requireAdminPage } from "@/lib/admin/auth";
+import { requireOwnerPage } from "@/lib/admin/auth";
 
 export const metadata: Metadata = { title: "Координация" };
 
@@ -34,7 +34,7 @@ async function readRegulation() {
 }
 
 export default async function CoordinationPage() {
-  await requireAdminPage();
+  await requireOwnerPage();
   const { title, version, sections } = await readRegulation();
 
   return (

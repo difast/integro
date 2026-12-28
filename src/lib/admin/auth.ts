@@ -85,8 +85,20 @@ export async function isAdmin(): Promise<boolean> {
 }
 
 /** Для страниц админки: без сессии — на страницу входа. */
-export async function requireAdminPage(): Promise<void> {
-  if (!(await isAdmin())) redirect("/admin/vhod");
+export async function requireAdminPage(): Promise<AdminAccountId> {
+  const account = await getAdminAccount();
+  if (!account) redirect("/admin/vhod");
+  return account;
+}
+
+export async function requireOwnerPage(): Promise<"primary"> {
+  const account = await requireAdminPage();
+  if (account !== "primary") redirect("/admin");
+  return account;
+}
+
+export async function isOwner(): Promise<boolean> {
+  return (await getAdminAccount()) === "primary";
 }
 
 export class UnauthorizedError extends Error {

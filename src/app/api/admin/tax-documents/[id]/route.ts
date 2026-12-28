@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { isAdmin, getAdminAccount } from "@/lib/admin/auth";
+import { getAdminAccount } from "@/lib/admin/auth";
 import { isSameOrigin, noStore } from "@/lib/admin/origin";
 import { describeDbError, query, withTransaction } from "@/lib/db";
 import { isUuid } from "@/lib/requests/repository";
@@ -47,6 +47,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!isSameOrigin(request)) return result("Запрос с другого сайта.", 403);
   const actor = await getAdminAccount();
   if (!actor) return result("Войдите в CRM.", 401);
+  if (actor !== "primary") return result("Раздел доступен только руководителю.", 403);
   const { id } = await params;
   if (!/^[a-z0-9_:.-]{1,100}$/.test(id)) return result("Обязательство не найдено.", 404);
   const kind = request.headers.get("x-document-kind") ?? "";
@@ -74,7 +75,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 }
 
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
-  if (!(await isAdmin())) return result("Войдите в CRM.", 401);
+  const actor = await getAdminAccount();
+  if (!actor) return result("Войдите в CRM.", 401);
+  if (actor !== "primary") return result("Раздел доступен только руководителю.", 403);
   const { id } = await params;
   if (!isUuid(id)) return result("Документ не найден.", 404);
   const [file] = await query<{ name: string; content: Buffer }>("SELECT name,content FROM tax_documents WHERE id=$1", [id]);

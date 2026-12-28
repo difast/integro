@@ -74,11 +74,10 @@ test("отдел продаж: регламент, библиотека, сох�
       const manager = await managerContext.newPage();
       await login(manager,true);
       await manager.goto(base + "?view=sla");
-      await expect(manager.getByRole("heading", { name:"Календарь и SLA" })).toBeVisible();
-      await expect(manager.getByRole("button", { name:"Сохранить график и включить SLA" })).toHaveCount(0);
+      await expect(manager).toHaveURL(/\/admin$/);
       await manager.goto(base + "/" + id);
-      await expect(manager.getByText("У вашей учётной записи нет доступа к вложениям этой сделки.")).toBeVisible();
-      expect((await manager.request.get(href!)).status()).toBe(404);
+      await expect(manager).toHaveURL(/\/admin$/);
+      expect((await manager.request.get(href!)).status()).toBe(403);
       expect(await manager.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     } finally { await managerContext.close(); }
   } finally {

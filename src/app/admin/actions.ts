@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { describeDbError } from "@/lib/db";
 import { headers } from "next/headers";
 import { getPublicClientIp } from "@/lib/client-ip";
+import { ownerActionMessage } from "@/lib/admin/access";
 import { adminSetupProblems, currentAdminSession, currentLoginChallenge, endSession, getAdminAccount, requireAdmin, setAdminSessionCookie, setLoginCodeCookie } from "@/lib/admin/auth";
 import { adminAccountForLogin, adminEmailFor, verifyAdminCredentials } from "@/lib/admin/password";
 import { deleteAccountSessions, deviceLabel, revokeAdminDevice } from "@/lib/admin/session-store";
@@ -253,11 +254,7 @@ export async function createManualRequest(_prev: ActionState, formData: FormData
 }
 
 export async function saveLossReasonAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  try {
-    await requireAdmin();
-  } catch {
-    return { status: "error", message: "Сессия истекла. Войдите снова." };
-  }
+  if (await getAdminAccount() !== "primary") return { status: "error", message: ownerActionMessage };
   const rawId = formData.get("id");
   const id = typeof rawId === "string" && /^\d{1,9}$/.test(rawId) ? Number(rawId) : undefined;
   const title = text(formData.get("title"), 100);

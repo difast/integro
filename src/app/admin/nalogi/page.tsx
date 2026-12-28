@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { requireAdminPage } from "@/lib/admin/auth";
+import { requireOwnerPage } from "@/lib/admin/auth";
 import { describeDbError } from "@/lib/db";
 import { monthNames, periodLabel, shiftPeriod } from "@/lib/sales-plan/period";
 import { AddTaxEventForm, EditTaxEventForm, ReimportTaxForm, TaxSettingsForm, UploadTaxDocument } from "@/components/admin/tax-calendar/forms";
@@ -28,7 +28,7 @@ function Status({ value }: { value: TaxStatus }) {
 }
 
 export default async function TaxesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  await requireAdminPage();
+  await requireOwnerPage();
   const params = await searchParams;
   const today = taxDate();
   const id = typeof params.event === "string" && /^[a-z0-9_:.-]{1,100}$/.test(params.event) ? params.event : null;

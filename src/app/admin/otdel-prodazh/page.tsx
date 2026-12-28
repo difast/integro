@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { Marked } from "marked";
-import { getAdminAccount } from "@/lib/admin/auth";
+import { requireOwnerPage } from "@/lib/admin/auth";
 import { getSalesDocument } from "@/lib/sales-workflow/document";
 import { getSalesCalendar, salesPath } from "@/lib/sales-workflow/repository";
 import { listOverdueSales, listSalesDesk, salesKpi } from "@/lib/sales-workflow/overview";
@@ -172,8 +171,7 @@ async function DealDesk({ q, page }: { q: string; page: number }) {
 export default async function SalesPage({ searchParams }: {
   searchParams: Promise<{ view?: string; q?: string; page?: string; month?: string }>;
 }) {
-  const actor = await getAdminAccount();
-  if (!actor) redirect("/admin/vhod");
+  const actor = await requireOwnerPage();
   const params = await searchParams;
   const view: Tab = params.view && Object.hasOwn(tabs, params.view) ? params.view as Tab : "deals";
   const documents = view === "regulation" || view === "scripts" || view === "templates" ? await getSalesDocument() : null;

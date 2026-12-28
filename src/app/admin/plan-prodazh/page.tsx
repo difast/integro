@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getService } from "@/config/services";
-import { requireAdminPage } from "@/lib/admin/auth";
+import { requireOwnerPage } from "@/lib/admin/auth";
 import { describeDbError } from "@/lib/db";
 import { requestChannels } from "@/lib/requests/funnel";
 import { computeMetrics, computeTotals, emptyPlanInput, formatPercent, formatRub } from "@/lib/sales-plan/calc";
@@ -42,7 +42,7 @@ async function load(period: string, requestedPage: number) {
 }
 
 export default async function FinancePage({ searchParams }: Props) {
-  await requireAdminPage();
+  await requireOwnerPage();
   const params = await searchParams;
   const now = new Date();
   const current = currentPeriod(now);

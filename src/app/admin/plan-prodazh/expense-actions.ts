@@ -1,7 +1,8 @@
 "use server";
 
+import { ownerActionMessage } from "@/lib/admin/access";
 import { revalidatePath } from "next/cache";
-import { isAdmin } from "@/lib/admin/auth";
+import { isOwner } from "@/lib/admin/auth";
 import { describeDbError } from "@/lib/db";
 import { parseDate } from "@/lib/requests/parse";
 import { parseMoneyValue } from "@/lib/sales-plan/calc";
@@ -11,7 +12,7 @@ const isId = (value: unknown) => typeof value === "string" && /^[0-9a-f]{8}(?:-[
 const conflict = "Расход уже изменён или удалён. Обновите страницу и проверьте запись.";
 
 export async function saveExpenseAction(input: Expense, period: string): Promise<string | null> {
-  if (!(await isAdmin())) return "Сессия истекла. Войдите в CRM снова.";
+  if (!(await isOwner())) return ownerActionMessage;
   if (!input || !isId(input.id) || !Number.isSafeInteger(input.version) || input.version < 0) return "Некорректная запись.";
   const date = parseDate(input.date);
   if (!date || date === "bad" || date.slice(0, 7) !== period) return "Укажите дату оплаты в выбранном месяце.";
@@ -33,7 +34,7 @@ export async function saveExpenseAction(input: Expense, period: string): Promise
 }
 
 export async function deleteExpenseAction(id: string, version: number): Promise<string | null> {
-  if (!(await isAdmin())) return "Сессия истекла. Войдите в CRM снова.";
+  if (!(await isOwner())) return ownerActionMessage;
   if (!isId(id) || !Number.isSafeInteger(version) || version < 1) return "Некорректная запись.";
   try {
     if (!(await deleteExpense(id, version))) return conflict;

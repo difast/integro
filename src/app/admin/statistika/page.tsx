@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ChevronDown, MousePointer2 } from "lucide-react";
 import { company } from "@/config/company";
-import { requireAdminPage } from "@/lib/admin/auth";
+import { requireOwnerPage } from "@/lib/admin/auth";
 import { describeDbError } from "@/lib/db";
 import {
   clickPlacements,
@@ -47,7 +47,7 @@ function formatDay(day: string): string {
 }
 
 export default async function AdminStatsPage({ searchParams }: Props) {
-  await requireAdminPage();
+  await requireOwnerPage();
   const period = parseStatsPeriod((await searchParams).period);
   const data = await loadStats(period);
 

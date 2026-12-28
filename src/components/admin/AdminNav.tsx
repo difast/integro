@@ -7,6 +7,7 @@ import {
   Bell, BriefcaseBusiness, ChartNoAxesCombined, ChevronRight, ClipboardCheck, ClipboardList, ExternalLink, Wallet,
   CalendarDays, Files, Mail, Megaphone, Menu, MessageCircle, MessagesSquare, MousePointer2, Settings, UsersRound,
 } from "lucide-react";
+import { isOwnerAdminSection } from "@/lib/admin/access";
 import { taxPath } from "@/lib/tax-calendar/model";
 
 const groups = [
@@ -39,36 +40,40 @@ function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`) || legacyMax;
 }
 
-export function AdminSectionName() {
+export function AdminSectionName({ owner }: { owner: boolean }) {
   const pathname = usePathname();
-  const section = groups.flatMap((group) => group.items).find(({ href }) => isActive(pathname, href));
+  const section = groups.flatMap((group) => group.items).find(({ href }) => (owner || !isOwnerAdminSection(href)) && isActive(pathname, href));
   return section?.label ?? "CRM";
 }
 
-export function AdminNav({ onNavigate }: { onNavigate?: () => void }) {
+export function AdminNav({ owner, onNavigate }: { owner: boolean; onNavigate?: () => void }) {
   const pathname = usePathname();
 
   return (
     <nav aria-label="Разделы панели" className="crm-nav">
-      {groups.map((group) => (
-        <div key={group.title} className="crm-nav-group">
-          <p className="crm-nav-title">{group.title}</p>
-          <ul className="space-y-1">
-            {group.items.map(({ href, label, icon: Icon }) => {
-              const active = isActive(pathname, href);
-              return (
-                <li key={href}>
-                  <Link href={href} onClick={onNavigate} aria-current={active ? "page" : undefined} className="crm-nav-link">
-                    <Icon aria-hidden="true" className="h-[17px] w-[17px] shrink-0" />
-                    <span>{label}</span>
-                    {active ? <ChevronRight aria-hidden="true" className="ml-auto h-4 w-4 shrink-0" /> : null}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      ))}
+      {groups.map((group) => {
+        const visibleItems = group.items.filter(({ href }) => owner || !isOwnerAdminSection(href));
+        if (!visibleItems.length) return null;
+        return (
+          <div key={group.title} className="crm-nav-group">
+            <p className="crm-nav-title">{group.title}</p>
+            <ul className="space-y-1">
+              {visibleItems.map(({ href, label, icon: Icon }) => {
+                const active = isActive(pathname, href);
+                return (
+                  <li key={href}>
+                    <Link href={href} onClick={onNavigate} aria-current={active ? "page" : undefined} className="crm-nav-link">
+                      <Icon aria-hidden="true" className="h-[17px] w-[17px] shrink-0" />
+                      <span>{label}</span>
+                      {active ? <ChevronRight aria-hidden="true" className="ml-auto h-4 w-4 shrink-0" /> : null}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        );
+      })}
       <Link href="/" target="_blank" rel="noopener noreferrer" className="crm-nav-link crm-nav-site" onClick={onNavigate}>
         <ExternalLink aria-hidden="true" className="h-[17px] w-[17px] shrink-0" />
         На сайт
@@ -77,7 +82,7 @@ export function AdminNav({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
-export function AdminMobileNav() {
+export function AdminMobileNav({ owner }: { owner: boolean }) {
   const menu = useRef<HTMLDetailsElement>(null);
 
   function closeMenu() {
@@ -113,7 +118,7 @@ export function AdminMobileNav() {
       <summary className="crm-icon-button" aria-label="Меню CRM">
         <Menu aria-hidden="true" className="h-5 w-5" />
       </summary>
-      <AdminNav onNavigate={closeMenu} />
+      <AdminNav owner={owner} onNavigate={closeMenu} />
     </details>
   );
 }

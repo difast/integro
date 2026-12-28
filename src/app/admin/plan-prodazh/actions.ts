@@ -1,7 +1,8 @@
 "use server";
 
+import { ownerActionMessage } from "@/lib/admin/access";
 import { revalidatePath } from "next/cache";
-import { isAdmin } from "@/lib/admin/auth";
+import { isOwner } from "@/lib/admin/auth";
 import type { ActionState } from "@/app/admin/actions";
 import { describeDbError } from "@/lib/db";
 import { NUMBER_FIELDS, parsers, type FactSource, type NumberField, type PlanInput } from "@/lib/sales-plan/calc";
@@ -27,7 +28,6 @@ export type SavePlanResult =
 
 export type ResetPlanResult = { status: "deleted" } | { status: "conflict" } | { status: "error"; message: string };
 
-const SESSION_EXPIRED = "Сессия истекла. Войдите снова — введённые значения останутся на странице.";
 const toSnapshot = (r: PlanRecord): PlanSnapshot => ({ input: r.input, version: r.version, updatedAt: r.updatedAt.toISOString() });
 const isSource = (v: unknown): v is FactSource => v === "auto" || v === "manual";
 
@@ -36,7 +36,7 @@ export async function savePlanAction(payload: {
   period: string;
   rows: { directionId: string; version: number | null; input: PlanInput }[];
 }): Promise<SavePlanResult> {
-  if (!(await isAdmin())) return { status: "error", message: SESSION_EXPIRED };
+  if (!(await isOwner())) return { status: "error", message: ownerActionMessage };
   if (!payload || !isPeriod(payload.period) || !Array.isArray(payload.rows) || payload.rows.length === 0 || payload.rows.length > 20) {
     return { status: "error", message: "Некорректные данные запроса." };
   }
@@ -77,7 +77,7 @@ export async function savePlanAction(payload: {
 
 /** Сброс всех значений месяца по направлению (удаление записи). */
 export async function resetPlanAction(payload: { period: string; directionId: string; version: number }): Promise<ResetPlanResult> {
-  if (!(await isAdmin())) return { status: "error", message: SESSION_EXPIRED };
+  if (!(await isOwner())) return { status: "error", message: ownerActionMessage };
   if (!payload || !isPeriod(payload.period) || typeof payload.directionId !== "string" || !Number.isInteger(payload.version)) {
     return { status: "error", message: "Некорректные данные запроса." };
   }
@@ -93,7 +93,7 @@ export async function resetPlanAction(payload: { period: string; directionId: st
 
 /** Названия направлений (идентификаторы и логика расчётов не меняются). */
 export async function saveDirectionsAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  if (!(await isAdmin())) return { status: "error", message: "Сессия истекла. Войдите снова." };
+  if (!(await isOwner())) return { status: "error", message: ownerActionMessage };
   try {
     const directions = await listDirections();
     const titles: Record<string, string> = {};

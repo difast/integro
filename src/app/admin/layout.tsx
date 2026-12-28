@@ -6,7 +6,7 @@ import { AdminMobileNav, AdminNav, AdminSectionName } from "@/components/admin/A
 import { SessionHeartbeat } from "@/components/admin/SessionHeartbeat";
 import { NotificationBell } from "@/components/admin/notifications/NotificationBell";
 import { LogoMark } from "@/components/ui/Logo";
-import { isAdmin } from "@/lib/admin/auth";
+import { getAdminAccount } from "@/lib/admin/auth";
 import { logout } from "./actions";
 import "./crm.css";
 
@@ -27,7 +27,9 @@ function CrmBrand() {
 }
 
 export default async function AdminLayout({ children }: { children: ReactNode }) {
-  const signedIn = await isAdmin();
+  const account = await getAdminAccount();
+  const signedIn = Boolean(account);
+  const owner = account === "primary";
 
   return (
     <div className={signedIn ? "crm crm-shell" : "crm"}>
@@ -35,7 +37,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
       {signedIn ? (
         <aside className="crm-sidebar hidden lg:flex">
           <CrmBrand />
-          <AdminNav />
+          <AdminNav owner={owner} />
         </aside>
       ) : null}
       <div className="min-w-0">
@@ -44,8 +46,8 @@ export default async function AdminLayout({ children }: { children: ReactNode })
             {signedIn ? (
               <>
                 <div className="flex min-w-0 items-center gap-3">
-                  <AdminMobileNav />
-                  <span className="truncate font-semibold text-ink"><AdminSectionName /></span>
+                  <AdminMobileNav owner={owner} />
+                  <span className="truncate font-semibold text-ink"><AdminSectionName owner={owner} /></span>
                 </div>
                 <div className="flex shrink-0 items-center gap-2 sm:gap-3">
                   <NotificationBell />

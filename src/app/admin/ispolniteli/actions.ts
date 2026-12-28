@@ -1,8 +1,9 @@
 "use server";
 
+import { ownerActionMessage } from "@/lib/admin/access";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { isAdmin } from "@/lib/admin/auth";
+import { isOwner } from "@/lib/admin/auth";
 import { describeDbError } from "@/lib/db";
 import { contractorFields, type ContractorFields } from "@/lib/contractors/fields";
 import { archiveContractor, saveContractor } from "@/lib/contractors/repository";
@@ -11,12 +12,12 @@ import { isUuid } from "@/lib/requests/repository";
 export type ContractorActionState = { error?: string; values?: ContractorFields };
 const path = "/admin/ispolniteli";
 const conflict = "Карточка уже изменена в другом окне. Обновите страницу, чтобы увидеть актуальные данные.";
-const sessionExpired = "Сессия истекла. Войдите в CRM снова.";
+const sessionExpired = ownerActionMessage;
 
 export async function saveContractorAction(
   id: string, version: number | null, _previous: ContractorActionState, data: FormData,
 ): Promise<ContractorActionState> {
-  if (!(await isAdmin())) return { error: sessionExpired };
+  if (!(await isOwner())) return { error: sessionExpired };
   if (!isUuid(id) || (version !== null && (!Number.isSafeInteger(version) || version < 1))) return { error: "Карточка недоступна." };
   const keys = Object.keys(contractorFields) as (keyof ContractorFields)[];
   const values = Object.fromEntries(keys.map((key) => {
@@ -44,7 +45,7 @@ export async function saveContractorAction(
 export async function archiveContractorAction(
   id: string, version: number, archived: boolean,
 ): Promise<ContractorActionState> {
-  if (!(await isAdmin())) return { error: sessionExpired };
+  if (!(await isOwner())) return { error: sessionExpired };
   if (!isUuid(id) || !Number.isSafeInteger(version) || version < 1 || typeof archived !== "boolean") return { error: "Карточка недоступна." };
   try {
     if (!(await archiveContractor(id, version, archived))) return { error: conflict };

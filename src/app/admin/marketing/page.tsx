@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BarChart3, Link2, Megaphone, Wallet, type LucideIcon } from "lucide-react";
-import { requireAdminPage } from "@/lib/admin/auth";
+import { requireOwnerPage } from "@/lib/admin/auth";
 import { describeDbError } from "@/lib/db";
 import { shortLinkPath } from "@/lib/marketing/links";
 import { clicksByDay, listLinkStats } from "@/lib/marketing/repository";
@@ -37,7 +37,7 @@ function marketingUrl(params: SearchParams, view: View, period?: string) {
 }
 
 export default async function AdminMarketingPage({ searchParams }: Props) {
-  await requireAdminPage();
+  await requireOwnerPage();
   const params = await searchParams;
   const view = views.find(item => item === params.view) ?? "campaigns";
 

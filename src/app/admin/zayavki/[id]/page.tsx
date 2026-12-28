@@ -58,7 +58,7 @@ function historyValue(field: string, value: string | null, reasons: LossReason[]
 }
 
 export default async function AdminRequestPage({ params, searchParams }: Props) {
-  await requireAdminPage();
+  const owner = (await requireAdminPage()) === "primary";
   const { id } = await params;
   const created = (await searchParams).created === "1";
 
@@ -92,10 +92,10 @@ export default async function AdminRequestPage({ params, searchParams }: Props) 
     );
   }
   if (!request) notFound();
-  const advertising = await Promise.all([listCampaigns(),requestCampaignSource(request.id)]).catch(error => {
+  const advertising = owner ? await Promise.all([listCampaigns(),requestCampaignSource(request.id)]).catch(error => {
     console.error("[admin] request campaign source:", describeDbError(error));
     return null;
-  });
+  }) : null;
 
   const hasVisit = request.channel === "site" || Boolean(request.attribution);
   const rows: { label: string; value: ReactNode }[] = [
@@ -121,7 +121,7 @@ export default async function AdminRequestPage({ params, searchParams }: Props) 
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <StatusBadge status={request.status} />
           <span className="rounded-full border border-line px-2.5 py-1 text-xs font-medium text-muted">{stageLabel(request.stage)}</span>
-          <Link href={salesPath + "/" + request.id} className="text-link text-sm">Отдел продаж</Link>
+          {owner && <Link href={salesPath + "/" + request.id} className="text-link text-sm">Отдел продаж</Link>}
         </div>
         {request.phone || request.email || request.chatClientId ? (
           <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-line pt-3 text-sm">
@@ -189,7 +189,7 @@ export default async function AdminRequestPage({ params, searchParams }: Props) 
             <div className="mt-4">
               <RequestWorkForm request={request} lossReasons={reasons.filter((r) => r.active || r.id === request.lossReasonId)}
                 assignees={assignees} directions={directions} salesManaged={Boolean(salesDeal)} salesAssigned={Boolean(salesDeal?.responsible)}
-                salesPayments={salesPayments.length > 0} />
+                salesPayments={salesPayments.length > 0} salesAccess={owner} />
             </div>
           </section>
           {advertising && (advertising[0].length > 0 || advertising[1]?.selected === "exclude") && (

@@ -35,6 +35,7 @@ export async function POST(request: Request, { params }: { params: Promise<{id: 
   if (!isSameOrigin(request)) return error("Запрос с другого сайта.", 403);
   const actor = await getAdminAccount();
   if (!actor) return error("Войдите в CRM.", 401);
+  if (actor !== "primary") return error("Раздел доступен только руководителю.", 403);
   const { id } = await params;
   if (!isUuid(id)) return error("Сделка не найдена.", 404);
   if (request.headers.get("content-type") !== "application/pdf") return error("Можно загрузить только PDF.", 415);
@@ -67,6 +68,7 @@ export async function POST(request: Request, { params }: { params: Promise<{id: 
 export async function GET(_request: Request, { params }: { params: Promise<{id: string}> }) {
   const actor = await getAdminAccount();
   if (!actor) return error("Войдите в CRM.", 401);
+  if (actor !== "primary") return error("Раздел доступен только руководителю.", 403);
   const { id } = await params;
   if (!isUuid(id)) return error("Документ не найден.", 404);
   const [doc] = await query<{ name: string; content: Buffer }>(`SELECT f.name,f.content FROM sales_documents f

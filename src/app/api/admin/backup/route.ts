@@ -1,4 +1,4 @@
-import { isAdmin } from "@/lib/admin/auth";
+import { getAdminAccount } from "@/lib/admin/auth";
 import { isSameOrigin, noStore } from "@/lib/admin/origin";
 import { runBackup } from "@/lib/backup/run";
 
@@ -12,7 +12,9 @@ let lastDownload = 0;
  */
 export async function POST(request: Request) {
   if (!isSameOrigin(request)) return Response.json({ error: "Forbidden" }, { status: 403, headers: noStore });
-  if (!(await isAdmin())) return Response.json({ error: "Unauthorized" }, { status: 401, headers: noStore });
+  const account = await getAdminAccount();
+  if (!account) return Response.json({ error: "Unauthorized" }, { status: 401, headers: noStore });
+  if (account !== "primary") return Response.json({ error: "Forbidden" }, { status: 403, headers: noStore });
   if (Date.now() - lastDownload < 60_000) return new Response("Копию можно скачивать не чаще раза в минуту.", { status: 429, headers: noStore });
   lastDownload = Date.now();
   const result = await runBackup("manual", { upload: false, keepFile: true });

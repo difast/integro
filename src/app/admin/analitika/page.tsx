@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ChevronDown, Download, ListChecks } from "lucide-react";
 import { WeeklyAnalytics } from "@/components/admin/analytics/WeeklyAnalytics";
 import { services } from "@/config/services";
-import { requireAdminPage } from "@/lib/admin/auth";
+import { requireOwnerPage } from "@/lib/admin/auth";
 import { describeDbError } from "@/lib/db";
 import {
   filtersToSearch,
@@ -427,7 +427,7 @@ function MonthlyExpenses({ months }: { months: Awaited<ReturnType<typeof expense
 }
 
 export default async function AnalyticsPage({ searchParams }: Props) {
-  await requireAdminPage();
+  await requireOwnerPage();
   const params = await searchParams;
   const filteredLink = ["from", "to", "channel", "service", "stage", "status", "assignee", "lossReason", "payment"]
     .some((key) => params[key] !== undefined);

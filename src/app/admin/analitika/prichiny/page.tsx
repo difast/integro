@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
-import { requireAdminPage } from "@/lib/admin/auth";
+import { requireOwnerPage } from "@/lib/admin/auth";
 import { describeDbError } from "@/lib/db";
 import { listLossReasons } from "@/lib/requests/repository";
 import { LossReasonForm } from "@/components/admin/LossReasonForm";
@@ -9,7 +9,7 @@ import { LossReasonForm } from "@/components/admin/LossReasonForm";
 export const metadata: Metadata = { title: "Причины отказа" };
 
 export default async function LossReasonsPage() {
-  await requireAdminPage();
+  await requireOwnerPage();
   let reasons: Awaited<ReturnType<typeof listLossReasons>> | null = null;
   try {
     reasons = await listLossReasons(true);

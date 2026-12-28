@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { ownerActionMessage } from "@/lib/admin/access";
 import { getAdminAccount } from "@/lib/admin/auth";
 import { describeDbError } from "@/lib/db";
 import { services } from "@/config/services";
@@ -19,7 +20,7 @@ const field = (data: FormData, key: string) => String(data.get(key) ?? "").trim(
 function date(value: string) {
   return /^20\d{2}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0,10) === value;
 }
-const sessionError = "Сессия истекла. Войдите снова.";
+const sessionError = ownerActionMessage;
 
 export type MarketingDeletion =
   | { kind: "campaign" | "expense"; id: string; revision: number }
@@ -27,7 +28,7 @@ export type MarketingDeletion =
   | { kind: "link"; id: number };
 
 export async function deleteMarketingAction(target: MarketingDeletion): Promise<ActionState> {
-  if (!(await getAdminAccount())) return error(sessionError);
+  if (await getAdminAccount() !== "primary") return error(sessionError);
   try {
     let deleted = false;
     if (target.kind === "link") {
@@ -63,7 +64,7 @@ function failed(cause: unknown): ActionState {
 }
 
 export async function saveCampaignAction(id: string, revision: number | null, _state: ActionState, data: FormData): Promise<ActionState> {
-  if (!(await getAdminAccount())) return error(sessionError);
+  if (await getAdminAccount() !== "primary") return error(sessionError);
   const title = field(data,"title");
   const platform = field(data,"platform") as AdPlatform;
   const status = field(data,"status") as AdStatus;
@@ -97,7 +98,7 @@ export async function saveCampaignAction(id: string, revision: number | null, _s
 }
 
 export async function saveBudgetAction(campaign: string, month: string, _state: ActionState, data: FormData): Promise<ActionState> {
-  if (!(await getAdminAccount())) return error(sessionError);
+  if (await getAdminAccount() !== "primary") return error(sessionError);
   const amount = parseMoneyValue(field(data,"planned"));
   if (!isUuid(campaign) || !isPeriod(month) || !amount.ok) return error("Укажите план в рублях и копейках.");
   try {
@@ -110,7 +111,7 @@ export async function saveBudgetAction(campaign: string, month: string, _state: 
 }
 
 export async function saveExpenseAction(id: string, fixedCampaign: string | null, revision: number | null, _state: ActionState, data: FormData): Promise<ActionState> {
-  if (!(await getAdminAccount())) return error(sessionError);
+  if (await getAdminAccount() !== "primary") return error(sessionError);
   const campaign = fixedCampaign ?? field(data,"campaign");
   const paidOn = field(data,"paidOn");
   const month = field(data,"month") || paidOn.slice(0, 7);
@@ -136,7 +137,7 @@ export async function saveExpenseAction(id: string, fixedCampaign: string | null
 }
 
 export async function saveRequestCampaignAction(id: string, _state: ActionState, data: FormData): Promise<ActionState> {
-  if (!(await getAdminAccount())) return error(sessionError);
+  if (await getAdminAccount() !== "primary") return error(sessionError);
   const selected = field(data,"campaign");
   const contact = field(data,"contact") as ContactType;
   const manual = isUuid(selected);

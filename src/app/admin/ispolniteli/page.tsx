@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft, ChevronRight, Plus, Search, UsersRound } from "lucide-react";
 import { buttonClass } from "@/components/ui/Button";
-import { requireAdminPage } from "@/lib/admin/auth";
+import { requireOwnerPage } from "@/lib/admin/auth";
 import { describeDbError } from "@/lib/db";
 import { contractorFields, contractorGroups, type Contractor } from "@/lib/contractors/fields";
 import { CONTRACTORS_PAGE_SIZE, getContractor, listContractors } from "@/lib/contractors/repository";
@@ -43,7 +43,7 @@ function ReadCard({ contractor }: { contractor: Contractor }) {
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 export default async function ContractorsPage({ searchParams }: Props) {
-  await requireAdminPage();
+  await requireOwnerPage();
   const params = await searchParams;
   const q = typeof params.q === "string" ? params.q.trim().replace(/\0/g, "").slice(0, 160) : "";
   const archived = params.status === "archive";

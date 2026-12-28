@@ -1,4 +1,4 @@
-import { isAdmin } from "@/lib/admin/auth";
+import { getAdminAccount } from "@/lib/admin/auth";
 import { describeDbError } from "@/lib/db";
 import { analyticsRequestsToCsv, reportToCsv } from "@/lib/analytics/csv";
 import { parseAnalyticsFilters } from "@/lib/analytics/filters";
@@ -10,9 +10,9 @@ const noStore = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollo
 
 /** Выгрузка аналитики: показатели (по умолчанию) или заявки с полями воронки (?kind=requests) — без ПДн. */
 export async function GET(request: Request) {
-  if (!(await isAdmin())) {
-    return Response.json({ error: "Unauthorized" }, { status: 401, headers: noStore });
-  }
+  const account = await getAdminAccount();
+  if (!account) return Response.json({ error: "Unauthorized" }, { status: 401, headers: noStore });
+  if (account !== "primary") return Response.json({ error: "Forbidden" }, { status: 403, headers: noStore });
   const url = new URL(request.url);
   const filters = parseAnalyticsFilters(Object.fromEntries(url.searchParams));
   const kind = url.searchParams.get("kind") === "requests" ? "requests" : "summary";

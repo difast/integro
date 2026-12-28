@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
-import { getAdminAccount } from "@/lib/admin/auth";
+import { notFound } from "next/navigation";
+import { requireOwnerPage } from "@/lib/admin/auth";
 import { adminAccountEnabled } from "@/lib/admin/password";
 import { getRequest, isUuid } from "@/lib/requests/repository";
 import { paymentLabel, channelLabel } from "@/lib/requests/funnel";
@@ -26,8 +26,7 @@ const qualificationFields: (keyof typeof salesFields)[] = ["region","object","ne
 const officeFields: (keyof typeof salesFields)[] = ["approvals","contract","startTerms","handoff"];
 
 export default async function SalesDealPage({ params }: { params: Promise<{ id: string }> }) {
-  const actor = await getAdminAccount();
-  if (!actor) redirect("/admin/vhod");
+  const actor = await requireOwnerPage();
   const { id } = await params;
   if (!isUuid(id)) notFound();
   const [request, deal] = await Promise.all([getRequest(id), getSalesDeal(id)]);

@@ -1,7 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireAdmin } from "@/lib/admin/auth";
+import { ownerActionMessage } from "@/lib/admin/access";
+import { isOwner, requireAdmin } from "@/lib/admin/auth";
 import { getBackupConfig } from "@/lib/backup/config";
 import { runBackup } from "@/lib/backup/run";
 import { processEvent } from "@/lib/chat/processor";
@@ -27,7 +28,7 @@ async function authorized(): Promise<boolean> {
 let lastManualBackup = 0;
 
 export async function backupNow(): Promise<ActionState> {
-  if (!(await authorized())) return SESSION_EXPIRED;
+  if (!(await isOwner())) return { status: "error", message: ownerActionMessage };
   if (!getBackupConfig().s3) return { status: "error", message: "Хранилище S3 не настроено — используйте «Скачать зашифрованную копию» или задайте BACKUP_S3_*." };
   if (Date.now() - lastManualBackup < 5 * 60_000) return { status: "error", message: "Копия создавалась меньше 5 минут назад." };
   lastManualBackup = Date.now();

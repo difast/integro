@@ -28,7 +28,7 @@ export function RequestWorkForm({
   request,
   lossReasons,
   assignees,
-  directions, salesManaged = false, salesAssigned = false, salesPayments = false,
+  directions, salesManaged = false, salesAssigned = false, salesPayments = false, salesAccess,
 }: {
   request: RequestRecord;
   lossReasons: { id: number; title: string }[];
@@ -37,6 +37,7 @@ export function RequestWorkForm({
   salesManaged?: boolean;
   salesAssigned?: boolean;
   salesPayments?: boolean;
+  salesAccess: boolean;
 }) {
   const [state, action, pending] = useActionState(saveRequest, initial);
   const [stage, setStage] = useState(request.stage);
@@ -74,7 +75,7 @@ export function RequestWorkForm({
             <input type="hidden" name="lossReasonId" value={request.lossReasonId ?? ""} />
             <input type="hidden" name="lossComment" value={request.lossComment ?? ""} />
             <p>{requestStages.find(item => item.value === request.stage)?.label}</p>
-            <a className="text-link" href={`/admin/otdel-prodazh/${request.id}`}>Управлять этапом в отделе продаж</a>
+            {salesAccess && <a className="text-link" href={`/admin/otdel-prodazh/${request.id}`}>Управлять этапом в отделе продаж</a>}
           </div>
         ) : <>
         <label className={label}>
@@ -171,7 +172,7 @@ export function RequestWorkForm({
             <input name="paidAt" type="date" defaultValue={request.paidAt ?? ""} readOnly={salesPayments} required={payment !== "none"} className={control} />
           </label>
         </div>
-        {salesPayments ? <a href={`/admin/otdel-prodazh/${request.id}#payments`} className="text-link text-sm">Управлять платежами в отделе продаж</a> : null}
+        {salesPayments && salesAccess ? <a href={`/admin/otdel-prodazh/${request.id}#payments`} className="text-link text-sm">Управлять платежами в отделе продаж</a> : null}
       </Fieldset>
 
       <Fieldset legend="Источник">

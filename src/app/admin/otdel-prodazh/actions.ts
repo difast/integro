@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { ownerActionMessage } from "@/lib/admin/access";
 import { getAdminAccount } from "@/lib/admin/auth";
 import { adminAccountEnabled } from "@/lib/admin/password";
 import { describeDbError, query } from "@/lib/db";
@@ -37,10 +38,10 @@ function account(text: string) {
   if (!isSalesAccount(text) || !adminAccountEnabled(text)) throw new SalesError("Выбранная учётная запись недоступна.");
   return text;
 }
-async function perform(id: string | null, run: (actor: SalesAccount) => Promise<SalesActionState | void>, ownerOnly = false): Promise<SalesActionState> {
+async function perform(id: string | null, run: (actor: SalesAccount) => Promise<SalesActionState | void>): Promise<SalesActionState> {
   const actor = await getAdminAccount();
   if (!actor) return { error: "Сессия истекла. Войдите в CRM снова." };
-  if (ownerOnly && actor !== "primary") return { error: "Это действие доступно руководителю." };
+  if (actor !== "primary") return { error: ownerActionMessage };
   if (id !== null && !isUuid(id)) return { error: "Заявка не найдена." };
   try {
     const result = await run(actor);
@@ -134,7 +135,7 @@ export async function calendarAction(_prev: SalesActionState, data: FormData) {
     const calendar = parseCalendar(data);
     if (!calendar) throw new SalesError("Проверьте график и сроки.");
     await saveSalesCalendar(calendar);
-  }, true);
+  });
 }
 
 export async function reconciliationAction(_prev: SalesActionState, data: FormData) {
@@ -145,7 +146,7 @@ export async function reconciliationAction(_prev: SalesActionState, data: FormDa
     if (!isPeriod(month) || counts.some(n => !/^\d+$/.test(n)) || registered > found) throw new SalesError("Проверьте месяц и число обращений.");
     await query(`INSERT INTO sales_reconciliation(month,found,registered) VALUES ($1,$2,$3)
       ON CONFLICT (month) DO UPDATE SET found=excluded.found,registered=excluded.registered,updated_at=now()`, [periodToDate(month), found, registered]);
-  }, true);
+  });
 }
 
 export async function salesRevenueAction(_prev: SalesActionState, data: FormData) {
@@ -159,7 +160,7 @@ export async function salesRevenueAction(_prev: SalesActionState, data: FormData
     await query(`INSERT INTO sales_revenue(reference,recognized_on,amount,currency) VALUES ($1,$2,$3,$4)
       ON CONFLICT(reference) DO UPDATE SET recognized_on=excluded.recognized_on,amount=excluded.amount,currency=excluded.currency,updated_at=now()`,
     [reference, date, amount, currency]);
-  }, true);
+  });
 }
 
 

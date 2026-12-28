@@ -2,6 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
+import { ownerActionMessage } from "@/lib/admin/access";
 import { getAdminAccount } from "@/lib/admin/auth";
 import { describeDbError, query } from "@/lib/db";
 import { evaluateFormula, defaultFormulas, rateFields, inputFields, type FormulaName, type TaxInputs, type TaxRates } from "@/lib/tax-calendar/calculation";
@@ -12,7 +13,7 @@ import type { ActionState } from "../actions";
 
 const ok = (message: string): ActionState => ({ status: "success", message });
 const error = (message: string): ActionState => ({ status: "error", message });
-const unavailable = () => error("Сессия истекла. Войдите в CRM.");
+const unavailable = () => error(ownerActionMessage);
 const changed = () => error("Данные обновились в другой вкладке. Обновите страницу и повторите.");
 const text = (form: FormData, key: string) => {
   const value = form.get(key);
@@ -68,7 +69,7 @@ function refresh() {
 }
 
 export async function reimportTaxAction(): Promise<ActionState> {
-  if (!(await getAdminAccount())) return unavailable();
+  if (await getAdminAccount() !== "primary") return unavailable();
   try {
     await importTaxCalendar();
     refresh();
@@ -81,7 +82,7 @@ export async function reimportTaxAction(): Promise<ActionState> {
 
 export async function addTaxEventAction(_prev: ActionState, form: FormData): Promise<ActionState> {
   const actor = await getAdminAccount();
-  if (!actor) return unavailable();
+  if (actor !== "primary") return unavailable();
   const title = text(form, "title");
   const period = text(form, "period");
   const due = text(form, "due");
@@ -105,7 +106,7 @@ export async function addTaxEventAction(_prev: ActionState, form: FormData): Pro
 
 export async function saveTaxEventAction(id: string, revision: number, _prev: ActionState, form: FormData): Promise<ActionState> {
   const actor = await getAdminAccount();
-  if (!actor) return unavailable();
+  if (actor !== "primary") return unavailable();
   const applicability = text(form, "applicability");
   const execution = text(form, "execution");
   const deadlineSource = text(form, "deadlineSource") || null;
@@ -173,7 +174,7 @@ export async function saveTaxEventAction(id: string, revision: number, _prev: Ac
 }
 
 export async function saveTaxSettingsAction(year: string, revision: number, _prev: ActionState, form: FormData): Promise<ActionState> {
-  if (!(await getAdminAccount())) return unavailable();
+  if (await getAdminAccount() !== "primary") return unavailable();
   if (year !== "2026" && year !== "2027") return error("Выберите 2026 или 2027 год.");
   const basis = text(form, "basis") || null;
   if ((basis?.length ?? 0) > 700) return error("Сократите описание основания для ставок.");
