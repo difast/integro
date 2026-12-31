@@ -1,16 +1,17 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireOwnerPage } from "@/lib/admin/auth";
+import { describeDbError } from "@/lib/db";
 import { adminAccountEnabled } from "@/lib/admin/password";
-import { getRequest, isUuid } from "@/lib/requests/repository";
-import { paymentLabel, channelLabel } from "@/lib/requests/funnel";
+import { getRequest, isUuid, listLossReasons } from "@/lib/requests/repository";
 import { formatMoscowDateTime } from "@/lib/requests/csv";
-import { describeAttribution, utmKeys } from "@/lib/requests/attribution";
+import { requestCampaignSource } from "@/lib/marketing/campaign-repository";
 import { getSalesDocument } from "@/lib/sales-workflow/document";
 import { getSalesDeal, listSalesPayments, salesPath } from "@/lib/sales-workflow/repository";
 import { getDealExtras } from "@/lib/sales-workflow/overview";
 import { accountNames, isClosedSale, salesFields, salesFromLegacy, salesLoss, salesStages, type SalesAccount } from "@/lib/sales-workflow/rules";
 import { localTime } from "@/lib/sales-workflow/calendar";
+import { SalesRequestSummary } from "@/components/admin/sales-workflow/SalesRequestSummary";
 import { ProposalEditor } from "@/components/admin/sales-workflow/ProposalEditor";
 import { CopySalesText, SalesForm } from "@/components/admin/sales-workflow/Controls";
 import { Field, SalesPanel, salesControl } from "@/components/admin/sales-workflow/Fields";
@@ -31,6 +32,15 @@ export default async function SalesDealPage({ params }: { params: Promise<{ id: 
   if (!isUuid(id)) notFound();
   const [request, deal] = await Promise.all([getRequest(id), getSalesDeal(id)]);
   if (!request) notFound();
+  const [campaign, reasons] = await Promise.all([
+    requestCampaignSource(id).catch(error => {
+      console.error("[sales] failed to load request campaign:", describeDbError(error));
+      return null;
+    }),
+    request.lossReasonId === null ? [] : listLossReasons(true),
+  ]);
+  const lossReason = reasons.find(reason => reason.id === request.lossReasonId)?.title;
+  const requestSummary = <SalesRequestSummary request={request} campaign={campaign} lossReason={lossReason} />;
   const header = (
     <>
       <Link href={salesPath} className="text-link text-sm">Отдел продаж</Link>
@@ -40,8 +50,9 @@ export default async function SalesDealPage({ params }: { params: Promise<{ id: 
   );
   if (!deal) return <div className="container-page space-y-4 py-8">
     {header}
+    {requestSummary}
     <SalesPanel title="Сделка в отделе продаж">
-      <p className="text-sm text-muted">Текущий этап · {salesStages[salesFromLegacy[request.stage]]}.</p>
+      <p className="text-sm text-muted">Текущий этап · {salesStages[salesFromLegacy[request.stageBeforeNoAnswer ?? request.stage]]}.</p>
       <SalesForm action={openDealAction.bind(null,id)} label="Открыть карточку отдела продаж" />
     </SalesPanel>
   </div>;
@@ -53,7 +64,6 @@ export default async function SalesDealPage({ params }: { params: Promise<{ id: 
   const activeContact = !closed && !deal.no_contact && !duplicate;
   const activeTasks = tasks.filter(t => !t.completed_at && !t.cancelled_at).sort((a,b) => a.due_at.getTime() - b.due_at.getTime());
   const latest = proposals[0];
-  const money = request.dealAmount === null ? "" : `${Number(request.dealAmount).toLocaleString("ru-RU")} ${request.currency}`;
   const fields = (keys: (keyof typeof salesFields)[]) => keys.map(key => (
     <Field key={key} label={salesFields[key][0]}>
       <textarea className={salesControl} rows={2} name={key} maxLength={salesFields[key][1]} defaultValue={deal.details[key]} />
@@ -62,21 +72,12 @@ export default async function SalesDealPage({ params }: { params: Promise<{ id: 
   return <div className="container-page space-y-4 py-8">
     {header}
     <nav aria-label="Разделы сделки" className="flex flex-wrap gap-3 text-sm">
-      {[["card","Данные и этап"],["tasks","Задачи"],["commercial","КП"],["transfer","Передача"],["documents","Документы"],["journal","Журнал"]].map(([target,label]) => (
+      {[["request","Данные заявки"],["card","Данные и этап"],["tasks","Задачи"],["commercial","КП"],["transfer","Передача"],["documents","Документы"],["journal","Журнал"]].map(([target,label]) => (
         <a key={target} className="text-link" href={"#" + target}>{label}</a>
       ))}
     </nav>
+    {requestSummary}
     <SalesPanel id="card" title="Данные и этап">
-      <dl className="grid gap-3 sm:grid-cols-2 text-sm">
-        <div><dt className="text-muted">Контакты</dt><dd>{request.phone || "—"}{request.email ? " · " + request.email : ""}</dd></div>
-        <div><dt className="text-muted">Услуга</dt><dd>{request.serviceTitle}</dd></div>
-        <div><dt className="text-muted">Источник заявки</dt><dd>{channelLabel(request.channel)} · {describeAttribution(request.attribution)}
-          {request.sourceNote ? " · " + request.sourceNote : ""}</dd></div>
-        <div><dt className="text-muted">Сумма и оплата</dt><dd>{money || "—"} · {paymentLabel(request.paymentStatus)}</dd></div>
-        {request.attribution ? <div><dt className="text-muted">Метки ссылки</dt><dd className="wrap-anywhere">
-          {utmKeys.filter(key => request.attribution?.[key]).map(key => key + "=" + request.attribution?.[key]).join(" · ") || "—"}
-        </dd></div> : null}
-      </dl>
       <SalesForm key={deal.revision} action={saveDealAction.bind(null,id)} label="Сохранить сделку">
         <input type="hidden" name="revision" value={deal.revision} />
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -100,7 +101,7 @@ export default async function SalesDealPage({ params }: { params: Promise<{ id: 
           <div className="mt-3 grid gap-3 md:grid-cols-2">{fields(qualificationFields)}</div>
         </details>
         <details className="rounded-[var(--radius-card)] border border-line p-3">
-          <summary className="cursor-pointer font-medium">Источник и связанные обращения</summary>
+          <summary className="cursor-pointer font-medium">Уточнения об источнике и связанные обращения</summary>
           <div className="mt-3 grid gap-3 md:grid-cols-2">
             {fields(["source","utm","campaign","advert"])}
             <Field label="Связь с текущей заявкой"><select name="relation" defaultValue={deal.relation ?? ""} className={salesControl}>
@@ -165,9 +166,9 @@ export default async function SalesDealPage({ params }: { params: Promise<{ id: 
         <div className="mt-3 space-y-4">
           <ProposalEditor templates={library.templates} action={saveProposalAction.bind(null,id)}
             previous={latest ? {template:latest.template,fields:latest.fields} : undefined}
-            preset={{ имя: request.name, клиент: request.name, организация: request.name, услуга: request.serviceTitle,
-              объект: deal.details.object ?? "", цель: deal.details.goal ?? "", сумма: request.currency === "RUB" && request.dealAmount
-                ? Number(request.dealAmount).toLocaleString("ru-RU") : "" }} />
+            preset={{ объект: deal.details.object ?? "", цель: deal.details.goal ?? "" }}
+            requestFields={{ имя: request.name, клиент: request.name, организация: request.name, услуга: request.serviceTitle,
+              сумма: request.currency === "RUB" && request.dealAmount ? Number(request.dealAmount).toLocaleString("ru-RU") : "" }} />
         </div>
       </details> : null}
       {proposals.map(version => <details key={version.version} className="rounded-[var(--radius-card)] border border-line p-3">

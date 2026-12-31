@@ -7,9 +7,10 @@ export function Field({ label, children }: { label: string; children: ReactNode 
 }
 
 export function SalesPanel({ title, children, id }: { title: string; children: ReactNode; id?: string }) {
+  const headingId = id ? id + "-heading" : undefined;
   return (
-    <section id={id} className="crm-panel min-w-0 scroll-mt-20 p-4 sm:p-6">
-      <h2 className="crm-panel-heading">{title}</h2>
+    <section id={id} aria-labelledby={headingId} className="crm-panel min-w-0 scroll-mt-20 p-4 sm:p-6">
+      <h2 id={headingId} className="crm-panel-heading">{title}</h2>
       <div className="mt-4 space-y-4">{children}</div>
     </section>
   );

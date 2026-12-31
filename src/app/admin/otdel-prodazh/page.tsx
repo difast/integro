@@ -5,13 +5,14 @@ import { requireOwnerPage } from "@/lib/admin/auth";
 import { getSalesDocument } from "@/lib/sales-workflow/document";
 import { getSalesCalendar, salesPath } from "@/lib/sales-workflow/repository";
 import { listOverdueSales, listSalesDesk, salesKpi } from "@/lib/sales-workflow/overview";
-import { accountNames, salesFromLegacy, salesStages } from "@/lib/sales-workflow/rules";
+import { salesFromLegacy, salesStages } from "@/lib/sales-workflow/rules";
 import type { SalesCalendar } from "@/lib/sales-workflow/calendar";
 import { channelLabel, CURRENCIES } from "@/lib/requests/funnel";
 import { formatMoscowDateTime } from "@/lib/requests/csv";
 import { currentPeriod, isPeriod } from "@/lib/sales-plan/period";
 import { buttonClass } from "@/components/ui/Button";
 import { CopySalesText, SalesForm } from "@/components/admin/sales-workflow/Controls";
+import { StatusBadge } from "@/components/admin/StatusBadge";
 import { Field, SalesPanel, salesControl } from "@/components/admin/sales-workflow/Fields";
 import { calendarAction, reconciliationAction, salesRevenueAction } from "./actions";
 
@@ -132,13 +133,6 @@ async function DealDesk({ q, page }: { q: string; page: number }) {
   const browse = (current: number) => `${salesPath}?q=${encodeURIComponent(q)}&page=${current}`;
   return (
     <>
-      {overdue.length ? <SalesPanel title="Просроченные задачи">
-        <ul className="divide-y divide-line text-sm">{overdue.map(item => (
-          <li key={item.id + item.key} className="py-2">
-            <Link href={salesPath + "/" + item.id} className="text-link">{item.name}</Link> · {item.label} · {formatMoscowDateTime(item.due_at)}
-          </li>
-        ))}</ul>
-      </SalesPanel> : null}
       <SalesPanel title="Заявки и сделки">
         <form className="flex flex-wrap items-end gap-2" action={salesPath} method="get">
           <Field label="Поиск по клиенту, телефону или почте"><input name="q" defaultValue={q} maxLength={150} className={salesControl} /></Field>
@@ -150,12 +144,14 @@ async function DealDesk({ q, page }: { q: string; page: number }) {
             <div className="min-w-0">
               <Link href={salesPath + "/" + row.id} className="text-link font-medium wrap-anywhere">{row.name}</Link>
               <p className="text-xs text-muted">{channelLabel(row.channel)} · {row.service_title}</p>
+              {(row.phone || row.email) && <p className="text-sm text-muted wrap-anywhere">{[row.phone, row.email].filter(Boolean).join(" · ")}</p>}
             </div>
-            <div className="text-sm text-muted">
-              {row.relation === "duplicate" ? "Дубль" : salesStages[row.stage ?? salesFromLegacy[row.legacy]]}
-              {row.responsible ? ` · ${accountNames[row.responsible]}` : ""}
-              {row.next_at ? ` · ${formatMoscowDateTime(row.next_at)}` : ""}
-              {!row.managed ? " · Существующая заявка" : ""}
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
+              <StatusBadge status={row.status} />
+              {row.relation === "duplicate" ? "Дубль" : row.legacy !== "no_answer" ? salesStages[row.stage ?? salesFromLegacy[row.legacy]] : null}
+              {row.assignee ? `· ${row.assignee}` : ""}
+              {row.next_at ? `· ${formatMoscowDateTime(row.next_at)}` : ""}
+              {!row.managed ? "· Заявка без карточки продаж" : ""}
             </div>
           </li>
         ))}</ul> : <p className="text-sm text-muted">Заявок по этому запросу нет.</p>}
@@ -164,6 +160,13 @@ async function DealDesk({ q, page }: { q: string; page: number }) {
           {(rows[0]?.total ?? 0) > page * 30 ? <Link className="text-link" href={browse(page + 1)}>Далее</Link> : null}
         </div>
       </SalesPanel>
+      {overdue.length ? <SalesPanel title="Просроченные задачи">
+        <ul className="divide-y divide-line text-sm">{overdue.map(item => (
+          <li key={item.id + item.key} className="py-2">
+            <Link href={salesPath + "/" + item.id} className="text-link">{item.name}</Link> · {item.label} · {formatMoscowDateTime(item.due_at)}
+          </li>
+        ))}</ul>
+      </SalesPanel> : null}
     </>
   );
 }

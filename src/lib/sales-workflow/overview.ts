@@ -1,20 +1,22 @@
 import "server-only";
 import { query } from "@/lib/db";
+import { searchDigits } from "@/lib/requests/filters";
+import type { RequestStatus } from "@/lib/requests/statuses";
 import type { RequestStage } from "@/lib/requests/funnel";
 import { periodToDate, shiftPeriod } from "@/lib/sales-plan/period";
 import { salesPath, type Deal, type SalesProposal, type SalesTask } from "./repository";
 
 export function listSalesDesk(q: string, page: number) {
-  return query<Pick<Deal,"stage"|"responsible"|"next_at"|"next_action"|"relation"> & {
+  return query<Pick<Deal,"stage"|"next_at"|"next_action"|"relation"> & {
     id: string; name: string; channel: string; service_title: string; legacy: RequestStage;
-    managed: boolean; total: number; overdue: boolean;
-  }>(`SELECT r.id,r.name,r.channel,r.service_title,r.stage AS legacy,d.stage,d.responsible,d.next_at,d.next_action,
+    phone: string; email: string; assignee: string | null; status: RequestStatus;
+    managed: boolean; total: number;
+  }>(`SELECT r.id,r.name,r.channel,r.service_title,r.phone,r.email,r.assignee,r.status,r.stage AS legacy,d.stage,d.next_at,d.next_action,
       CASE WHEN d.related_request IS NOT NULL THEN d.relation END AS relation, d.request_id IS NOT NULL AS managed,
-      EXISTS(SELECT 1 FROM sales_tasks t WHERE t.request_id=r.id AND t.due_at<now() AND t.completed_at IS NULL AND t.cancelled_at IS NULL) AS overdue,
       count(*) OVER()::int AS total
     FROM requests r LEFT JOIN sales_deals d ON d.request_id=r.id
-    WHERE $1='' OR strpos(lower(r.name),lower($1))>0 OR strpos(lower(r.email),lower($1))>0 OR strpos(r.phone,$1)>0 OR r.id::text=$1
-    ORDER BY overdue DESC, coalesce(d.next_at,r.created_at) DESC,r.id LIMIT 30 OFFSET $2`, [q, (page - 1) * 30]);
+    WHERE $1='' OR strpos(lower(r.name),lower($1))>0 OR strpos(lower(r.email),lower($1))>0 OR strpos(r.phone,$1)>0 OR (length($3) >= 3 AND strpos(r.phone_digits,$3)>0) OR r.id::text=$1
+    ORDER BY r.updated_at DESC, r.created_at DESC, r.id LIMIT 30 OFFSET $2`, [q, (page - 1) * 30, searchDigits(q)]);
 }
 
 export async function getDealExtras(id: string) {

@@ -79,8 +79,13 @@ test("пустая заявка, отметка об отсутствии поч
     await expect(linked).toHaveAttribute("href", `/admin/zayavki/${id}`);
     await linked.click();
     await expect(page.getByRole("heading",{name,exact:true})).toBeVisible();
+    await page.getByRole("link", { name: "Отдел продаж", exact: true }).last().click();
+    await expect(page.locator("#request").getByRole("link", { name: title, exact: true })).toBeVisible();
+    await page.locator("#request").getByRole("link", { name: "Редактировать в заявке" }).click();
     await page.getByRole("combobox", { name: "Источник заявки", exact: true }).selectOption("exclude");
     await expect(page.getByText("Источник сохранён.")).toBeVisible();
+    await page.getByRole("link", { name: "Отдел продаж", exact: true }).last().click();
+    await expect(page.locator("#request")).toContainText("Источник не подтверждён");
     await page.goto(`/admin/marketing?view=campaigns&campaign=${campaign}`);
     await expect(campaignCard.getByText(/Уникальных клиентов за всё время\s*0/)).toBeVisible();
     await expect(campaignCard.getByRole("link",{name:new RegExp(name)})).toHaveCount(0);

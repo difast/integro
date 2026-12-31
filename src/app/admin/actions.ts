@@ -13,6 +13,7 @@ import { sendAdminLoginCode } from "@/lib/mail";
 import { isRateLimited } from "@/lib/rate-limit";
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
+import { salesPath } from "@/lib/sales-workflow/repository";
 import { company } from "@/config/company";
 import { setRequestCampaign } from "@/lib/marketing/campaign-repository";
 import { requestDirection, unnamedRequest } from "@/lib/requests/directions";
@@ -202,6 +203,8 @@ export async function saveRequest(_prev: ActionState, formData: FormData): Promi
     return { status: "error", message: GENERIC_ERROR };
   }
   revalidatePath(`/admin/zayavki/${id}`);
+  revalidatePath(`${salesPath}/${id}`);
+  revalidatePath(salesPath);
   revalidatePath("/admin");
   revalidatePath("/admin/marketing");
   revalidatePath("/admin/rassylki");
@@ -270,6 +273,7 @@ export async function createManualRequest(_prev: ActionState, formData: FormData
     return { status: "error", message: GENERIC_ERROR };
   }
   revalidatePath("/admin");
+  revalidatePath(salesPath);
   if (campaign) revalidatePath("/admin/marketing");
   revalidatePath("/admin/rassylki");
   redirect(`/admin/zayavki/${id}?created=1`);
@@ -313,6 +317,8 @@ export async function removeRequest(_prev: ActionState, formData: FormData): Pro
   }
   revalidatePath("/admin/marketing");
   revalidatePath("/admin/rassylki");
+  revalidatePath(salesPath);
+  revalidatePath(`${salesPath}/${id}`);
   redirect("/admin?deleted=1");
 }
 

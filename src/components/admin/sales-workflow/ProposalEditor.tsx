@@ -7,14 +7,18 @@ import { Field, salesControl } from "./Fields";
 
 type Template = { id: string; title: string; text: string; variables: string[] };
 
-export function ProposalEditor({ templates, preset, previous, action }: {
-  templates: Template[]; preset: Record<string, string>; previous?: { template: string; fields: Record<string, string> }; action: SalesFormAction;
+export function ProposalEditor({ templates, preset, requestFields, previous, action }: {
+  templates: Template[]; preset: Record<string, string>; requestFields: Record<string, string>; previous?: { template: string; fields: Record<string, string> }; action: SalesFormAction;
 }) {
   const [key, setKey] = useState(previous?.template ?? templates[0]?.id ?? "");
-  const [values, setValues] = useState<Record<string, Record<string, string>>>(previous ? { [previous.template]: previous.fields } : {});
+  const [values, setValues] = useState<Record<string, Record<string, string>>>({});
   const template = templates.find(t => t.id === key);
   if (!template) return null;
-  const fields = values[key] ?? preset;
+  const fields = values[key] ?? {
+    ...preset,
+    ...(previous?.template === key ? previous.fields : {}),
+    ...requestFields,
+  };
   const draft = template.text.replace(/\[([^\[\]\n]+)\]/g, (placeholder, name: string) => fields[name]?.trim() || placeholder);
   return (
     <>
@@ -31,7 +35,7 @@ export function ProposalEditor({ templates, preset, previous, action }: {
               <textarea name={"variable" + i} rows={2} maxLength={1500} className={salesControl}
                 value={fields[name] ?? ""} onChange={(event) => {
                   const value = event.target.value;
-                  setValues(all => ({ ...all, [key]: { ...(all[key] ?? preset), [name]: value } }));
+                  setValues(all => ({ ...all, [key]: { ...fields, [name]: value } }));
                 }} />
             </Field>
           ))}

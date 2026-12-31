@@ -68,6 +68,8 @@ test("отдел продаж: регламент, библиотека, сох�
     await page.getByLabel("Платёж подтверждён по данным учёта").check();
     await page.getByRole("button", { name: "Зафиксировать поступление" }).click();
     await expect(page.locator("#payments").getByText(/Платёж-1 · 10000.00 RUB/)).toBeVisible();
+    await page.getByRole("link", { name: "Исходная заявка и финансы по сделке" }).click();
+    await expect(page.locator('input[name="paidAmount"]')).toHaveValue("10000.00");
 
     const managerContext = await browser.newContext({baseURL,viewport:{width:390,height:844},isMobile:true,hasTouch:true});
     try {
@@ -80,6 +82,64 @@ test("отдел продаж: регламент, библиотека, сох�
       expect((await manager.request.get(href!)).status()).toBe(403);
       expect(await manager.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     } finally { await managerContext.close(); }
+  } finally {
+    await db.query("DELETE FROM requests WHERE submission_key=$1", [key]);
+    await db.end();
+  }
+});
+
+test("данные заявки видны до открытия сделки и обновляются между разделами", async ({ page }) => {
+  const db = new Client({ connectionString: url });
+  await db.connect();
+  const key = randomUUID();
+  const name = "Клиент для синхронизации";
+  try {
+    await login(page);
+    const { rows: [request] } = await db.query<{ id: string }>(`INSERT INTO requests
+      (submission_key,name,email,service,service_title,message,notes,context,consent_revision)
+      VALUES ($1,$2,'previous@example.test','ekspertnye-issledovaniya','Экспертные исследования',
+        'Исходный текст','Исходная заметка','Зарегистрирована вручную','15.12.2026') RETURNING id`, [key, name]);
+    const id = request!.id;
+    await page.goto(base + "/" + id);
+    const summary = page.locator("#request");
+    await expect(summary).toContainText("previous@example.test");
+    await expect(summary).toContainText("Исходный текст");
+    await expect(summary).toContainText("Исходная заметка");
+    await page.getByRole("button", { name: "Открыть карточку отдела продаж" }).click();
+    await expect(page.getByRole("heading", { name: "Данные и этап" })).toBeVisible();
+
+    await summary.getByRole("link", { name: "Редактировать в заявке" }).click();
+    const work = page.getByRole("region", { name: "Работа с заявкой" });
+    await work.getByRole("textbox", { name: "Имя клиента" }).fill("Актуальный клиент");
+    await work.getByRole("textbox", { name: "Телефон" }).fill("+7 (900) 123-67-89");
+    await work.getByRole("textbox", { name: "Электронная почта" }).fill("current@example.test");
+    await work.getByLabel("Суть обращения").fill("Уточнённый текст обращения");
+    await work.getByLabel("Внутренние заметки").fill("Новая заметка менеджера");
+    await work.getByLabel("Сумма по договору").fill("45000");
+    await work.getByLabel("Статус обработки").selectOption("no_answer");
+    await page.getByRole("link", { name: "Отдел продаж", exact: true }).last().click();
+
+    await expect(page).toHaveURL(base + "/" + id);
+    await expect(page.getByRole("heading", { name: "Актуальный клиент", exact: true })).toBeVisible();
+    for (const text of ["current@example.test", "+7 (900) 123-67-89", "Уточнённый текст обращения", "Новая заметка менеджера", "Не дозвонились"]) {
+      await expect(summary).toContainText(text);
+    }
+    await expect(summary).toContainText(/45\s*000/);
+    await expect(summary).not.toContainText("previous@example.test");
+
+    await page.getByRole("link", { name: "Отдел продаж", exact: true }).last().click();
+    await page.getByLabel("Поиск по клиенту, телефону или почте").fill("89001236789");
+    await page.getByRole("button", { name: "Найти", exact: true }).click();
+    const found = page.getByRole("link", { name: "Актуальный клиент", exact: true });
+    await expect(found).toBeVisible();
+    await expect(found.locator("xpath=ancestor::li")).toContainText("Не дозвонились");
+    await found.click();
+
+    await page.getByLabel("Итог разговора или попытки").fill("Клиент ответил");
+    await page.getByRole("button", { name: "Зафиксировать попытку" }).click();
+    await expect(summary).toContainText("В процессе");
+    await page.getByRole("link", { name: "Исходная заявка и финансы по сделке" }).click();
+    await expect(work.getByLabel("Статус обработки")).toHaveValue("in_progress");
   } finally {
     await db.query("DELETE FROM requests WHERE submission_key=$1", [key]);
     await db.end();

@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { salesPath } from "@/lib/sales-workflow/repository";
 import { ownerActionMessage } from "@/lib/admin/access";
 import { getAdminAccount } from "@/lib/admin/auth";
 import { describeDbError } from "@/lib/db";
@@ -50,7 +51,10 @@ export async function deleteMarketingAction(target: MarketingDeletion): Promise<
       revalidatePath("/admin/plan-prodazh");
       revalidatePath("/admin/analitika");
     }
-    if (target.kind === "campaign") revalidatePath("/admin/zayavki/[id]", "page");
+    if (target.kind === "campaign") {
+      revalidatePath("/admin/zayavki/[id]", "page");
+      revalidatePath(`${salesPath}/[id]`, "page");
+    }
     return success("Запись удалена.");
   } catch (cause) {
     console.error("[marketing] delete:", describeDbError(cause));
@@ -97,6 +101,8 @@ export async function saveCampaignAction(id: string, revision: number | null, _s
     },service ? `/uslugi/${service}` : "/");
     if (!saved) return error("Кампания изменилась. Обновите страницу и повторите.");
     revalidatePath("/admin/marketing");
+    revalidatePath("/admin/zayavki/[id]", "page");
+    revalidatePath(`${salesPath}/[id]`, "page");
     return { ...success("Кампания сохранена."), revision: revision === null ? undefined : String(revision + 1) };
   } catch (cause) {
     return failed(cause);
@@ -153,6 +159,7 @@ export async function saveRequestCampaignAction(id: string, _state: ActionState,
   try {
     await setRequestCampaign(id,selected,manual ? contact : null);
     revalidatePath(`/admin/zayavki/${id}`);
+    revalidatePath(`${salesPath}/${id}`);
     revalidatePath("/admin/marketing");
     return success("Источник сохранён.");
   } catch (cause) {
