@@ -1,4 +1,4 @@
-import { services } from "@/config/services";
+import { requestDirections } from "@/lib/requests/directions";
 import { isPaymentStatus, isRequestChannel, isRequestStage, type PaymentStatus, type RequestChannel, type RequestStage } from "@/lib/requests/funnel";
 import { isRequestStatus, type RequestStatus } from "@/lib/requests/statuses";
 
@@ -55,7 +55,7 @@ export function parseAnalyticsFilters(params: Record<string, string | string[] |
     from,
     to,
     channel: isRequestChannel(one(params.channel)) ? (one(params.channel) as RequestChannel) : null,
-    service: service && services.some((s) => s.slug === service) ? service : null,
+    service: service && requestDirections.some((s) => s.slug === service) ? service : null,
     stage: isRequestStage(one(params.stage)) ? (one(params.stage) as RequestStage) : null,
     status: isRequestStatus(one(params.status)) ? (one(params.status) as RequestStatus) : null,
     assignee: assignee || null,

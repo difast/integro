@@ -1,3 +1,4 @@
+import { processingStatusValues } from "@/lib/requests/statuses";
 import "server-only";
 import type { Attribution } from "@/lib/requests/attribution";
 import { query } from "@/lib/db";
@@ -31,7 +32,7 @@ function requestWhere(f: AnalyticsFilters): Where {
   if (f.channel) add((n) => `r.channel = $${n}`, f.channel);
   if (f.service) add((n) => `r.service = $${n}`, f.service);
   if (f.stage) add((n) => `r.stage = $${n}`, f.stage);
-  if (f.status) add((n) => `r.status = $${n}`, f.status);
+  if (f.status) add((n) => `r.status = ANY($${n}::text[])`, processingStatusValues(f.status));
   if (f.assignee) add((n) => `r.assignee = $${n}`, f.assignee);
   if (f.lossReason) add((n) => `r.loss_reason_id = $${n}`, f.lossReason);
   if (f.payment) add((n) => `r.payment_status = $${n}`, f.payment);

@@ -178,7 +178,7 @@ test("заявка с сайта сохраняется один раз и по�
 
   await login(page);
   await expect(page.getByRole("row", { name: new RegExp(name) })).toContainText("Экспертные исследования");
-  await expect(page.getByRole("row", { name: new RegExp(name) })).toContainText("Новая");
+  await expect(page.getByRole("row", { name: new RegExp(name) })).toContainText("Открыта");
 });
 
 test("ошибка базы не даёт ложного сообщения об успехе", async ({ page }) => {
@@ -205,20 +205,20 @@ test("статус и заметки сохраняются; поиск, фил�
   await expect(page.getByRole("row", { name: /Анна/ })).toHaveCount(0);
 
   await page.goto("/admin");
-  await page.getByRole("navigation", { name: "Фильтр по статусу" }).getByRole("link", { name: /Завершена/ }).click();
+  await page.getByRole("navigation", { name: "Фильтр по статусу" }).getByRole("link", { name: "Закрыта" }).click();
   await expect(page).toHaveURL(/status=done/);
   await expect(page.getByRole("row", { name: /Борис Ковалёв/ })).toBeVisible();
   await expect(page.getByRole("row", { name: /Анна/ })).toHaveCount(0);
 
   await page.goto("/admin");
   await page.getByRole("row", { name: /Анна Смирнова/ }).getByRole("link", { name: /Открыть/ }).click();
-  await page.getByLabel("Статус обработки").selectOption("waiting_client");
+  await page.getByRole("combobox", { name: "Статус обработки", exact: true }).selectOption("in_progress");
   await page.getByLabel("Внутренние заметки").fill("Перезвонить в пятницу");
   await page.getByRole("button", { name: "Сохранить" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Изменения сохранены" })).toBeVisible();
 
   await page.reload();
-  await expect(page.getByLabel("Статус обработки")).toHaveValue("waiting_client");
+  await expect(page.getByRole("combobox", { name: "Статус обработки", exact: true })).toHaveValue("in_progress");
   await expect(page.getByLabel("Внутренние заметки")).toHaveValue("Перезвонить в пятницу");
 
   await page.getByRole("button", { name: "Удалить заявку" }).click();

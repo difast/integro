@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ChevronRight, MessageCircle, Paperclip, Phone } from "lucide-react";
+import { listCampaigns } from "@/lib/marketing/campaign-repository";
 import { requireAdminPage } from "@/lib/admin/auth";
 import { describeDbError } from "@/lib/db";
 import { avitoNotConnected } from "@/lib/avito/adapter";
@@ -36,7 +37,6 @@ import { ReplyForm } from "@/components/admin/chat/ReplyForm";
 import { RetryButton } from "@/components/admin/chat/RetryButton";
 import { StatusBadge } from "@/components/admin/StatusBadge";
 import { ManualRequestForm } from "@/components/admin/ManualRequestForm";
-import { services } from "@/config/services";
 
 export const metadata: Metadata = { title: "Диалог" };
 
@@ -226,7 +226,7 @@ function Section({ id, title, children, collapse = false, open }: { id: string; 
 }
 
 export default async function AdminChatDialogPage({ params, searchParams }: Props) {
-  await requireAdminPage();
+  const owner = (await requireAdminPage()) === "primary";
   const { id } = await params;
   const query = await searchParams;
   const before = typeof query.before === "string" ? query.before : null;
@@ -259,6 +259,7 @@ export default async function AdminChatDialogPage({ params, searchParams }: Prop
   const label = channelLabels[client.channel];
   const web = client.channel === "web";
   const avito = client.channel === "avito";
+  const campaigns = owner && avito ? (await listCampaigns().catch(() => [])).filter(item => item.platform === "avito") : [];
   const hasBot = !web && !avito;
   const fromWebChat = web && inboxSearch === null;
   const backHref = fromWebChat ? "/admin/veb-chat" : `/admin/obrashcheniya${inboxSearch ?? ""}`;
@@ -369,7 +370,7 @@ export default async function AdminChatDialogPage({ params, searchParams }: Prop
       <div className="mt-4">
         <ManualRequestForm
           channels={[]}
-          services={services.map((s) => ({ value: s.slug, label: s.title }))}
+          campaigns={campaigns.map(({ id, title, platform }) => ({ id, title, platform }))}
           chatClientId={client.id}
           defaults={{
             name: chatDisplayName(client) || "",

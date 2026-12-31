@@ -3,7 +3,6 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { ChevronDown, Download, ListChecks } from "lucide-react";
 import { WeeklyAnalytics } from "@/components/admin/analytics/WeeklyAnalytics";
-import { services } from "@/config/services";
 import { requireOwnerPage } from "@/lib/admin/auth";
 import { describeDbError } from "@/lib/db";
 import {
@@ -20,6 +19,7 @@ import {
 import { getAnalyticsReport, type AnalyticsReport } from "@/lib/analytics/repository";
 import { paymentStatuses, requestChannels, requestStages } from "@/lib/requests/funnel";
 import { listAssignees, listLossReasons } from "@/lib/requests/repository";
+import { requestDirections } from "@/lib/requests/directions";
 import { requestStatuses } from "@/lib/requests/statuses";
 import { expenseMonthsBetween } from "@/lib/sales-plan/expenses";
 import { periodLabel } from "@/lib/sales-plan/period";
@@ -127,7 +127,7 @@ function FiltersForm({ f, reasons, assignees, section }: { f: AnalyticsFilters; 
             Услуга
             <select name="service" defaultValue={f.service ?? ""} className={control}>
               <option value="">Все</option>
-              {services.map((s) => (
+              {requestDirections.map((s) => (
                 <option key={s.slug} value={s.slug}>
                   {s.title}
                 </option>

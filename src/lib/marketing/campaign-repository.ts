@@ -1,4 +1,5 @@
 import "server-only";
+import type { PoolClient } from "pg";
 import { query, withTransaction } from "@/lib/db";
 import { periodToDate, shiftPeriod } from "@/lib/sales-plan/period";
 import type { AdExpense, AdExpenseKind, Campaign, CampaignInput, CampaignMetrics, ContactType } from "./campaigns";
@@ -98,18 +99,48 @@ export function listAdExpenses(month: string, byPaymentDate = false) {
 }
 
 const autoSource = "r.attribution->>'utm_source'=l.utm_source AND r.attribution->>'utm_campaign'=l.utm_campaign";
+const campaignAssignment = "CASE WHEN s.request_id IS NOT NULL THEN s.campaign_id ELSE a.id END";
+const campaignJoins = `
+  LEFT JOIN ad_request_sources s ON s.request_id=r.id
+  LEFT JOIN LATERAL (
+    SELECT c.id FROM ad_campaigns c JOIN marketing_links l ON l.id=c.link_id
+    WHERE s.request_id IS NULL AND ${autoSource}
+  ) a ON true`;
+
+export async function campaignClientCounts() {
+  const rows = await query<{ campaign_id: string; count: number }>(`
+    SELECT ${campaignAssignment} AS campaign_id,
+      count(DISTINCT CASE
+        WHEN r.phone_digits<>'' THEN 'phone:' || r.phone_digits
+        WHEN trim(r.email)<>'' THEN 'email:' || lower(trim(r.email))
+        WHEN r.chat_client_id IS NOT NULL THEN 'chat:' || r.chat_client_id::text
+        ELSE 'request:' || r.id::text
+      END)::int AS count
+    FROM requests r ${campaignJoins}
+    WHERE ${campaignAssignment} IS NOT NULL GROUP BY 1
+  `);
+  return new Map(rows.map(row => [row.campaign_id, row.count]));
+}
+
+export const campaignRequestsPageSize = 25;
+
+export async function campaignRequests(id: string, page: number) {
+  const rows = await query<{ id: string; name: string; created_at: Date; total: number }>(`
+    SELECT r.id,r.name,r.created_at,count(*) OVER()::int AS total
+    FROM requests r ${campaignJoins}
+    WHERE ${campaignAssignment}=$1
+    ORDER BY r.created_at DESC,r.id DESC LIMIT $2 OFFSET $3
+  `, [id,campaignRequestsPageSize,(page-1)*campaignRequestsPageSize]);
+  return { rows, total: rows[0]?.total ?? 0 };
+}
+
 
 export async function campaignMetrics(month: string) {
   const rows = await query<{ id: string; plan: string | null; spend: string | null; cash: string | null; leads: string; won: string; revenue: string }>(`
     WITH cohort AS (
       SELECT r.id, r.stage, r.paid_amount, r.payment_status, r.currency,
-        CASE WHEN s.request_id IS NOT NULL THEN s.campaign_id ELSE a.id END AS campaign_id
-      FROM requests r
-      LEFT JOIN ad_request_sources s ON s.request_id=r.id
-      LEFT JOIN LATERAL (
-        SELECT c.id FROM ad_campaigns c JOIN marketing_links l ON l.id=c.link_id
-        WHERE s.request_id IS NULL AND ${autoSource}
-      ) a ON true
+        ${campaignAssignment} AS campaign_id
+      FROM requests r ${campaignJoins}
       WHERE r.created_at >= ($1::date::timestamp AT TIME ZONE 'Europe/Moscow')
         AND r.created_at < ($2::date::timestamp AT TIME ZONE 'Europe/Moscow')
     ), results AS (
@@ -143,21 +174,20 @@ export async function requestCampaignSource(id: string) {
   const [source] = await query<{ selected: string | null; campaign_id: string | null; contact_type: ContactType | null; title: string | null }>(`
     SELECT CASE WHEN s.request_id IS NULL THEN 'auto' WHEN s.campaign_id IS NULL THEN 'exclude' ELSE s.campaign_id::text END AS selected,
       c.id AS campaign_id,s.contact_type,l.title
-    FROM requests r LEFT JOIN ad_request_sources s ON s.request_id=r.id
-    LEFT JOIN LATERAL (
-      SELECT a.id,a.link_id FROM ad_campaigns a JOIN marketing_links l ON l.id=a.link_id
-      WHERE a.id=s.campaign_id OR (s.request_id IS NULL AND ${autoSource})
-    ) c ON true LEFT JOIN marketing_links l ON l.id=c.link_id
+    FROM requests r ${campaignJoins}
+    LEFT JOIN ad_campaigns c ON c.id=(${campaignAssignment})
+    LEFT JOIN marketing_links l ON l.id=c.link_id
     WHERE r.id=$1`, [id]);
   return source ?? null;
 }
 
-export async function setRequestCampaign(id: string, selected: string, contact: ContactType | null) {
+export async function setRequestCampaign(id: string, selected: string, contact: ContactType | null, db?: Pick<PoolClient, "query">) {
+  const run = (sql: string, params: unknown[]) => db ? db.query(sql, params) : query(sql, params);
   if (selected === "auto") {
-    await query("DELETE FROM ad_request_sources WHERE request_id=$1", [id]);
+    await run("DELETE FROM ad_request_sources WHERE request_id=$1", [id]);
     return;
   }
-  await query(`INSERT INTO ad_request_sources (request_id,campaign_id,contact_type) VALUES ($1,$2,$3)
+  await run(`INSERT INTO ad_request_sources (request_id,campaign_id,contact_type) VALUES ($1,$2,$3)
     ON CONFLICT (request_id) DO UPDATE SET campaign_id=EXCLUDED.campaign_id,contact_type=EXCLUDED.contact_type`,
   [id,selected === "exclude" ? null : selected,contact]);
 }

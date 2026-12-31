@@ -1,6 +1,7 @@
 import "server-only";
 import type { PoolClient } from "pg";
 import { query, withTransaction } from "@/lib/db";
+import { unnamedRequest } from "@/lib/requests/directions";
 import { callbackLabel } from "@/lib/requests/callback";
 import { searchDigits } from "@/lib/requests/filters";
 import { isMailingEmail, mailingConsentRevision } from "./model";
@@ -27,15 +28,15 @@ export async function recordMailingOptIn(db: Pick<PoolClient, "query">, requestI
 export const contactsPageSize = 40;
 
 export async function listMailingContacts(search: string, offset: number) {
-  const params = [search.toLowerCase(), searchDigits(search), contactsPageSize, offset, callbackLabel];
+  const params = [search.toLowerCase(), searchDigits(search), contactsPageSize, offset, callbackLabel, unnamedRequest];
   const rows = await query<{ id: string; name: string; email: string; phone: string; total: number }>(`
     WITH keyed AS (
-      SELECT id,CASE WHEN name=$5 AND strpos(coalesce(context,''),$5)=1 THEN '' ELSE name END AS name,
+      SELECT id,CASE WHEN name=$6 OR (name=$5 AND strpos(coalesce(context,''),$5)=1) THEN '' ELSE name END AS name,
         email,phone,phone_digits,created_at, CASE
         WHEN trim(email)<>'' THEN 'email:' || lower(trim(email))
         WHEN phone_digits<>'' THEN 'phone:' || phone_digits ELSE 'id:' || id::text END AS contact_key
       FROM requests
-      WHERE trim(name)<>'' OR trim(email)<>'' OR trim(phone)<>''
+      WHERE (trim(name)<>'' AND name<>$6) OR trim(email)<>'' OR trim(phone)<>''
     ), latest AS (
       SELECT DISTINCT ON (contact_key) id,email,phone,phone_digits,created_at,
         first_value(name) OVER (PARTITION BY contact_key ORDER BY (name=''),created_at DESC,id) AS name

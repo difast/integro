@@ -50,3 +50,12 @@ export const channelLabel = (value: string) => requestChannels.find((c) => c.val
 export const manualChannels = requestChannels.filter((c) => !["site", "max", "telegram", "web"].includes(c.value));
 
 export const CURRENCIES = ["RUB", "USD", "EUR", "CNY", "KZT", "BYN"] as const;
+
+export const manualRequestContext = {
+  standalone: "Зарегистрирована вручную",
+  dialog: "Создана оператором из диалога",
+} as const;
+
+export function isManualRequestContext(value: string | null): boolean {
+  return value === manualRequestContext.standalone || value === manualRequestContext.dialog;
+}

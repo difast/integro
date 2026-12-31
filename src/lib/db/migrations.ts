@@ -834,4 +834,10 @@ export const migrations: Migration[] = [
       CREATE INDEX mailing_recipients_pending_idx ON mailing_recipients(campaign_id, email) WHERE status = 'pending';
     `,
   },
+  {
+    id: "027_request_email_unavailable",
+    sql: `
+      ALTER TABLE requests ADD COLUMN email_unavailable boolean;
+    `,
+  },
 ];

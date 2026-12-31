@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { describeDbError } from "@/lib/db";
+import { describeDbError, withTransaction } from "@/lib/db";
 import { headers } from "next/headers";
 import { getPublicClientIp } from "@/lib/client-ip";
 import { ownerActionMessage } from "@/lib/admin/access";
@@ -14,14 +14,14 @@ import { isRateLimited } from "@/lib/rate-limit";
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { company } from "@/config/company";
-import { services } from "@/config/services";
+import { setRequestCampaign } from "@/lib/marketing/campaign-repository";
+import { requestDirection, unnamedRequest } from "@/lib/requests/directions";
 import { getChatClient } from "@/lib/chat/repository";
-import { CURRENCIES, isPaymentStatus, isRequestChannel, isRequestStage, manualChannels, type RequestChannel } from "@/lib/requests/funnel";
-import { listDirections } from "@/lib/sales-plan/repository";
+import { CURRENCIES, isPaymentStatus, isRequestChannel, isRequestStage, manualChannels, manualRequestContext, type RequestChannel } from "@/lib/requests/funnel";
 import { recordRequestCreated } from "@/lib/requests/history";
 import { parseDate, parseMoney } from "@/lib/requests/parse";
 import { confirmRequestReview, createRequest, deleteRequest, isUuid, listLossReasons, SalesWorkflowManagedError, saveLossReason, updateRequestWork } from "@/lib/requests/repository";
-import { isRequestStatus, NOTES_MAX_LENGTH } from "@/lib/requests/statuses";
+import { isRequestStatus, processingStatus, NOTES_MAX_LENGTH } from "@/lib/requests/statuses";
 
 export type ActionState = { status: "idle" | "success" | "error"; message?: string };
 
@@ -154,8 +154,18 @@ export async function saveRequest(_prev: ActionState, formData: FormData): Promi
   if (paymentStatus !== "none" && !paidAmount) return { status: "error", message: "Укажите полученную сумму или выберите «Оплаты нет»." };
   // Дата оплаты нужна, чтобы выручка попала в нужный месяц плана продаж.
   if (paymentStatus !== "none" && !paidAt) return { status: "error", message: "Укажите дату поступления оплаты." };
-  const directionRaw = formData.get("directionId");
-  const directionId = typeof directionRaw === "string" && directionRaw ? directionRaw : null;
+  const serviceValue = formData.get("service");
+  const serviceSelection = serviceValue === null || serviceValue === "keep" ? undefined : requestDirection(text(serviceValue, 64));
+  if (serviceValue !== null && serviceValue !== "keep" && !serviceSelection) {
+    return { status: "error", message: "Выберите направление из списка." };
+  }
+  const emailUnavailable = formData.get("emailUnavailable") === "on";
+  const contact = formData.has("name") ? {
+    name: text(formData.get("name"), 100) || unnamedRequest,
+    phone: text(formData.get("phone"), 30),
+    email: emailUnavailable ? "" : text(formData.get("email"), 120),
+    emailUnavailable,
+  } : undefined;
   const lossRaw = formData.get("lossReasonId");
   const lossReasonId = typeof lossRaw === "string" && /^\d{1,9}$/.test(lossRaw) ? Number(lossRaw) : null;
   if (stage === "lost" && lossReasonId === null) return { status: "error", message: "Для проигранной сделки выберите причину потери." };
@@ -164,11 +174,8 @@ export async function saveRequest(_prev: ActionState, formData: FormData): Promi
     if (lossReasonId !== null && !(await listLossReasons(true)).some((r) => r.id === lossReasonId)) {
       return { status: "error", message: "Причина потери не найдена." };
     }
-    if (directionId !== null && !(await listDirections()).some((d) => d.id === directionId)) {
-      return { status: "error", message: "Направление не найдено." };
-    }
     const updated = await updateRequestWork(id, {
-      status,
+      status: processingStatus(status),
       notes: notes.replace(/\r\n?/g, "\n").trim(),
       stage,
       lossReasonId,
@@ -182,7 +189,9 @@ export async function saveRequest(_prev: ActionState, formData: FormData): Promi
       paymentStatus,
       paidAmount,
       paidAt,
-      directionId,
+      serviceSelection,
+      contact,
+      message: formData.has("message") ? text(formData.get("message"), 3000) : undefined,
     });
     if (!updated) return { status: "error", message: "Заявка не найдена — возможно, она удалена." };
   } catch (error) {
@@ -191,24 +200,26 @@ export async function saveRequest(_prev: ActionState, formData: FormData): Promi
     return { status: "error", message: GENERIC_ERROR };
   }
   revalidatePath(`/admin/zayavki/${id}`);
+  revalidatePath("/admin");
+  revalidatePath("/admin/marketing");
   return { status: "success", message: "Изменения сохранены." };
 }
 
 /** Заявка, зарегистрированная вручную: обращение по WhatsApp, Авито, телефону, почте и т. п. */
 export async function createManualRequest(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  try {
-    await requireAdmin();
-  } catch {
-    return { status: "error", message: "Сессия истекла. Войдите снова." };
-  }
+  const account = await getAdminAccount();
+  if (!account) return { status: "error", message: "Сессия истекла. Войдите снова." };
   const channel = formData.get("channel");
   const chatClientId = formData.get("chatClientId");
-  const name = text(formData.get("name"), 100);
+  const name = text(formData.get("name"), 100) || unnamedRequest;
   const phone = text(formData.get("phone"), 30);
-  const email = text(formData.get("email"), 120);
+  const emailUnavailable = formData.get("emailUnavailable") === "on";
+  const email = emailUnavailable ? "" : text(formData.get("email"), 120);
   const message = text(formData.get("message"), 3000);
-  const serviceSlug = text(formData.get("service"), 64);
-  const service = services.find((s) => s.slug === serviceSlug);
+  const service = requestDirection(text(formData.get("service"), 64));
+  const campaign = text(formData.get("campaign"), 36);
+  if (!service) return { status: "error", message: "Выберите направление из списка." };
+  if (campaign && (!isUuid(campaign) || account !== "primary")) return { status: "error", message: "Выберите доступную рекламную кампанию." };
 
   let resolvedChannel: RequestChannel;
   let linkedClient: string | null = null;
@@ -220,36 +231,43 @@ export async function createManualRequest(_prev: ActionState, formData: FormData
     linkedClient = client.id;
   } else if (typeof channel === "string" && manualChannels.some((c) => c.value === channel)) {
     resolvedChannel = channel as RequestChannel;
+  } else if (!channel) {
+    resolvedChannel = "other";
   } else {
     return { status: "error", message: "Выберите канал обращения." };
   }
-  if (name.length < 2) return { status: "error", message: "Укажите имя клиента." };
-  if (message.length < 5) return { status: "error", message: "Кратко опишите обращение." };
 
   let id: string;
   try {
-    const saved = await createRequest({
-      submissionKey: randomUUID(),
-      name,
-      phone,
-      email,
-      service: service?.slug ?? "",
-      serviceTitle: service?.title ?? "Не выбрано",
-      message,
-      sourcePage: null,
-      context: linkedClient ? "Создана оператором из диалога" : "Зарегистрирована вручную",
-      // Согласие на обработку ПД при ручной регистрации подтверждает оператор (см. ADMIN_OPERATIONS.md).
-      consentRevision: company.legalRevisionDate,
-      channel: resolvedChannel,
-      chatClientId: linkedClient,
-      sourceNote: text(formData.get("sourceNote"), 200) || null,
+    const saved = await withTransaction(async db => {
+      const created = await createRequest({
+        submissionKey: randomUUID(),
+        name,
+        phone,
+        email,
+        emailUnavailable,
+        service: service.slug,
+        serviceTitle: service.title,
+        message,
+        sourcePage: null,
+        context: linkedClient ? manualRequestContext.dialog : manualRequestContext.standalone,
+        // Согласие на обработку ПД при ручной регистрации подтверждает оператор (см. ADMIN_OPERATIONS.md).
+        consentRevision: company.legalRevisionDate,
+        channel: resolvedChannel,
+        chatClientId: linkedClient,
+        sourceNote: text(formData.get("sourceNote"), 200) || null,
+      }, db);
+      if (campaign) await setRequestCampaign(created.id, campaign, "other", db);
+      await recordRequestCreated(created.id, "admin", db);
+      return created;
     });
     id = saved.id;
-    await recordRequestCreated(id, "admin");
   } catch (error) {
     console.error("[admin] manual request failed:", describeDbError(error));
     return { status: "error", message: GENERIC_ERROR };
   }
+  revalidatePath("/admin");
+  if (campaign) revalidatePath("/admin/marketing");
   redirect(`/admin/zayavki/${id}?created=1`);
 }
 
@@ -289,6 +307,7 @@ export async function removeRequest(_prev: ActionState, formData: FormData): Pro
     console.error("[admin] delete failed:", describeDbError(error));
     return { status: "error", message: GENERIC_ERROR };
   }
+  revalidatePath("/admin/marketing");
   redirect("/admin?deleted=1");
 }
 

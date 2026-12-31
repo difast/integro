@@ -3,10 +3,12 @@
 import { useActionState, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { saveRequest, type ActionState } from "@/app/admin/actions";
-import { CURRENCIES, paymentStatuses, requestChannels, requestStages } from "@/lib/requests/funnel";
-import { requestStatuses, NOTES_MAX_LENGTH } from "@/lib/requests/statuses";
+import { CURRENCIES, isManualRequestContext, paymentStatuses, requestChannels, requestStages } from "@/lib/requests/funnel";
+import { processingStatus, requestStatuses, NOTES_MAX_LENGTH } from "@/lib/requests/statuses";
 import type { RequestRecord } from "@/lib/requests/repository";
 import { ActionMessage } from "@/components/admin/RequestEditor";
+import { RequestEmailFields } from "./ManualRequestForm";
+import { requestDirection, requestDirections, unnamedRequest } from "@/lib/requests/directions";
 import { buttonClass } from "@/components/ui/Button";
 
 const initial: ActionState = { status: "idle" };
@@ -28,12 +30,11 @@ export function RequestWorkForm({
   request,
   lossReasons,
   assignees,
-  directions, salesManaged = false, salesAssigned = false, salesPayments = false, salesAccess,
+  salesManaged = false, salesAssigned = false, salesPayments = false, salesAccess,
 }: {
   request: RequestRecord;
   lossReasons: { id: number; title: string }[];
   assignees: string[];
-  directions: { id: string; title: string }[];
   salesManaged?: boolean;
   salesAssigned?: boolean;
   salesPayments?: boolean;
@@ -42,6 +43,8 @@ export function RequestWorkForm({
   const [state, action, pending] = useActionState(saveRequest, initial);
   const [stage, setStage] = useState(request.stage);
   const [payment, setPayment] = useState(request.paymentStatus);
+  const activeService = requestDirection(request.service);
+  const historical = !activeService || (!request.service && !["", "Не выбрано", "Не указано"].includes(request.serviceTitle));
 
   return (
     <form action={action} className="@container space-y-4">
@@ -49,7 +52,7 @@ export function RequestWorkForm({
       <div className="grid gap-3 sm:grid-cols-2">
         <label className={label}>
           Статус обработки
-          <select name="status" defaultValue={request.status} className={control}>
+          <select name="status" defaultValue={processingStatus(request.status)} className={control}>
             {requestStatuses.map((s) => (
               <option key={s.value} value={s.value}>
                 {s.label}
@@ -68,7 +71,7 @@ export function RequestWorkForm({
         </label>
       </div>
 
-      <Fieldset legend="Воронка">
+      <Fieldset legend="Этап заявки">
         {salesManaged ? (
           <div className="space-y-2 text-sm">
             <input type="hidden" name="stage" value={request.stage} />
@@ -110,22 +113,30 @@ export function RequestWorkForm({
         </>}
       </Fieldset>
 
+      <Fieldset legend="Контакты и направление">
+        <div className="grid items-start gap-3 sm:grid-cols-2">
+          <label className={label}>Имя клиента
+            <input name="name" defaultValue={request.name === unnamedRequest ? "" : request.name} maxLength={100} className={control} />
+          </label>
+          <label className={label}>Телефон
+            <input name="phone" type="tel" defaultValue={request.phone} maxLength={30} className={control} />
+          </label>
+          <RequestEmailFields email={request.email} unavailable={request.emailUnavailable} />
+          <label className={label}>Направление заявки
+            <select name="service" defaultValue={historical ? "keep" : request.service} className={control}>
+              {historical && <option value="keep">Сохранить прежнее направление</option>}
+              <option value="">Не выбрано</option>
+              {requestDirections.map(item => <option key={item.slug} value={item.slug}>{item.title}</option>)}
+            </select>
+          </label>
+        </div>
+        {isManualRequestContext(request.context) && <label className={label}>
+          Суть обращения
+          <textarea name="message" maxLength={3000} rows={3} defaultValue={request.message} className={`${control} resize-y`} />
+        </label>}
+      </Fieldset>
+
       <Fieldset legend="Сделка">
-        <label className={label}>
-          Направление (план продаж)
-          <select name="directionId" defaultValue={request.directionId ?? ""} className={control}>
-            <option value="">Не указано</option>
-            {directions.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.title}
-              </option>
-            ))}
-          </select>
-        </label>
-        <p className="text-[0.8125rem] text-muted">
-          По направлению заявка учитывается в автоматических фактах плана продаж (лиды, продажи и выручка).
-          {request.directionId ? "" : ` Услуга, выбранная клиентом: «${request.serviceTitle}».`}
-        </p>
         <div className="grid gap-3 @sm:grid-cols-2 @lg:grid-cols-3">
           <label className={label}>
             Сумма по договору
@@ -215,7 +226,7 @@ export function RequestWorkForm({
         <ActionMessage state={state} />
         <button type="submit" disabled={pending} className={buttonClass("primary", "min-h-11 w-full px-5 sm:w-auto")}>
           {pending ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : null}
-          Сохранить
+          {pending ? "Сохраняем…" : "Сохранить изменения"}
         </button>
       </div>
     </form>

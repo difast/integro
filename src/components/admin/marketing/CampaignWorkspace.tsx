@@ -2,10 +2,12 @@ import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { services } from "@/config/services";
 import { describeDbError } from "@/lib/db";
+import { formatMoscowDateTime } from "@/lib/requests/csv";
+import { requestNumberOf } from "@/lib/requests/number";
 import { absoluteUrl } from "@/lib/site";
 import { currentPeriod, isPeriod, monthNames, periodLabel } from "@/lib/sales-plan/period";
 import { adExpenseKinds, adMoney, adPlatforms, adStatuses, adToday, type AdExpenseKind, type AdPlatform, type CampaignMetrics } from "@/lib/marketing/campaigns";
-import { campaignMetrics, listAdExpenses, listCampaigns } from "@/lib/marketing/campaign-repository";
+import { campaignClientCounts, campaignMetrics, campaignRequests, campaignRequestsPageSize, listAdExpenses, listCampaigns } from "@/lib/marketing/campaign-repository";
 import { buildTargetUrl, shortLinkPath } from "@/lib/marketing/links";
 import { CopyLinkButton } from "@/components/admin/MarketingLinkControls";
 import { marketingButtonMotion } from "./styles";
@@ -85,6 +87,21 @@ export async function CampaignWorkspace({ params, view }: {
   });
   if (!data) return <p className="crm-panel mt-4 p-4" role="alert">Кампании временно недоступны.</p>;
   const [campaigns, metrics, expenses] = data;
+  const focusedCampaign = view === "campaigns" ? campaigns.find(campaign => campaign.id === params.campaign) : undefined;
+  const requestsPage = typeof params.requestsPage === "string" && /^[1-9]\d{0,4}$/.test(params.requestsPage) ? Number(params.requestsPage) : 1;
+  const [clientCounts, linkedRequests] = await Promise.all([
+    view === "campaigns" ? campaignClientCounts() : Promise.resolve(new Map<string, number>()),
+    focusedCampaign ? campaignRequests(focusedCampaign.id, requestsPage) : Promise.resolve(null),
+  ]).catch(error => {
+    console.error("[marketing] campaign clients:", describeDbError(error));
+    return [null, null] as const;
+  });
+  const requestsHref = (id: string, page?: number) => {
+    const query = new URLSearchParams({ view: "campaigns", month, campaign: id });
+    if (page && page > 1) query.set("requestsPage", String(page));
+    return `/admin/marketing?${query}#campaign-${id}`;
+  };
+
   const selectedCampaign = campaigns.find(campaign => campaign.id === params.campaign);
   const selectedKind = selectedCampaign?.platform === "avito"
     ? avitoKinds.find(kind => kind === params.kind) : undefined;
@@ -263,6 +280,34 @@ export async function CampaignWorkspace({ params, view }: {
                 {campaign.publication_url && <a className={linkClass} href={campaign.publication_url} target="_blank" rel="noopener noreferrer">Открыть размещение</a>}
               </div>
               <p className="text-muted">{periodLabel(month)} · бюджет {adMoney(metric.plan)} · размещение {adMoney(metric.spend)} · заявок {metric.leads}</p>
+              <div className="rounded-lg border border-[#c8ddd7] bg-[#edf6f3] px-3 py-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span>Уникальных клиентов за всё время <strong className="tabular-nums">{clientCounts ? clientCounts.get(campaign.id) ?? 0 : "—"}</strong></span>
+                  <div className="flex flex-wrap gap-2">
+                    <Link className={expenseLinkClass} href={requestsHref(campaign.id)}>Заявки кампании</Link>
+                    <Link className={expenseLinkClass} href={`/admin/zayavki/novaya?campaign=${campaign.id}`}>Новая заявка</Link>
+                  </div>
+                </div>
+                {focusedCampaign?.id === campaign.id && (
+                  <div className="mt-2 border-t border-[#c8ddd7] pt-2" aria-label="Связанные заявки" role="region">
+                    {!linkedRequests ? <p role="alert">Не удалось загрузить заявки.</p> : linkedRequests.rows.length === 0
+                      ? <p className="text-muted">На этой странице связанных заявок нет.</p>
+                      : <ul className="divide-y divide-[#c8ddd7]">
+                        {linkedRequests.rows.map(request => (
+                          <li key={request.id} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2">
+                            <Link className={linkClass} href={`/admin/zayavki/${request.id}`}>{request.name} · № {requestNumberOf(request.id)}</Link>
+                            <span className="text-sm text-muted">{formatMoscowDateTime(request.created_at)}</span>
+                          </li>
+                        ))}
+                      </ul>}
+                    <div className="flex flex-wrap gap-3">
+                      {requestsPage > 1 && <Link className={linkClass} href={requestsHref(campaign.id, requestsPage - 1)}>Назад</Link>}
+                      {linkedRequests && linkedRequests.total > requestsPage * campaignRequestsPageSize &&
+                        <Link className={linkClass} href={requestsHref(campaign.id, requestsPage + 1)}>Дальше</Link>}
+                    </div>
+                  </div>
+                )}
+              </div>
               <div className="flex flex-wrap gap-2">
                 {campaign.platform === "avito" ? <>
                   <Link className={expenseLinkClass} href={expenseLink(month, campaign.id, "avito_subscription")}>Записать оплату подписки</Link>

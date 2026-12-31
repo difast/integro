@@ -1,4 +1,5 @@
-import { isRequestStatus, type RequestStatus } from "./statuses";
+import type { RequestStage } from "./funnel";
+import { isRequestStatus, processingStatusValues, type RequestStatus } from "./statuses";
 
 /** Параметры списка заявок в админке (из адресной строки). */
 export type RequestFilters = {
@@ -7,9 +8,17 @@ export type RequestFilters = {
   sort: "new" | "old";
   page: number;
   review?: boolean;
+  progress?: RequestProgress;
   /** Направление плана продаж: id или "none" — без направления. */
   direction?: string | null;
 };
+
+export const requestProgress = {
+  new: { label: "Новые", stages: ["request"] },
+  work: { label: "В работе", stages: ["negotiation", "priced"] },
+  completed: { label: "Завершены", stages: ["won", "lost"] },
+} satisfies Record<string, { label: string; stages: RequestStage[] }>;
+export type RequestProgress = keyof typeof requestProgress;
 
 export const PAGE_SIZE = 50;
 
@@ -21,12 +30,14 @@ function first(value: string | string[] | undefined): string {
 
 export function parseFilters(params: RawParams): RequestFilters {
   const status = first(params.status);
+  const progress = first(params.progress);
   const page = Number.parseInt(first(params.page), 10);
   return {
     q: first(params.q).slice(0, 100),
     status: isRequestStatus(status) ? status : null,
     sort: first(params.sort) === "old" ? "old" : "new",
     page: Number.isFinite(page) && page > 1 ? Math.min(page, 10_000) : 1,
+    ...(Object.hasOwn(requestProgress, progress) ? { progress: progress as RequestProgress } : {}),
     ...(first(params.review) === "1" ? { review: true } : {}),
     direction: /^[a-z_]{1,30}$/.test(first(params.direction)) ? first(params.direction) : null,
   };
@@ -38,6 +49,7 @@ export function filtersToSearch(filters: Partial<RequestFilters>): string {
   if (filters.q) params.set("q", filters.q);
   if (filters.status) params.set("status", filters.status);
   if (filters.sort === "old") params.set("sort", "old");
+  if (filters.progress) params.set("progress", filters.progress);
   if (filters.review) params.set("review", "1");
   if (filters.direction) params.set("direction", filters.direction);
   if (filters.page && filters.page > 1) params.set("page", String(filters.page));
@@ -60,7 +72,7 @@ export function searchDigits(value: string): string {
  * Условие WHERE и параметры для поиска и фильтра. Значения передаются только
  * параметрами запроса, в текст SQL пользовательский ввод не подставляется.
  */
-export function buildWhere(filters: Pick<RequestFilters, "q" | "status"> & { direction?: string | null; review?: boolean }): { sql: string; params: unknown[] } {
+export function buildWhere(filters: Pick<RequestFilters, "q" | "status" | "direction" | "review" | "progress">): { sql: string; params: unknown[] } {
   const conditions: string[] = [];
   const params: unknown[] = [];
 
@@ -72,8 +84,14 @@ export function buildWhere(filters: Pick<RequestFilters, "q" | "status"> & { dir
   }
 
   if (filters.status) {
-    params.push(filters.status);
-    conditions.push(`status = $${params.length}`);
+    const values = processingStatusValues(filters.status);
+    params.push(values.length === 1 ? values[0] : values);
+    conditions.push(values.length === 1 ? `status = $${params.length}` : `status = ANY($${params.length}::text[])`);
+  }
+
+  if (filters.progress) {
+    params.push(requestProgress[filters.progress].stages);
+    conditions.push(`stage = ANY($${params.length}::text[])`);
   }
 
   if (filters.q) {

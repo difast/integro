@@ -6,7 +6,7 @@ import { channelLabel, stageLabel } from "@/lib/requests/funnel";
 import { requireAdminPage } from "@/lib/admin/auth";
 import { describeDbError } from "@/lib/db";
 import { formatMoscowDateTime } from "@/lib/requests/csv";
-import { filtersToSearch, parseFilters, type RequestFilters } from "@/lib/requests/filters";
+import { filtersToSearch, parseFilters, requestProgress, type RequestFilters } from "@/lib/requests/filters";
 import { countRequests, listRequests } from "@/lib/requests/repository";
 import { requestStatuses } from "@/lib/requests/statuses";
 import { StatusBadge } from "@/components/admin/StatusBadge";
@@ -51,14 +51,16 @@ export default async function AdminRequestsPage({ searchParams }: Props) {
   }
 
   const { counts, list } = data;
+  const countByProgress = (key: keyof typeof requestProgress) =>
+    requestProgress[key].stages.reduce((sum, stage) => sum + (counts.byStage[stage] ?? 0), 0);
   const overview = [
-    { label: "Всего заявок", count: counts.total, icon: ClipboardList, tone: "bg-[#edf0ff] text-[#3e4eb2]" },
-    { label: "Новые", count: counts.byStatus.new ?? 0, icon: Inbox, tone: "bg-[#e7f1ff] text-[#1f5594]" },
-    { label: "В работе", count: counts.byStatus.in_progress ?? 0, icon: Clock3, tone: "bg-[#fff2dc] text-[#835417]" },
-    { label: "Завершены", count: counts.byStatus.done ?? 0, icon: CheckCircle2, tone: "bg-[#e7f5ed] text-[#286447]" },
-  ];
+    { key: undefined, label: "Всего заявок", count: counts.total, icon: ClipboardList, tone: "bg-[#edf0ff] text-[#3e4eb2]" },
+    { key: "new", label: requestProgress.new.label, count: countByProgress("new"), icon: Inbox, tone: "bg-[#e7f1ff] text-[#1f5594]" },
+    { key: "work", label: requestProgress.work.label, count: countByProgress("work"), icon: Clock3, tone: "bg-[#fff2dc] text-[#835417]" },
+    { key: "completed", label: requestProgress.completed.label, count: countByProgress("completed"), icon: CheckCircle2, tone: "bg-[#e7f5ed] text-[#286447]" },
+  ] as const;
   const exportFiltered = `/api/admin/export${filtersToSearch({ ...filters, page: 1 })}`;
-  const hasFilters = Boolean(filters.q || filters.status || filters.direction || filters.review);
+  const hasFilters = Boolean(filters.q || filters.status || filters.direction || filters.review || filters.progress);
   const sortLink = filtersToSearch({ ...filters, page: 1, sort: filters.sort === "new" ? "old" : "new" });
 
   return (
@@ -74,9 +76,9 @@ export default async function AdminRequestsPage({ searchParams }: Props) {
             </summary>
             <div className="crm-panel absolute right-0 z-20 mt-2 w-52 p-1.5 max-sm:right-auto max-sm:left-0">
               {hasFilters ? (
-                <a href={exportFiltered} className="crm-record-link block rounded-md px-3 py-2 text-sm hover:bg-mist">CSV: текущая выборка</a>
+                <a href={exportFiltered} className="crm-record-link block rounded-md px-3 py-2 text-sm transition-colors hover:bg-mist">CSV: текущая выборка</a>
               ) : null}
-              <a href="/api/admin/export" className="crm-record-link block rounded-md px-3 py-2 text-sm hover:bg-mist">CSV: все заявки</a>
+              <a href="/api/admin/export" className="crm-record-link block rounded-md px-3 py-2 text-sm transition-colors hover:bg-mist">CSV: все заявки</a>
             </div>
           </details>
           <Link href="/admin/zayavki/novaya" className={buttonClass("primary", "min-h-11 px-4 max-sm:gap-2 max-sm:px-3 max-sm:text-sm!")}>
@@ -86,19 +88,22 @@ export default async function AdminRequestsPage({ searchParams }: Props) {
         </div>
       </div>
 
-      <dl className="mt-6 grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
-        {overview.map(({ label, count, icon: Icon, tone }) => (
-          <div key={label} className="crm-panel flex items-center gap-2.5 px-3 py-3.5 sm:gap-3.5 sm:px-4 sm:py-4">
+      <p className="mt-6 text-sm font-medium text-muted">Сводка по этапам</p>
+      <nav aria-label="Сводка по этапам заявки" className="mt-2 grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
+        {overview.map(({ key, label, count, icon: Icon, tone }) => (
+          <Link key={label} href={`/admin${filtersToSearch({ ...filters, page: 1, status: null, review: false, progress: key })}`}
+            scroll={false} aria-current={filters.progress === key && !filters.status && !filters.review ? "page" : undefined}
+            className="crm-panel flex items-center gap-2.5 px-3 py-3.5 transition-[background-color,box-shadow,transform] hover:bg-mist/50 aria-[current=page]:ring-1 aria-[current=page]:ring-bronze motion-safe:active:scale-[0.98] motion-reduce:transition-none sm:gap-3.5 sm:px-4 sm:py-4">
             <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg sm:h-10 sm:w-10 ${tone}`}>
               <Icon aria-hidden="true" className="h-[17px] w-[17px] sm:h-5 sm:w-5" />
             </span>
-            <div className="min-w-0">
-              <dt className="text-xs leading-tight text-muted sm:text-sm">{label}</dt>
-              <dd className="mt-1 text-xl leading-none font-semibold tabular-nums text-ink sm:text-2xl">{count}</dd>
-            </div>
-          </div>
+            <span className="min-w-0">
+              <span className="block text-xs leading-tight text-muted sm:text-sm">{label}</span>
+              <strong className="mt-1 block text-xl leading-none font-semibold tabular-nums text-ink sm:text-2xl">{count}</strong>
+            </span>
+          </Link>
         ))}
-      </dl>
+      </nav>
 
       {params.deleted === "1" ? (
         <p role="status" className="mt-6 rounded-[var(--radius-control)] border-l-[3px] border-dark bg-white px-4 py-3 text-ink">
@@ -116,20 +121,20 @@ export default async function AdminRequestsPage({ searchParams }: Props) {
         <nav aria-label="Фильтр по статусу" className="overflow-x-auto border-b border-line px-3 sm:px-5">
           <ul className="flex min-w-max gap-4">
             <li>
-              <Link href={`/admin${filtersToSearch({ ...filters, page: 1, status: null, review: false })}`} aria-current={!filters.status && !filters.review ? "page" : undefined} className="crm-status-tab">
+              <Link href={`/admin${filtersToSearch({ ...filters, page: 1, status: null, review: false })}`} aria-current={!filters.status && !filters.review ? "page" : undefined} scroll={false} className="crm-status-tab transition-colors motion-reduce:transition-none">
                 Все
               </Link>
             </li>
             <li>
               <Link href={`/admin${filtersToSearch({ ...filters, page: 1, status: null, review: true })}`}
-                aria-current={filters.review ? "page" : undefined} className="crm-status-tab">На проверке</Link>
+                aria-current={filters.review ? "page" : undefined} scroll={false} className="crm-status-tab transition-colors motion-reduce:transition-none">На проверке</Link>
             </li>
             {requestStatuses.map((status) => (
               <li key={status.value}>
                 <Link
                   href={`/admin${filtersToSearch({ ...filters, page: 1, status: status.value, review: false })}`}
                   aria-current={filters.status === status.value ? "page" : undefined}
-                  className="crm-status-tab"
+                  scroll={false} className="crm-status-tab transition-colors motion-reduce:transition-none"
                 >
                   {status.label}
                 </Link>
@@ -141,6 +146,7 @@ export default async function AdminRequestsPage({ searchParams }: Props) {
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line p-3 sm:p-4">
           <Form role="search" action="/admin" scroll={false} className="flex min-w-0 flex-1 basis-full flex-wrap gap-2 sm:basis-auto">
             {filters.review && <input type="hidden" name="review" value="1" />}
+            {filters.progress && <input type="hidden" name="progress" value={filters.progress} />}
             {filters.status ? <input type="hidden" name="status" value={filters.status} /> : null}
             {filters.direction ? <input type="hidden" name="direction" value={filters.direction} /> : null}
             {filters.sort === "old" ? <input type="hidden" name="sort" value="old" /> : null}
@@ -175,14 +181,14 @@ export default async function AdminRequestsPage({ searchParams }: Props) {
             <ul className="divide-y divide-line xl:hidden" aria-label="Заявки">
               {list.items.map((item) => (
                 <li key={item.id}>
-                  <Link href={`/admin/zayavki/${item.id}`} className="crm-record-link block px-4 py-3.5 hover:bg-mist/55 focus-visible:outline-offset-[-3px] active:bg-mist/80 sm:px-5">
+                  <Link href={`/admin/zayavki/${item.id}`} className="crm-record-link block px-4 py-3.5 transition-colors hover:bg-mist/55 focus-visible:outline-offset-[-3px] active:bg-mist/80 sm:px-5">
                     <span className="flex items-start justify-between gap-3">
                       <span className="min-w-0 font-medium break-words text-ink">{item.name}</span>
                       <span className="shrink-0 text-[0.75rem] text-muted">{formatMoscowDateTime(item.createdAt)}</span>
                     </span>
                     <span className="mt-1 block text-sm wrap-anywhere text-muted">
                       {item.serviceTitle}
-                      {item.phone || item.email ? <> · <span className={item.phone ? "whitespace-nowrap" : "wrap-anywhere"}>{item.phone || item.email}</span></> : null}
+                      {item.phone || item.email ? <> · <span className={item.phone ? "whitespace-nowrap" : "wrap-anywhere"}>{item.phone || item.email}</span></> : item.emailUnavailable ? " · Нет почты" : null}
                     </span>
                     <span className="mt-2 flex flex-wrap items-center gap-1.5">
                       <StatusBadge status={item.status} />
@@ -203,7 +209,7 @@ export default async function AdminRequestsPage({ searchParams }: Props) {
                     <th scope="col" className="px-5 py-3 font-medium">Клиент</th>
                     <th scope="col" className="px-5 py-3 font-medium">Контакты</th>
                     <th scope="col" className="px-5 py-3 font-medium">Услуга</th>
-                    <th scope="col" className="px-4 py-3 font-medium">Статус</th>
+                    <th scope="col" className="px-4 py-3 font-medium">Этап и статус</th>
                     <th scope="col" className="px-5 py-3 font-medium">
                       <span className="sr-only">Действие</span>
                     </th>
@@ -211,7 +217,7 @@ export default async function AdminRequestsPage({ searchParams }: Props) {
                 </thead>
                 <tbody>
                   {list.items.map((item) => (
-                    <tr key={item.id} className="crm-record-link border-b border-line last:border-0 hover:bg-mist/50 focus-within:bg-mist/70">
+                    <tr key={item.id} className="crm-record-link border-b border-line last:border-0 transition-colors hover:bg-mist/50 focus-within:bg-mist/70">
                       <td className="px-5 py-3.5 whitespace-nowrap text-muted">{formatMoscowDateTime(item.createdAt)}</td>
                       <td className="max-w-56 px-4 py-3.5 font-semibold break-words text-ink">
                         {item.name}
@@ -221,7 +227,7 @@ export default async function AdminRequestsPage({ searchParams }: Props) {
                       {item.phone ? (
                         <span className="block max-w-44 truncate" title={item.phone}>{item.phone}</span>
                       ) : (
-                        <span className="wrap-anywhere">{item.email || "—"}</span>
+                        <span className="wrap-anywhere">{item.email || (item.emailUnavailable ? "Нет почты" : "—")}</span>
                       )}
                     </td>
                       <td className="px-5 py-3.5">{item.serviceTitle}</td>
@@ -233,7 +239,7 @@ export default async function AdminRequestsPage({ searchParams }: Props) {
                       <td className="px-5 py-3.5 text-right">
                         <Link
                           href={`/admin/zayavki/${item.id}`}
-                          className="crm-record-link inline-flex items-center gap-1 rounded-lg bg-bronze-soft px-2.5 py-2 text-sm font-medium text-dark hover:bg-mist-deep"
+                          className="crm-record-link inline-flex items-center gap-1 rounded-lg bg-bronze-soft px-2.5 py-2 text-sm font-medium text-dark transition-colors hover:bg-mist-deep"
                         >
                           Открыть
                           <ChevronRight aria-hidden="true" className="h-4 w-4" />

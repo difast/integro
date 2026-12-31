@@ -220,6 +220,9 @@ suite("marketing links database", () => {
     expect((await ads.campaignMetrics("2027-01")).get(ids[0]!)).toMatchObject({ leads:0,revenue:0 });
     await ads.setRequestCampaign(site,ids[1]!,"message");
     expect((await ads.campaignMetrics("2026-12")).get(ids[1]!)).toMatchObject({ leads:2,won:1,revenue:1200 });
+    await db.query("UPDATE requests SET phone_digits='9001234567' WHERE id=ANY($1::uuid[])", [[site, offline]]);
+    expect((await ads.campaignClientCounts()).get(ids[1]!)).toBe(1);
+    expect((await ads.campaignRequests(ids[1]!, 1)).rows.map(item => item.id)).toEqual(expect.arrayContaining([site, offline]));
     await ads.setRequestCampaign(site,"exclude",null);
     expect(await ads.requestCampaignSource(site)).toMatchObject({ selected:"exclude",campaign_id:null });
     await ads.setRequestCampaign(site,"auto",null);

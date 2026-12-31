@@ -39,6 +39,12 @@ describe("buildWhere", () => {
     expect(where.params).toContain("%9991234567%");
   });
 
+  it("объединяет прежние статусы и отдельно фильтрует этапы", () => {
+    const filters = parseFilters({ status: "done", progress: "work" });
+    expect(buildWhere(filters).params).toEqual([["done", "rejected"], ["negotiation", "priced"]]);
+    expect(filtersToSearch(filters)).toBe("?status=done&progress=work");
+  });
+
   it("returns empty condition without filters", () => {
     expect(buildWhere({ q: "", status: null })).toEqual({ sql: "", params: [] });
   });

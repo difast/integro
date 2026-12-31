@@ -41,7 +41,8 @@ const fieldNames: Record<string, string> = {
   payment_status: "Оплата",
   paid_amount: "Получено",
   paid_at: "Дата оплаты",
-  direction: "Направление",
+  direction: "Направление плана продаж",
+  service: "Направление заявки",
 };
 const actorNames: Record<string, string> = { admin: "сотрудник", system: "система", site: "сайт", bot: "бот" };
 
@@ -123,7 +124,7 @@ export default async function AdminRequestPage({ params, searchParams }: Props) 
           <span className="rounded-full border border-line px-2.5 py-1 text-xs font-medium text-muted">{stageLabel(request.stage)}</span>
           {owner && <Link href={salesPath + "/" + request.id} className="text-link text-sm">Отдел продаж</Link>}
         </div>
-        {request.phone || request.email || request.chatClientId ? (
+        {request.phone || request.email || request.emailUnavailable || request.chatClientId ? (
           <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-line pt-3 text-sm">
             {request.phone ? (
               <a href={`tel:${request.phone.replace(/[^\d+]/g, "")}`} className="inline-flex min-h-8 items-center gap-2 text-link">
@@ -136,7 +137,7 @@ export default async function AdminRequestPage({ params, searchParams }: Props) 
                 <Mail aria-hidden="true" className="h-4 w-4 shrink-0" />
                 <span className="min-w-0 wrap-anywhere">{request.email}</span>
               </a>
-            ) : null}
+            ) : request.emailUnavailable ? <span className="text-muted">У клиента нет почты</span> : null}
             {request.chatClientId ? (
               <Link href={`/admin/obrashcheniya/${request.chatClientId}`} className="inline-flex min-h-8 items-center gap-2 text-link">
                 <MessageSquare aria-hidden="true" className="h-4 w-4 shrink-0" />
@@ -188,7 +189,7 @@ export default async function AdminRequestPage({ params, searchParams }: Props) 
             </h2>
             <div className="mt-4">
               <RequestWorkForm request={request} lossReasons={reasons.filter((r) => r.active || r.id === request.lossReasonId)}
-                assignees={assignees} directions={directions} salesManaged={Boolean(salesDeal)} salesAssigned={Boolean(salesDeal?.responsible)}
+                assignees={assignees} salesManaged={Boolean(salesDeal)} salesAssigned={Boolean(salesDeal?.responsible)}
                 salesPayments={salesPayments.length > 0} salesAccess={owner} />
             </div>
           </section>
@@ -196,7 +197,7 @@ export default async function AdminRequestPage({ params, searchParams }: Props) 
             <section aria-labelledby="request-ad-source" className="crm-panel p-4 sm:p-6">
               <h2 id="request-ad-source" className="crm-panel-heading">Рекламная кампания</h2>
               <p className="mt-2 text-sm text-muted">{advertising[1]?.campaign_id ?
-                <Link className="text-bronze-deep underline" href={`/admin/marketing#campaign-${advertising[1].campaign_id}`}>
+                <Link className="text-bronze-deep underline" href={`/admin/marketing?view=campaigns&campaign=${advertising[1].campaign_id}#campaign-${advertising[1].campaign_id}`}>
                   {advertising[1].title}
                 </Link> : "Кампания не определена"}
                 {advertising[1]?.title ? advertising[1].selected === "auto" ? " · по UTM" : " · вручную" : ""}
