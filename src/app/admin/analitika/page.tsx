@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ChevronDown, Download, ListChecks } from "lucide-react";
+import { ConversionOverview, SalesFunnel } from "@/components/admin/analytics/ConversionOverview";
+import { SalesTrendChart } from "@/components/admin/analytics/SalesTrendChart";
 import { WeeklyAnalytics } from "@/components/admin/analytics/WeeklyAnalytics";
 import { requireOwnerPage } from "@/lib/admin/auth";
 import { describeDbError } from "@/lib/db";
@@ -11,12 +13,14 @@ import {
   formatMoney,
   formatPercent,
   hasRequestOnlyFilters,
+  moscowToday,
+  ratio,
   parseAnalyticsFilters,
   shiftDays,
   type AnalyticsFilters,
   type Ratio,
 } from "@/lib/analytics/filters";
-import { getAnalyticsReport, type AnalyticsReport } from "@/lib/analytics/repository";
+import { getAnalyticsReport, getSalesTrend, type AnalyticsReport } from "@/lib/analytics/repository";
 import { paymentStatuses, requestChannels, requestStages } from "@/lib/requests/funnel";
 import { listAssignees, listLossReasons } from "@/lib/requests/repository";
 import { requestDirections } from "@/lib/requests/directions";
@@ -43,11 +47,12 @@ const labelClass = "block min-w-0 text-[0.8125rem] font-medium text-muted";
 
 async function load(filters: AnalyticsFilters, section: ReportSection) {
   try {
-    const [report, reasons, assignees, expenses] = await Promise.all([
+    const [report, reasons, assignees, expenses, trend] = await Promise.all([
       getAnalyticsReport(filters), listLossReasons(true), listAssignees(),
       section === "overview" ? expenseMonthsBetween(filters.from, shiftDays(filters.to, 1)) : [],
+      section === "sources" ? null : getSalesTrend(filters),
     ]);
-    return { report, reasons, assignees, expenses };
+    return { report, reasons, assignees, expenses, trend };
   } catch (error) {
     console.error("[admin] failed to load analytics:", describeDbError(error));
     return null;
@@ -81,10 +86,23 @@ function Section({ id, title, children, note }: { id: string; title: string; chi
 }
 
 function FiltersForm({ f, reasons, assignees, section }: { f: AnalyticsFilters; section: ReportSection; reasons: { id: number; title: string }[]; assignees: string[] }) {
+  const today = moscowToday();
   return (
-    <form method="get" className="mt-4 crm-panel p-3 sm:p-4">
+    <form method="get" className="mt-3 crm-panel p-3 sm:p-4">
       <input type="hidden" name="view" value="period" />
       <input type="hidden" name="section" value={section} />
+      <div className="mb-2 flex flex-wrap items-center gap-1.5">
+        <span className="mr-1 text-sm font-medium text-ink">Период, МСК</span>
+        {[7, 30, 90].map(days => {
+          const from = shiftDays(today, 1 - days);
+          const active = f.from === from && f.to === today;
+          return <Link key={days} href={`/admin/analitika?view=period&section=${section}&${filtersToSearch({ ...f, from, to: today })}`}
+            aria-current={active ? "true" : undefined}
+            className="rounded-full border border-line px-2.5 py-1 text-xs font-medium text-ink hover:bg-mist aria-[current=true]:border-dark aria-[current=true]:bg-dark aria-[current=true]:text-white">
+            {days} дней
+          </Link>;
+        })}
+      </div>
       <div className="grid grid-cols-2 items-end gap-3 md:grid-cols-4">
         <label className={labelClass}>
           С
@@ -205,13 +223,12 @@ function Report({ report, f, section }: { report: AnalyticsReport; f: AnalyticsF
       </p>
     );
   }
-  const maxFunnel = Math.max(1, ...report.funnel.map((s) => s.count ?? 0));
   return (
     <>
       {section === "overview" ? <>
         <Section id="summary" title="Основные показатели">
           <dl className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
-            <Card title="Новые диалоги" value={d ? d.total : "—"} hint={d ? "MAX, Telegram и веб-чат, начатые в периоде" : "Для выбранного канала диалогов нет"} testId="metric-dialogs" />
+            <Card title="Новые диалоги" value={d ? d.total : "—"} hint={d ? "Диалоги CRM, начатые в периоде" : "Для выбранного канала диалогов нет"} testId="metric-dialogs" />
             <Card
               title="Уникальные клиенты в диалогах"
               value={d ? d.uniquePeople : "—"}
@@ -268,55 +285,6 @@ function Report({ report, f, section }: { report: AnalyticsReport; f: AnalyticsF
         </Section>
 
       </> : null}
-      {section === "funnel" ? <>
-        <Section
-          id="funnel"
-          title="Воронка"
-          note="Этапы 1–2 — по диалогам, начатым в периоде, и заявкам без диалога; этапы 3–7 — по заявкам, созданным в периоде. «Дошла до этапа» — заявка сейчас на этом этапе или дальше либо была на нём по истории изменений."
-        >
-          <ol className="space-y-2">
-            {report.funnel.map((step, index) => (
-              <li key={step.key} className="crm-panel px-4 py-3 sm:px-5">
-                <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                  <span className="text-[0.9375rem] font-medium text-ink">
-                    {index + 1}. {step.label}
-                  </span>
-                  <span className="text-[0.9375rem] text-ink tabular-nums" data-testid={`funnel-${step.key}`}>
-                    {step.count ?? "—"}
-                    {step.fromPrevious ? (
-                      <span className="ml-2 text-[0.8125rem] text-muted">
-                        {formatPercent(step.fromPrevious)} от предыдущего ({fraction(step.fromPrevious)})
-                      </span>
-                    ) : null}
-                  </span>
-                </div>
-                <div aria-hidden="true" className="mt-2 h-1.5 rounded-full bg-mist">
-                  <div
-                    className={`h-1.5 rounded-full ${step.key === "lost" ? "bg-danger" : "bg-bronze"}`}
-                    style={{ width: `${Math.round(((step.count ?? 0) / maxFunnel) * 100)}%` }}
-                  />
-                </div>
-                {step.note ? <p className="mt-1.5 text-[0.75rem] text-muted">{step.note}</p> : null}
-              </li>
-            ))}
-          </ol>
-        </Section>
-
-        <Section id="conversions" title="Конверсии">
-          <ul className="grid gap-3 md:grid-cols-2">
-            {report.conversions.map((c) => (
-              <li key={c.key} className="crm-panel px-4 py-3 sm:px-5">
-                <p className="text-[0.8125rem] text-muted">{c.label}</p>
-                <p className="text-[1.25rem] font-medium text-ink tabular-nums" data-testid={`conversion-${c.key}`}>
-                  {formatPercent(c.ratio)} <span className="text-[0.8125rem] font-normal text-muted">({fraction(c.ratio)})</span>
-                </p>
-                <p className="text-[0.75rem] text-muted">{c.formula}</p>
-              </li>
-            ))}
-          </ul>
-        </Section>
-
-      </> : null}
       {section === "sources" ? <>
         <Section id="channels" title="По каналам">
           {report.channels.length === 0 ? (
@@ -331,7 +299,7 @@ function Report({ report, f, section }: { report: AnalyticsReport; f: AnalyticsF
                       Диалоги: {c.dialogs ?? "—"} · Заявки: {c.requests} · Выиграно: {c.won} · Проиграно: {c.lost}
                     </p>
                     <p className="text-muted">
-                      Выигранных среди закрытых: {formatPercent(c.winRate)} · Оплачено: {formatMoney(c.paidRub, "RUB")}
+                      Заявка → сделка: {formatPercent(ratio(c.won, c.requests))} · Выигранных среди закрытых: {formatPercent(c.winRate)} · Оплачено: {formatMoney(c.paidRub, "RUB")}
                     </p>
                   </li>
                 ))}
@@ -345,7 +313,8 @@ function Report({ report, f, section }: { report: AnalyticsReport; f: AnalyticsF
                       <th className="px-4 py-3 text-right font-medium">Заявки</th>
                       <th className="px-4 py-3 text-right font-medium">Выиграно</th>
                       <th className="px-4 py-3 text-right font-medium">Проиграно</th>
-                      <th className="px-4 py-3 text-right font-medium">Выигр. среди закрытых</th>
+                      <th className="px-4 py-3 text-right font-medium">Заявка → сделка</th>
+                      <th className="px-4 py-3 text-right font-medium">Выиграно среди закрытых</th>
                       <th className="px-4 py-3 text-right font-medium">Оплачено, RUB</th>
                     </tr>
                   </thead>
@@ -357,6 +326,7 @@ function Report({ report, f, section }: { report: AnalyticsReport; f: AnalyticsF
                         <td className="px-4 py-3 text-right tabular-nums">{c.requests}</td>
                         <td className="px-4 py-3 text-right tabular-nums">{c.won}</td>
                         <td className="px-4 py-3 text-right tabular-nums">{c.lost}</td>
+                        <td className="px-4 py-3 text-right tabular-nums">{formatPercent(ratio(c.won, c.requests))}</td>
                         <td className="px-4 py-3 text-right tabular-nums">{formatPercent(c.winRate)}</td>
                         <td className="px-4 py-3 text-right tabular-nums">{formatMoney(c.paidRub, "RUB")}</td>
                       </tr>
@@ -367,8 +337,7 @@ function Report({ report, f, section }: { report: AnalyticsReport; f: AnalyticsF
             </>
           )}
           <p className="mt-2 text-[0.75rem] text-muted">
-            WhatsApp и Авито учитываются только по заявкам, зарегистрированным вручную: переписка в этих сервисах в систему не
-            поступает. Источник посещения сайта (UTM) виден в карточке заявки и в выгрузке.
+            Для WhatsApp учитываются зарегистрированные заявки. Диалоги Авито видны при подключённой интеграции. Источник посещения сайта (UTM) виден в карточке заявки и в выгрузке.
           </p>
         </Section>
 
@@ -429,9 +398,7 @@ function MonthlyExpenses({ months }: { months: Awaited<ReturnType<typeof expense
 export default async function AnalyticsPage({ searchParams }: Props) {
   await requireOwnerPage();
   const params = await searchParams;
-  const filteredLink = ["from", "to", "channel", "service", "stage", "status", "assignee", "lossReason", "payment"]
-    .some((key) => params[key] !== undefined);
-  const periodView = params.view === "period" || (params.view === undefined && filteredLink);
+  const periodView = params.view !== "weekly" && !(params.view === undefined && params.week !== undefined);
   const section = reportSections.find(({ id }) => id === params.section)?.id ?? "overview";
   const f = parseAnalyticsFilters(params);
   const data = periodView ? await load(f, section) : null;
@@ -467,20 +434,25 @@ export default async function AnalyticsPage({ searchParams }: Props) {
       </div>
 
       <nav aria-label="Отчёты аналитики" className="mb-3 mt-3 flex flex-wrap gap-1.5 border-b border-line pb-2">
-        <Link href="/admin/analitika" className={tab} aria-current={!periodView ? "page" : undefined}>Неделя</Link>
         <Link href="/admin/analitika?view=period" className={tab} aria-current={periodView ? "page" : undefined}>За период</Link>
+        <Link href="/admin/analitika?view=weekly" className={tab} aria-current={!periodView ? "page" : undefined}>Неделя</Link>
       </nav>
 
       {periodView ? data ? (
         <>
-          <FiltersForm f={f} reasons={data.reasons} assignees={data.assignees} section={section} />
+          <ConversionOverview conversions={data.report.conversions} filters={f} />
+          <FiltersForm key={search} f={f} reasons={data.reasons} assignees={data.assignees} section={section} />
           <nav aria-label="Разделы отчёта за период" className="mt-3 flex flex-wrap gap-1.5">
             {reportSections.map(({ id, label }) => (
               <Link key={id} href={`/admin/analitika?view=period&section=${id}&${search}`} aria-current={id === section ? "page" : undefined} className={tab}>{label}</Link>
             ))}
           </nav>
-          {section === "overview" ? <MonthlyExpenses months={data.expenses} /> : null}
+          {data.trend && <div className="mt-3 grid items-start gap-3 xl:grid-cols-2">
+            <SalesFunnel funnel={data.report.funnel} />
+            <SalesTrendChart key={search} trend={data.trend} />
+          </div>}
           <Report report={data.report} f={f} section={section} />
+          {section === "overview" ? <MonthlyExpenses months={data.expenses} /> : null}
         </>
       ) : <Unavailable /> : weekly}
     </div>

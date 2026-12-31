@@ -54,7 +54,7 @@ function dialogWhere(f: AnalyticsFilters): Where | null {
 // Заявка «дошла» до этапа, если она сейчас на нём или дальше (кроме «проиграна»), либо была на нём по истории.
 const REACHED = (stages: string[]) => {
   const list = stages.map((s) => `'${s}'`).join(", ");
-  return `(r.stage IN (${list}) OR EXISTS (SELECT 1 FROM request_history h WHERE h.request_id = r.id AND h.field = 'stage' AND h.new_value IN (${list})))`;
+  return `(r.stage IN (${list}) OR r.stage_before_no_answer IN (${list}) OR EXISTS (SELECT 1 FROM request_history h WHERE h.request_id = r.id AND h.field = 'stage' AND h.new_value IN (${list})))`;
 };
 
 export type Duration = { count: number; averageSeconds: number | null; medianSeconds: number | null };
@@ -68,6 +68,7 @@ export type AnalyticsReport = {
     uniquePeople: number;
     qualified: number;
     withRequest: number;
+    withPeriodRequest: number;
     unanswered: number;
     firstReply: Duration;
     unansweredShare: Ratio;
@@ -102,15 +103,19 @@ const DURATION_SQL = (expr: string) =>
 async function loadDialogs(f: AnalyticsFilters) {
   const where = dialogWhere(f);
   if (!where) return { summary: null, byChannel: new Map<string, number>() };
+  const requests = requestWhere(f);
   const [summary, firstReply, byChannel] = await Promise.all([
-    query<{ total: string; people: string; qualified: string; with_request: string; unanswered: string }>(
+    query<{ total: string; people: string; qualified: string; with_request: string; with_period_request: string; unanswered: string }>(
       `SELECT count(*) AS total,
               count(DISTINCT coalesce(c.person_id, c.id)) AS people,
               count(*) FILTER (WHERE c.qualified_at IS NOT NULL OR EXISTS (SELECT 1 FROM requests r WHERE r.chat_client_id = c.id)) AS qualified,
               count(*) FILTER (WHERE EXISTS (SELECT 1 FROM requests r WHERE r.chat_client_id = c.id)) AS with_request,
+              count(*) FILTER (WHERE EXISTS (
+                SELECT 1 FROM requests r WHERE r.chat_client_id = c.id AND ${requests.sql}
+              )) AS with_period_request,
               count(*) FILTER (WHERE c.needs_reply AND c.status = 'open') AS unanswered
          FROM chat_clients c WHERE ${where.sql}`,
-      where.params,
+      requests.params,
     ),
     // Время до первого ответа оператора: от первого сообщения клиента до первого доставленного ответа оператора после него.
     query<DurationRow>(
@@ -137,6 +142,7 @@ async function loadDialogs(f: AnalyticsFilters) {
       uniquePeople: Number(row?.people ?? 0),
       qualified: Number(row?.qualified ?? 0),
       withRequest: Number(row?.with_request ?? 0),
+      withPeriodRequest: Number(row?.with_period_request ?? 0),
       unanswered,
       firstReply: toDuration(firstReply[0]),
       unansweredShare: ratio(unanswered, total),
@@ -248,6 +254,8 @@ export async function getAnalyticsReport(f: AnalyticsFilters): Promise<Analytics
 
   const contacts = d ? d.total + r.withoutDialog : null;
   const qualified = d ? d.qualified + r.withoutDialog : null;
+  // Один диалог даёт одно сконвертированное обращение, даже если из него создано несколько заявок.
+  const contactsWithRequest = d ? d.withPeriodRequest + r.withoutDialog : 0;
   const step = (key: string, label: string, count: number | null, previous: number | null, note?: string): FunnelStep => ({
     key,
     label,
@@ -258,7 +266,7 @@ export async function getAnalyticsReport(f: AnalyticsFilters): Promise<Analytics
   const funnel: FunnelStep[] = [
     step("contact", "Первичное обращение", contacts, null, "Диалоги в мессенджерах и веб-чате, начатые в периоде, и заявки без диалога (сайт, ручные)"),
     step("qualified", "Квалифицированный лид", qualified, contacts, "Диалоги с отметкой оператора или с заявкой, и заявки без диалога"),
-    step("request", "Заявка", r.total, qualified),
+    step("request", "Заявка", r.total, null, "Все заявки периода, включая заявки из диалогов, начатых раньше"),
     step("negotiation", "Переговоры", r.negotiation, r.total),
     step("priced", "Стоимость согласована / счёт", r.priced, r.negotiation),
     step("won", "Сделка выиграна", r.won, r.priced),
@@ -266,9 +274,10 @@ export async function getAnalyticsReport(f: AnalyticsFilters): Promise<Analytics
   ];
 
   const conversions = [
+    { key: "contact_qualified", label: "Обращение → квалифицированный лид", ratio: qualified === null || contacts === null ? ratio(0, 0) : ratio(qualified, contacts), formula: "квалифицированные лиды / все первичные обращения" },
     { key: "dialog_request", label: "Диалог → заявка", ratio: d ? ratio(d.withRequest, d.total) : ratio(0, 0), formula: "диалоги периода с заявкой / диалоги периода" },
-    { key: "contact_request", label: "Обращение → заявка", ratio: contacts === null ? ratio(0, 0) : ratio(r.total, contacts), formula: "заявки периода / первичные обращения" },
-    { key: "qualified_request", label: "Квалифицированный лид → заявка", ratio: qualified === null ? ratio(0, 0) : ratio(r.total, qualified), formula: "заявки периода / квалифицированные лиды" },
+    { key: "contact_request", label: "Обращение → заявка", ratio: contacts === null ? ratio(0, 0) : ratio(contactsWithRequest, contacts), formula: "первичные обращения с заявкой выбранного периода / все первичные обращения" },
+    { key: "qualified_request", label: "Квалифицированный лид → заявка", ratio: qualified === null ? ratio(0, 0) : ratio(contactsWithRequest, qualified), formula: "квалифицированные лиды с заявкой выбранного периода / все квалифицированные лиды" },
     { key: "request_won", label: "Заявка → выигранная сделка", ratio: ratio(r.won, r.total), formula: "выигранные / все заявки периода" },
     { key: "win_rate", label: "Доля выигранных среди закрытых", ratio: ratio(r.won, r.won + r.lost), formula: "выигранные / (выигранные + проигранные)" },
   ];
@@ -282,6 +291,35 @@ export async function getAnalyticsReport(f: AnalyticsFilters): Promise<Analytics
     funnel,
     conversions,
   };
+}
+
+export type SalesTrendPoint = { from: string; to: string; requests: number; won: number };
+export type SalesTrend = { unit: "day" | "week" | "month"; points: SalesTrendPoint[] };
+
+export async function getSalesTrend(f: AnalyticsFilters): Promise<SalesTrend> {
+  const days = (Date.parse(f.to) - Date.parse(f.from)) / 86_400_000 + 1;
+  const unit = days <= 31 ? "day" : days <= 112 ? "week" : "month";
+  const where = requestWhere(f);
+  const rows = await query<{ from_day: string; to_day: string; requests: string; won: string }>(
+    `WITH buckets AS (
+       SELECT day::date AS day
+       FROM generate_series(date_trunc('${unit}', ($1::date)::timestamp),
+         date_trunc('${unit}', ($2::date)::timestamp), interval '1 ${unit}') AS series(day)
+     ), totals AS (
+       SELECT date_trunc('${unit}', r.created_at AT TIME ZONE 'Europe/Moscow')::date AS day,
+              count(*) AS requests, count(*) FILTER (WHERE r.stage = 'won') AS won
+       FROM requests r WHERE ${where.sql}
+       GROUP BY 1
+     )
+     SELECT to_char(greatest(b.day, $1::date), 'YYYY-MM-DD') AS from_day,
+            to_char(least(b.day + interval '1 ${unit}' - interval '1 day', $2::date), 'YYYY-MM-DD') AS to_day,
+            coalesce(t.requests, 0) AS requests, coalesce(t.won, 0) AS won
+     FROM buckets b LEFT JOIN totals t USING (day) ORDER BY b.day`,
+    where.params,
+  );
+  return { unit, points: rows.map(row => ({
+    from: row.from_day, to: row.to_day, requests: Number(row.requests), won: Number(row.won),
+  })) };
 }
 
 export type AnalyticsRequestRow = {

@@ -393,6 +393,25 @@ suite("CRM: уведомления, мониторинг, копии, анали
     const rows = await analytics.listAnalyticsRequests(f);
     expect(rows).toHaveLength(4);
     expect(Object.keys(rows[0]!)).not.toContain("phone");
+
+    const dayTrend = await analytics.getSalesTrend({ ...f, from: filters.shiftDays(today, -1) });
+    expect(dayTrend).toEqual({ unit: "day", points: [
+      { from: filters.shiftDays(today, -1), to: filters.shiftDays(today, -1), requests: 0, won: 0 },
+      { from: today, to: today, requests: 4, won: 1 },
+    ] });
+    const weeklyTrend = await analytics.getSalesTrend({ ...f, from: filters.shiftDays(today, -40), channel: "whatsapp" });
+    expect(weeklyTrend.unit).toBe("week");
+    expect(weeklyTrend.points.at(-1)).toMatchObject({ to: today, requests: 1, won: 0 });
+
+    const [older] = await db.query<{ id: string }>(
+      "INSERT INTO chat_clients (channel, external_user_id, first_seen_at) VALUES ('max', 4, now() - interval '2 days') RETURNING id",
+    );
+    await newRequest({ channel: "max", chatClientId: older!.id });
+    await newRequest({ channel: "max", chatClientId: mx!.id });
+    const selected = await analytics.getAnalyticsReport({ ...f, channel: "max", stage: "request" });
+    expect(selected.requests.total).toBe(3);
+    expect(selected.conversions.find(x => x.key === "contact_request")?.ratio).toEqual(filters.ratio(1, 1));
+    expect(selected.conversions.find(x => x.key === "qualified_request")?.ratio).toEqual(filters.ratio(1, 1));
   });
 
   it("резервная копия: выгрузка и восстановление в отдельную базу с теми же данными", async () => {

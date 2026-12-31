@@ -79,7 +79,21 @@ test("ручная заявка из WhatsApp → этап и сумма → а�
   expect(rows.map((r) => r.field)).toEqual(expect.arrayContaining(["created", "stage", "assignee", "deal_amount"]));
 
   await page.goto("/admin/analitika");
+  await expect(page.getByTestId("conversion-request_won")).toHaveText("100 %");
+  await expect(page.locator('[data-testid^="conversion-"]')).toHaveCount(6);
+  await expect(page.getByRole("heading", { name: "Воронка продаж" })).toBeVisible();
+  const trend = page.getByRole("region", { name: "Динамика продаж" });
+  await trend.getByRole("button", { name: "Количество", exact: true }).click();
+  await expect(trend.getByRole("button", { name: "Количество", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await trend.getByRole("button", { name: /заявок 1, выиграно 1/ }).click();
+  await expect(trend.getByTestId("trend-selection")).toContainText("100 %");
+  await page.setViewportSize({ width: 375, height: 800 });
+  await noHorizontalOverflow(page);
+  await page.getByRole("link", { name: "Неделя", exact: true }).click();
+  await expect(page.getByTestId("weekly-contacts")).toBeVisible();
   await page.getByRole("link", { name: "За период", exact: true }).click();
+  await page.getByRole("link", { name: "7 дней", exact: true }).click();
+  await expect(page.getByRole("link", { name: "7 дней", exact: true })).toHaveAttribute("aria-current", "true");
   await expect(page.getByTestId("metric-requests")).toHaveText("1");
   await expect(page.getByTestId("metric-won")).toHaveText("1");
   await expect(page.getByTestId("money-RUB")).toContainText("45");
