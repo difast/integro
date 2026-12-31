@@ -1,17 +1,15 @@
 "use client";
 
-import { useActionState } from "react";
 import { saveDirectionsAction } from "@/app/admin/plan-prodazh/actions";
 import type { ActionState } from "@/app/admin/actions";
-import { ActionMessage } from "@/components/admin/RequestEditor";
+import { AutoSaveForm } from "@/components/admin/AutoSaveForm";
 
 const initial: ActionState = { status: "idle" };
 
 /** Названия направлений. Идентификаторы и правила расчёта не меняются — только подписи. */
 export function DirectionsForm({ directions }: { directions: { id: string; title: string; services: string }[] }) {
-  const [state, action, pending] = useActionState(saveDirectionsAction, initial);
   return (
-    <form action={action} className="space-y-3">
+    <AutoSaveForm save={data => saveDirectionsAction(initial, data)} className="space-y-3">
       <div className="grid gap-3 md:grid-cols-3">
         {directions.map((d) => (
           <label key={d.id} className="block min-w-0 text-[0.8125rem] font-medium text-ink">
@@ -27,14 +25,6 @@ export function DirectionsForm({ directions }: { directions: { id: string; title
           </label>
         ))}
       </div>
-      <ActionMessage state={state} />
-      <button
-        type="submit"
-        disabled={pending}
-        className="inline-flex min-h-10 items-center rounded-[var(--radius-control)] border border-line-strong bg-white px-4 text-[0.875rem] font-medium text-ink hover:border-dark disabled:opacity-50"
-      >
-        Сохранить названия
-      </button>
-    </form>
+    </AutoSaveForm>
   );
 }

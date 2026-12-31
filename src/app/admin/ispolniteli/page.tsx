@@ -98,7 +98,7 @@ export default async function ContractorsPage({ searchParams }: Props) {
         <ContractorForm id={randomUUID()} contractor={null} cancel={href()} />
       ) : card ? data.contractor ? (
         mode === "edit"
-          ? <ContractorForm key={`${card}:${data.contractor.version}`} id={card} contractor={data.contractor} cancel={href({ id: card })} />
+          ? <ContractorForm key={card} id={card} contractor={data.contractor} cancel={href({ id: card })} />
           : <ReadCard contractor={data.contractor} />
       ) : <p className="crm-panel p-4 text-sm text-muted">Карточка исполнителя не найдена.</p> : (
         <>

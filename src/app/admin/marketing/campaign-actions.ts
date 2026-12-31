@@ -65,6 +65,12 @@ function failed(cause: unknown): ActionState {
 
 export async function saveCampaignAction(id: string, revision: number | null, _state: ActionState, data: FormData): Promise<ActionState> {
   if (await getAdminAccount() !== "primary") return error(sessionError);
+  const autoRevision = data.get("autoSaveRevision");
+  if (autoRevision !== null) {
+    if (revision === null || typeof autoRevision !== "string" || !/^[1-9]\d*$/.test(autoRevision) ||
+        !Number.isSafeInteger(Number(autoRevision))) return error("Некорректная версия кампании.");
+    revision = Number(autoRevision);
+  }
   const title = field(data,"title");
   const platform = field(data,"platform") as AdPlatform;
   const status = field(data,"status") as AdStatus;
@@ -91,7 +97,7 @@ export async function saveCampaignAction(id: string, revision: number | null, _s
     },service ? `/uslugi/${service}` : "/");
     if (!saved) return error("Кампания изменилась. Обновите страницу и повторите.");
     revalidatePath("/admin/marketing");
-    return success("Кампания сохранена.");
+    return { ...success("Кампания сохранена."), revision: revision === null ? undefined : String(revision + 1) };
   } catch (cause) {
     return failed(cause);
   }

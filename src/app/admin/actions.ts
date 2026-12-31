@@ -23,7 +23,7 @@ import { parseDate, parseMoney } from "@/lib/requests/parse";
 import { confirmRequestReview, createRequest, deleteRequest, isUuid, listLossReasons, SalesWorkflowManagedError, saveLossReason, updateRequestWork } from "@/lib/requests/repository";
 import { isRequestStatus, processingStatus, NOTES_MAX_LENGTH } from "@/lib/requests/statuses";
 
-export type ActionState = { status: "idle" | "success" | "error"; message?: string };
+export type ActionState = { status: "idle" | "success" | "error"; message?: string; revision?: string };
 
 const GENERIC_ERROR = "Не удалось выполнить действие из-за технической ошибки. Попробуйте ещё раз.";
 
@@ -170,11 +170,13 @@ export async function saveRequest(_prev: ActionState, formData: FormData): Promi
   const lossReasonId = typeof lossRaw === "string" && /^\d{1,9}$/.test(lossRaw) ? Number(lossRaw) : null;
   if (status !== "no_answer" && stage === "lost" && lossReasonId === null) return { status: "error", message: "Для проигранной сделки выберите причину потери." };
 
+  const expectedRevision = formData.get("autoSaveRevision");
+  let updated: Date | null;
   try {
     if (status !== "no_answer" && lossReasonId !== null && !(await listLossReasons(true)).some((r) => r.id === lossReasonId)) {
       return { status: "error", message: "Причина потери не найдена." };
     }
-    const updated = await updateRequestWork(id, {
+    updated = await updateRequestWork(id, {
       status: processingStatus(status),
       notes: notes.replace(/\r\n?/g, "\n").trim(),
       stage,
@@ -192,7 +194,7 @@ export async function saveRequest(_prev: ActionState, formData: FormData): Promi
       serviceSelection,
       contact,
       message: formData.has("message") ? text(formData.get("message"), 3000) : undefined,
-    });
+    }, typeof expectedRevision === "string" ? expectedRevision : undefined);
     if (!updated) return { status: "error", message: "Заявка не найдена — возможно, она удалена." };
   } catch (error) {
     if (error instanceof SalesWorkflowManagedError) return { status: "error", message: error.message };
@@ -203,7 +205,7 @@ export async function saveRequest(_prev: ActionState, formData: FormData): Promi
   revalidatePath("/admin");
   revalidatePath("/admin/marketing");
   revalidatePath("/admin/rassylki");
-  return { status: "success", message: "Изменения сохранены." };
+  return { status: "success", message: "Изменения сохранены.", revision: updated.toISOString() };
 }
 
 /** Заявка, зарегистрированная вручную: обращение по WhatsApp, Авито, телефону, почте и т. п. */

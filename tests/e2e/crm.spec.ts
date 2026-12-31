@@ -71,7 +71,6 @@ test("ручная заявка из WhatsApp → этап и сумма → а�
   await page.getByLabel("Этап").selectOption("won");
   await page.getByLabel("Сумма по договору").fill("45 000");
   await page.getByLabel("Ответственный").fill("Иванова");
-  await page.getByRole("button", { name: "Сохранить" }).click();
   await expect(page.getByText("Изменения сохранены.")).toBeVisible();
   await page.reload();
   await expect(page.getByText(/Сделка выиграна/).first()).toBeVisible();
@@ -309,7 +308,7 @@ test("справочник исполнителей: создание, поис�
   await page.getByLabel("Квалификация и опыт").fill("Обследование зданий");
   await page.getByLabel("Условия работы и ставки").fill("Стоимость по согласованию");
   await page.getByLabel("Внутренние заметки").fill("Договорились о звонке");
-  await page.getByRole("button", { name: "Сохранить исполнителя" }).click();
+  await page.getByRole("button", { name: "Добавить исполнителя" }).click();
   await expect(page.getByRole("heading", { name: "Анна Соколова" })).toBeVisible();
   await expect(page.getByText("Договорились о звонке")).toBeVisible();
   await page.getByRole("link", { name: "К списку исполнителей" }).click();
@@ -320,7 +319,8 @@ test("справочник исполнителей: создание, поис�
   await page.getByRole("link", { name: "Редактировать" }).click();
   await expect(page.getByLabel("Город и регионы работы")).toHaveValue("Тверь");
   await page.getByLabel("Город и регионы работы").fill("Москва и область");
-  await page.getByRole("button", { name: "Сохранить исполнителя" }).click();
+  await expect(page.getByText("Изменения сохранены.", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "К карточке исполнителя" }).click();
   await expect(page.getByText("Москва и область")).toBeVisible();
 
   await page.getByRole("button", { name: "В архив", exact: true }).click();

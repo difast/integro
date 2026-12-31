@@ -171,7 +171,7 @@ export default async function AdminRequestPage({ params, searchParams }: Props) 
           Работа с заявкой
         </h2>
         <div className="mt-4">
-          <RequestWorkForm request={request} lossReasons={reasons.filter((r) => r.active || r.id === request.lossReasonId)}
+          <RequestWorkForm key={request.id} request={request} lossReasons={reasons.filter((r) => r.active || r.id === request.lossReasonId)}
             assignees={assignees} salesManaged={Boolean(salesDeal)} salesAssigned={Boolean(salesDeal?.responsible)}
             salesPayments={salesPayments.length > 0} salesAccess={owner} />
         </div>
@@ -205,7 +205,7 @@ export default async function AdminRequestPage({ params, searchParams }: Props) 
                 </Link> : "Кампания не определена"}
                 {advertising[1]?.title ? advertising[1].selected === "auto" ? " · по UTM" : " · вручную" : ""}
               </p>
-              <RequestCampaignForm request={request.id} campaigns={advertising[0].map(({id,title,platform}) => ({id,title,platform}))}
+              <RequestCampaignForm key={request.id} request={request.id} campaigns={advertising[0].map(({id,title,platform}) => ({id,title,platform}))}
                 selected={advertising[1]?.selected ?? "auto"} contact={advertising[1]?.contact_type ?? null} />
             </section>
           )}

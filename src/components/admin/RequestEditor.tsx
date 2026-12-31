@@ -2,9 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { AlertCircle, CheckCircle2, Loader2, Trash2 } from "lucide-react";
-import { removeRequest, saveRequest, type ActionState } from "@/app/admin/actions";
-import { requestStatuses, NOTES_MAX_LENGTH, type RequestStatus } from "@/lib/requests/statuses";
-import { buttonClass } from "@/components/ui/Button";
+import { removeRequest, type ActionState } from "@/app/admin/actions";
 
 const initial: ActionState = { status: "idle" };
 
@@ -23,55 +21,6 @@ export function ActionMessage({ state }: { state: ActionState }) {
       )}
       {state.message}
     </p>
-  );
-}
-
-export function RequestEditor({ id, status, notes }: { id: string; status: RequestStatus; notes: string }) {
-  const [saveState, saveAction, saving] = useActionState(saveRequest, initial);
-
-  return (
-    <form action={saveAction} className="space-y-5">
-      <input type="hidden" name="id" value={id} />
-      <div>
-        <label htmlFor="status" className="text-[0.9375rem] font-medium text-ink">
-          Статус
-        </label>
-        <select
-          id="status"
-          name="status"
-          defaultValue={status}
-          className="mt-2 block w-full rounded-[var(--radius-control)] border border-line-strong bg-white px-3.5 py-2.5 text-[0.9375rem] text-ink focus:border-dark focus:outline-none"
-        >
-          {requestStatuses.map((item) => (
-            <option key={item.value} value={item.value}>
-              {item.label}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div>
-        <label htmlFor="notes" className="text-[0.9375rem] font-medium text-ink">
-          Внутренние заметки
-        </label>
-        <p id="notes-hint" className="mt-1 text-[0.8125rem] text-muted">
-          Видны только в панели заявок. Не записывайте сведения, не нужные для работы с обращением.
-        </p>
-        <textarea
-          id="notes"
-          name="notes"
-          rows={6}
-          maxLength={NOTES_MAX_LENGTH}
-          defaultValue={notes}
-          aria-describedby="notes-hint"
-          className="mt-2 block w-full resize-y rounded-[var(--radius-control)] border border-line-strong bg-white px-3.5 py-2.5 text-[0.9375rem] text-ink focus:border-dark focus:outline-none"
-        />
-      </div>
-      <ActionMessage state={saveState} />
-      <button type="submit" disabled={saving} className={buttonClass("primary", "min-h-11 px-5")}>
-        {saving ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : null}
-        Сохранить
-      </button>
-    </form>
   );
 }
 

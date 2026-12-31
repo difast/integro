@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { Link2, Loader2, Send, Trash2 } from "lucide-react";
 import { createMessengerLinkAction, markRead, removeRecipientAction, saveSettings, sendTestNotification, type LinkState } from "@/app/admin/uvedomleniya/actions";
 import type { ActionState } from "@/app/admin/actions";
+import { AutoSaveForm } from "@/components/admin/AutoSaveForm";
 import { ActionMessage } from "@/components/admin/RequestEditor";
 import { buttonClass } from "@/components/ui/Button";
 
@@ -76,9 +77,8 @@ export function NotificationSettingsForm({
   selected: { push: string[]; telegram: string[]; max: string[] };
   throttle: number;
 }) {
-  const [state, action, pending] = useActionState(saveSettings, initial);
   return (
-    <form action={action} className="space-y-5">
+    <AutoSaveForm save={data => saveSettings(initial, data)} className="space-y-5">
       <div className="relative overflow-x-auto">
         <table className="w-full min-w-[460px] border-collapse text-left text-[0.9375rem]">
           <thead>
@@ -114,18 +114,14 @@ export function NotificationSettingsForm({
         <input
           type="number"
           name="throttle"
+          required
           min={1}
           max={1440}
           defaultValue={throttle}
           className="mt-2 block w-full rounded-[var(--radius-control)] border border-line-strong bg-white px-3.5 py-2.5 text-ink focus:border-dark focus:outline-none"
         />
       </label>
-      <ActionMessage state={state} />
-      <button type="submit" disabled={pending} className={buttonClass("primary", "min-h-11 px-5")}>
-        {pending ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : null}
-        Сохранить настройки
-      </button>
-    </form>
+    </AutoSaveForm>
   );
 }
 

@@ -113,12 +113,12 @@ test("оплата из маркетинга отображается в фин�
   const card = campaigns.locator("article").filter({ has: page.getByRole("heading", { name: title }) });
   await card.getByText("Указать бюджет на месяц").click();
   await card.getByLabel("План на выбранный месяц, ₽").fill("5000");
-  await card.getByRole("button", { name: "Сохранить бюджет" }).click();
   const deleteBudget = card.getByRole("button", { name: "Удалить бюджет" });
   await expect(deleteBudget).toBeVisible();
   page.once("dialog", dialog => dialog.accept());
   await deleteBudget.click();
   await expect(deleteBudget).toHaveCount(0);
+  await expect(card.getByLabel("План на выбранный месяц, ₽")).toHaveValue("");
 
   await card.getByRole("link", { name: "Записать оплату подписки" }).click();
   const payments = page.getByRole("region", { name: "Оплаты за рекламу" });

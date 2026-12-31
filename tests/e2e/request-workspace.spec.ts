@@ -58,10 +58,13 @@ test("пустая заявка, отметка об отсутствии поч
     await status.selectOption("done");
     await page.getByRole("combobox", { name: "Этап", exact: true }).selectOption("negotiation");
     await page.getByLabel("Суть обращения").fill("Проверить ремонт после приёмки");
-    await page.getByRole("button", { name: "Сохранить изменения", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Сохранить изменения", exact: true })).toHaveCount(0);
     await expect(page.getByText("Изменения сохранены.")).toBeVisible();
     await expect(page.getByText("Проверить ремонт после приёмки", { exact: true }).first()).toBeVisible();
-    await page.goto("/admin");
+    await page.getByLabel("Внутренние заметки").fill("Уточнить удобное время звонка");
+    await page.getByRole("link", { name: "Все заявки" }).click();
+    await expect(page).toHaveURL(/\/admin(?:\?|$)/);
+    expect((await db.query("SELECT notes FROM requests WHERE id=$1", [id])).rows[0].notes).toBe("Уточнить удобное время звонка");
     const overview = page.getByRole("navigation",{name:"Сводка по этапам заявки"});
     await overview.getByRole("link",{name:/В работе/}).click();
     await expect(page.getByRole("link",{name:new RegExp(name)})).toBeVisible();
@@ -77,11 +80,23 @@ test("пустая заявка, отметка об отсутствии поч
     await linked.click();
     await expect(page.getByRole("heading",{name,exact:true})).toBeVisible();
     await page.getByRole("combobox", { name: "Источник заявки", exact: true }).selectOption("exclude");
-    await page.getByRole("button",{name:"Сохранить источник"}).click();
     await expect(page.getByText("Источник сохранён.")).toBeVisible();
     await page.goto(`/admin/marketing?view=campaigns&campaign=${campaign}`);
     await expect(campaignCard.getByText(/Уникальных клиентов за всё время\s*0/)).toBeVisible();
     await expect(campaignCard.getByRole("link",{name:new RegExp(name)})).toHaveCount(0);
+    await campaignCard.getByText("Редактировать кампанию", { exact: true }).click();
+    await campaignCard.getByLabel("Название кампании").fill(title + " (обновлена)");
+    await expect(campaignCard.getByRole("heading", { name: title + " (обновлена)", exact: true })).toBeVisible();
+    await campaignCard.getByLabel("Аккаунт или место размещения").fill("Основной профиль");
+    await expect.poll(async () => (await db.query("SELECT placement FROM ad_campaigns WHERE id=$1", [campaign])).rows[0].placement)
+      .toBe("Основной профиль");
+
+    await page.goto(`/admin/zayavki/${id}`);
+    await db.query("UPDATE requests SET notes=$2, updated_at=now() WHERE id=$1", [id, "Правка другого менеджера"]);
+    await page.getByLabel("Внутренние заметки").fill("Мой черновик");
+    await expect(page.getByText(/Карточку изменили в другом окне/)).toBeVisible();
+    await expect(page.getByLabel("Внутренние заметки")).toHaveValue("Мой черновик");
+    expect((await db.query("SELECT notes FROM requests WHERE id=$1", [id])).rows[0].notes).toBe("Правка другого менеджера");
   } finally {
     await db.query("DELETE FROM requests WHERE id=ANY($1::uuid[]) OR name=$2", [cleanup,name]);
     await db.query("DELETE FROM ad_campaigns WHERE id=$1", [campaign]);

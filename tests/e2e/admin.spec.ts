@@ -214,7 +214,6 @@ test("статус и заметки сохраняются; поиск, фил�
   await page.getByRole("row", { name: /Анна Смирнова/ }).getByRole("link", { name: /Открыть/ }).click();
   await page.getByRole("combobox", { name: "Статус обработки", exact: true }).selectOption("in_progress");
   await page.getByLabel("Внутренние заметки").fill("Перезвонить в пятницу");
-  await page.getByRole("button", { name: "Сохранить" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Изменения сохранены" })).toBeVisible();
 
   await page.reload();

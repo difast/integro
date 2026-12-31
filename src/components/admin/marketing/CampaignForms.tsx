@@ -4,6 +4,7 @@ import { useActionState, useState, type ReactNode } from "react";
 import { services } from "@/config/services";
 import { deleteMarketingAction, saveBudgetAction, saveCampaignAction, saveExpenseAction, saveRequestCampaignAction, type MarketingDeletion } from "@/app/admin/marketing/campaign-actions";
 import { adExpenseKinds, adPlatforms, adStatuses, contactTypes, type AdExpense, type AdExpenseKind, type AdPlatform, type Campaign, type ContactType } from "@/lib/marketing/campaigns";
+import { AutoSaveForm } from "@/components/admin/AutoSaveForm";
 import { ActionMessage } from "@/components/admin/RequestEditor";
 import { buttonClass } from "@/components/ui/Button";
 import { marketingButtonMotion } from "./styles";
@@ -38,7 +39,8 @@ export function MarketingDeleteForm({ target, label, confirmation }: {
 export function CampaignForm({ id, campaign, today }: { id: string; campaign?: Campaign; today: string }) {
   const [state, action, pending] = useActionState(saveCampaignAction.bind(null,id,campaign?.revision ?? null),initial);
   const [platform, setPlatform] = useState<AdPlatform>(campaign?.platform ?? "avito");
-  return <form action={action} className="mt-4 space-y-4">
+  const layout = "mt-4 space-y-4";
+  const fields = <>
     <fieldset disabled={pending} className="grid min-w-0 gap-4 sm:grid-cols-2">
       <Field label="Площадка">{campaign ?
         <><input type="hidden" name="platform" value={campaign.platform} /><span className="mt-1 block py-2">{adPlatforms[campaign.platform]}</span></> :
@@ -64,16 +66,32 @@ export function CampaignForm({ id, campaign, today }: { id: string; campaign?: C
         <Field label="Дата публикации"><input className={input} name="published" type="date" defaultValue={campaign?.published_on ?? ""} /></Field>
       </div>
     </details>
-    <Save pending={pending} state={state} label={campaign ? "Сохранить кампанию" : "Добавить кампанию"} />
+  </>;
+  if (campaign) return <AutoSaveForm key={campaign.id} className={layout} revision={String(campaign.revision)}
+    save={data => saveCampaignAction(id, campaign.revision, initial, data)}>{fields}</AutoSaveForm>;
+
+  return <form action={action} className={layout}>
+    {fields}
+    <Save pending={pending} state={state} label="Добавить кампанию" />
   </form>;
 }
 
 export function BudgetForm({ campaign, month, amount }: { campaign: string; month: string; amount: number | null }) {
-  const [state, action, pending] = useActionState(saveBudgetAction.bind(null,campaign,month),initial);
-  return <form action={action} className="space-y-3">
+  const [previousAmount, setPreviousAmount] = useState(amount);
+  const [deletions, setDeletions] = useState(0);
+  if (previousAmount !== amount) {
+    setPreviousAmount(amount);
+    // Reset the field on explicit deletion without remounting during ordinary saves.
+    if (amount === null) setDeletions(deletions + 1);
+  }
+  return <AutoSaveForm key={deletions} className="space-y-3" save={data => {
+    if (!String(data.get("planned") ?? "").trim()) {
+      return Promise.resolve({ status: "error", message: "Укажите сумму. План можно удалить отдельной кнопкой." });
+    }
+    return saveBudgetAction(campaign, month, initial, data);
+  }}>
     <Field label="План на выбранный месяц, ₽"><input className={input} inputMode="decimal" name="planned" defaultValue={amount ?? ""} /></Field>
-    <Save pending={pending} state={state} label="Сохранить бюджет" />
-  </form>;
+  </AutoSaveForm>;
 }
 
 export function ExpenseForm({ id, campaigns, month, today, expense, platform, selectedCampaign, selectedKind }: {
@@ -133,9 +151,8 @@ export function ExpenseForm({ id, campaigns, month, today, expense, platform, se
 export function RequestCampaignForm({ request, campaigns, selected, contact }: {
   request: string; campaigns: Pick<Campaign,"id"|"title"|"platform">[]; selected: string; contact: ContactType | null;
 }) {
-  const [state, action, pending] = useActionState(saveRequestCampaignAction.bind(null,request),initial);
   const [choice, setChoice] = useState(selected);
-  return <form action={action} className="mt-3 space-y-3">
+  return <AutoSaveForm save={data => saveRequestCampaignAction(request, initial, data)} className="mt-3 space-y-3">
     <Field label="Источник заявки"><select className={input} name="campaign" value={choice} onChange={event => setChoice(event.target.value)}>
       <option value="auto">Определять по UTM</option><option value="exclude">Источник не подтверждён</option>
       {campaigns.map(campaign => <option key={campaign.id} value={campaign.id}>{adPlatforms[campaign.platform]} · {campaign.title}</option>)}
@@ -145,6 +162,5 @@ export function RequestCampaignForm({ request, campaigns, selected, contact }: {
         {Object.entries(contactTypes).map(([key,label]) => <option key={key} value={key}>{label}</option>)}
       </select>
     </Field>}
-    <Save pending={pending} state={state} label="Сохранить источник" />
-  </form>;
+  </AutoSaveForm>;
 }

@@ -1,15 +1,13 @@
 "use client";
 
-import { useActionState, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { useState } from "react";
 import { saveRequest, type ActionState } from "@/app/admin/actions";
 import { CURRENCIES, isFinishedRequest, isManualRequestContext, paymentStatuses, requestChannels, requestStages } from "@/lib/requests/funnel";
 import { processingStatus, requestStatuses, NOTES_MAX_LENGTH, type ProcessingStatus } from "@/lib/requests/statuses";
 import type { RequestRecord } from "@/lib/requests/repository";
-import { ActionMessage } from "@/components/admin/RequestEditor";
+import { AutoSaveForm } from "./AutoSaveForm";
 import { RequestEmailFields } from "./ManualRequestForm";
 import { requestDirection, requestDirections, unnamedRequest } from "@/lib/requests/directions";
-import { buttonClass } from "@/components/ui/Button";
 
 const initial: ActionState = { status: "idle" };
 const control =
@@ -40,7 +38,6 @@ export function RequestWorkForm({
   salesPayments?: boolean;
   salesAccess: boolean;
 }) {
-  const [state, action, pending] = useActionState(saveRequest, initial);
   const [status, setStatus] = useState(processingStatus(request.status));
   const [stage, setStage] = useState(request.stageBeforeNoAnswer ?? request.stage);
   const missed = status === "no_answer";
@@ -50,7 +47,8 @@ export function RequestWorkForm({
   const historical = !activeService || (!request.service && !["", "Не выбрано", "Не указано"].includes(request.serviceTitle));
 
   return (
-    <form action={action} className="@container space-y-4">
+    <AutoSaveForm save={data => saveRequest(initial, data)} revision={request.updatedAt.toISOString()}
+      className="@container space-y-4" statusClassName="border-t border-line bg-white pt-3 xl:sticky xl:bottom-0 xl:z-10 xl:pb-3">
       <input type="hidden" name="id" value={request.id} />
       <div className="grid items-start gap-4 lg:grid-cols-2 lg:gap-x-6">
         <div className="min-w-0 space-y-4">
@@ -238,13 +236,6 @@ export function RequestWorkForm({
 
         </div>
       </div>
-      <div className="space-y-2 border-t border-line bg-white pt-3 xl:sticky xl:bottom-0 xl:z-10 xl:pb-3">
-        <ActionMessage state={state} />
-        <button type="submit" disabled={pending} className={buttonClass("primary", "min-h-11 w-full px-5 sm:w-auto")}>
-          {pending ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : null}
-          {pending ? "Сохраняем…" : "Сохранить изменения"}
-        </button>
-      </div>
-    </form>
+    </AutoSaveForm>
   );
 }

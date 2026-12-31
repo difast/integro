@@ -42,7 +42,6 @@ test("недозвон ставит отдельный этап и виден в
     await status.selectOption("no_answer");
     await expect(stage).toHaveValue("no_answer");
     await expect(stage).toBeDisabled();
-    await work.getByRole("button", { name: "Сохранить изменения" }).click();
     await expect(page.getByText("Изменения сохранены.")).toBeVisible();
     const current = await db.query("SELECT stage,status,stage_before_no_answer,loss_reason_id FROM requests WHERE id=$1", [request.id]);
     expect(current.rows[0]).toMatchObject({ stage: "no_answer", status: "no_answer", stage_before_no_answer: "negotiation", loss_reason_id: null });
@@ -63,7 +62,6 @@ test("недозвон ставит отдельный этап и виден в
     await page.goto(path);
     await status.selectOption("in_progress");
     await expect(stage).toHaveValue("negotiation");
-    await work.getByRole("button", { name: "Сохранить изменения" }).click();
     await expect(page.getByText("Изменения сохранены.")).toBeVisible();
     await page.goto(`/admin/rassylki?q=${encodeURIComponent(email)}`);
     await expect(contact.getByText("Не дозвонились")).toHaveCount(0);

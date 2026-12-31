@@ -317,7 +317,7 @@ export async function CampaignWorkspace({ params, view }: {
               <details className="border-t border-line pt-2">
                 <summary className={sectionToggle}>Указать бюджет на месяц</summary>
                 <div className="mt-3 max-w-md">
-                  <BudgetForm key={`${month}:${metric.plan}`} campaign={campaign.id} month={month} amount={metric.plan} />
+                  <BudgetForm key={month} campaign={campaign.id} month={month} amount={metric.plan} />
                   {metric.plan !== null && <div className="mt-3">
                     <MarketingDeleteForm target={{ kind: "budget", id: campaign.id, month, amount: metric.plan }} label="Удалить бюджет"
                       confirmation={`Удалить план за ${periodLabel(month).toLowerCase()}? Оплаты сохранятся.`} />
@@ -326,7 +326,7 @@ export async function CampaignWorkspace({ params, view }: {
               </details>
               <details className="border-t border-line pt-2">
                 <summary className={sectionToggle}>Редактировать кампанию</summary>
-                <CampaignForm key={campaign.revision} id={campaign.id} campaign={campaign} today={today} />
+                <CampaignForm key={campaign.id} id={campaign.id} campaign={campaign} today={today} />
                 <div className="mt-4">
                   <MarketingDeleteForm target={{ kind: "campaign", id: campaign.id, revision: campaign.revision }}
                     label="Удалить кампанию" confirmation={`Удалить «${campaign.title}» вместе с бюджетами, оплатами и короткой ссылкой? Заявки сохранятся.`} />

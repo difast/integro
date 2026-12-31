@@ -348,12 +348,15 @@ export type RequestWorkChanges = {
 export class SalesWorkflowManagedError extends Error {}
 
 /** Сохраняет изменения и записывает в историю каждое изменённое поле (кроме заметок). */
-export async function updateRequestWork(id: string, changes: RequestWorkChanges): Promise<boolean> {
-  if (!isUuid(id)) return false;
+export async function updateRequestWork(id: string, changes: RequestWorkChanges, expectedRevision?: string): Promise<Date | null> {
+  if (!isUuid(id)) return null;
   return withTransaction(async (db) => {
     const { rows } = await db.query<Row>(`SELECT ${FULL_COLUMNS} FROM requests WHERE id = $1 FOR UPDATE`, [id]);
     const before = rows[0];
-    if (!before) return false;
+    if (!before) return null;
+    if (expectedRevision !== undefined && before.updated_at.toISOString() !== expectedRevision) {
+      throw new SalesWorkflowManagedError("Карточку изменили в другом окне. Сверьте изменения с актуальной версией.");
+    }
     const missed = changes.status === "no_answer";
     if (missed && isFinishedRequest(before.stage)) {
       throw new SalesWorkflowManagedError("Для завершённой сделки отметка «Не дозвонились» недоступна.");
@@ -399,7 +402,7 @@ export async function updateRequestWork(id: string, changes: RequestWorkChanges)
         paymentStatus = changes.dealAmount !== null && Number(before.paid_amount) >= Number(changes.dealAmount) ? "paid" : "partial";
       }
     }
-    await db.query(
+    const { rows: [updated] } = await db.query<{ updated_at: Date }>(
       `UPDATE requests SET status = $2, notes = $3, stage = $4,
          stage_changed_at = CASE WHEN stage <> $4 THEN now() ELSE stage_changed_at END,
          loss_reason_id = $5, loss_comment = $6, assignee = $7, channel = $8, source_note = $9,
@@ -407,7 +410,7 @@ export async function updateRequestWork(id: string, changes: RequestWorkChanges)
          direction_id = $16, service = $17, service_title = $18,
          name = $19, phone = $20, phone_digits = $21, email = $22, email_unavailable = $23, message = $24,
          stage_before_no_answer = $25, updated_at = now()
-       WHERE id = $1`,
+       WHERE id = $1 RETURNING updated_at`,
       [
         id,
         changes.status,
@@ -452,7 +455,7 @@ export async function updateRequestWork(id: string, changes: RequestWorkChanges)
       { field: "direction", oldValue: before.direction_id, newValue: directionId },
       { field: "service", oldValue: before.service_title, newValue: changes.serviceSelection?.title ?? before.service_title },
     ]);
-    return true;
+    return updated?.updated_at ?? null;
   });
 }
 
