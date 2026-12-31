@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Form from "next/form";
 import Link from "next/link";
-import { ArrowDownWideNarrow, ArrowUpNarrowWide, CheckCircle2, ChevronDown, ChevronRight, ClipboardList, Clock3, Download, Inbox, Plus, Search } from "lucide-react";
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, CheckCircle2, ChevronDown, ChevronRight, ClipboardList, Clock3, Download, Inbox, PhoneMissed, Plus, Search } from "lucide-react";
 import { channelLabel, stageLabel } from "@/lib/requests/funnel";
 import { requireAdminPage } from "@/lib/admin/auth";
 import { describeDbError } from "@/lib/db";
@@ -57,6 +57,7 @@ export default async function AdminRequestsPage({ searchParams }: Props) {
     { key: undefined, label: "Всего заявок", count: counts.total, icon: ClipboardList, tone: "bg-[#edf0ff] text-[#3e4eb2]" },
     { key: "new", label: requestProgress.new.label, count: countByProgress("new"), icon: Inbox, tone: "bg-[#e7f1ff] text-[#1f5594]" },
     { key: "work", label: requestProgress.work.label, count: countByProgress("work"), icon: Clock3, tone: "bg-[#fff2dc] text-[#835417]" },
+    { key: "no_answer", label: requestProgress.no_answer.label, count: countByProgress("no_answer"), icon: PhoneMissed, tone: "bg-yellow-100 text-yellow-900" },
     { key: "completed", label: requestProgress.completed.label, count: countByProgress("completed"), icon: CheckCircle2, tone: "bg-[#e7f5ed] text-[#286447]" },
   ] as const;
   const exportFiltered = `/api/admin/export${filtersToSearch({ ...filters, page: 1 })}`;
@@ -89,7 +90,7 @@ export default async function AdminRequestsPage({ searchParams }: Props) {
       </div>
 
       <p className="mt-6 text-sm font-medium text-muted">Сводка по этапам</p>
-      <nav aria-label="Сводка по этапам заявки" className="mt-2 grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
+      <nav aria-label="Сводка по этапам заявки" className="mt-2 grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-5">
         {overview.map(({ key, label, count, icon: Icon, tone }) => (
           <Link key={label} href={`/admin${filtersToSearch({ ...filters, page: 1, status: null, review: false, progress: key })}`}
             scroll={false} aria-current={filters.progress === key && !filters.status && !filters.review ? "page" : undefined}

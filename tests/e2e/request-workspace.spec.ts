@@ -54,7 +54,7 @@ test("пустая заявка, отметка об отсутствии поч
     });
 
     const status = page.getByRole("combobox", { name: "Статус обработки", exact: true });
-    await expect(status.locator("option")).toHaveText(["Открыта", "В процессе", "Закрыта"]);
+    await expect(status.locator("option")).toHaveText(["Открыта", "В процессе", "Не дозвонились", "Закрыта"]);
     await status.selectOption("done");
     await page.getByRole("combobox", { name: "Этап", exact: true }).selectOption("negotiation");
     await page.getByLabel("Суть обращения").fill("Проверить ремонт после приёмки");

@@ -3,6 +3,7 @@ import { isRequestStatus, processingStatus, statusLabel } from "@/lib/requests/s
 const styles: Record<string, string> = {
   new: "bg-[#e9eeff] text-[#394bae]",
   in_progress: "bg-[#e7f2ff] text-[#1e5693]",
+  no_answer: "bg-yellow-100 text-yellow-900 ring-1 ring-inset ring-yellow-300",
   done: "bg-[#e7f5ed] text-[#286447]",
 };
 

@@ -2,6 +2,7 @@
 export const requestStatuses = [
   { value: "new", label: "Открыта" },
   { value: "in_progress", label: "В процессе" },
+  { value: "no_answer", label: "Не дозвонились" },
   { value: "done", label: "Закрыта" },
 ] as const;
 

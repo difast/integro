@@ -2,7 +2,8 @@ import "server-only";
 import type { PoolClient } from "pg";
 import { query, withTransaction } from "@/lib/db";
 import { recordChanges } from "@/lib/requests/history";
-import type { RequestChannel, RequestStage } from "@/lib/requests/funnel";
+import { isFinishedRequest, type OpenRequestStage, type RequestChannel, type RequestStage } from "@/lib/requests/funnel";
+import type { RequestStatus } from "@/lib/requests/statuses";
 import { addWorkMinutes, calendarFollowup, workdayDeadline, type SalesCalendar } from "./calendar";
 import { accountNames, allowsSalesTransition, isClosedSale, legacyStage, missingStageFields, salesFromLegacy,
   type SalesAccount, type SalesDetails, type SalesStage, type TaskKind } from "./rules";
@@ -18,7 +19,7 @@ export type Deal = {
   relation: "duplicate" | "new_task" | null; won_at: Date | null;
 };
 type LockedRequest = {
-  id: string; stage: RequestStage; channel: RequestChannel; created_at: Date;
+  id: string; stage: RequestStage; stage_before_no_answer: OpenRequestStage | null; status: RequestStatus; channel: RequestChannel; created_at: Date;
   contract_date: string | null; deal_amount: string | null; assignee: string | null;
 };
 export type SalesTask = {
@@ -48,7 +49,7 @@ export async function getSalesDeal(id: string) {
 
 async function lockRequest(db: PoolClient, id: string) {
   const [request] = (await db.query<LockedRequest>(
-    "SELECT id, stage, channel, created_at, contract_date::text, deal_amount, assignee FROM requests WHERE id=$1 FOR UPDATE", [id],
+    "SELECT id, stage, stage_before_no_answer, status, channel, created_at, contract_date::text, deal_amount, assignee FROM requests WHERE id=$1 FOR UPDATE", [id],
   )).rows;
   if (!request) throw new SalesError("Заявка не найдена.");
   return request;
@@ -76,8 +77,19 @@ function firstDeadline(request: LockedRequest, calendar: SalesCalendar) {
   return addWorkMinutes(request.created_at, minutes, calendar);
 }
 
+async function advanceRequest(db: PoolClient, request: LockedRequest, stage: RequestStage, reason: number | null = null, comment: string | null = null) {
+  const status = request.status === "no_answer" ? "in_progress" : request.status;
+  await db.query(`UPDATE requests SET stage=$2, stage_changed_at=CASE WHEN stage<>$2 THEN now() ELSE stage_changed_at END,
+    loss_reason_id=$3, loss_comment=$4, status=$5, stage_before_no_answer=NULL, updated_at=now() WHERE id=$1`,
+  [request.id, stage, reason, comment, status]);
+  await recordChanges(db, request.id, [
+    { field: "stage", oldValue: request.stage, newValue: stage },
+    { field: "status", oldValue: request.status, newValue: status },
+  ]);
+}
+
 async function insertDeal(db: PoolClient, request: LockedRequest, actor: SalesAccount | "system", calendar: SalesCalendar | null) {
-  const stage = salesFromLegacy[request.stage];
+  const stage = salesFromLegacy[request.stage_before_no_answer ?? request.stage];
   const next = calendar && stage === "new" ? firstDeadline(request, calendar) : null;
   const [inserted] = (await db.query(`INSERT INTO sales_deals (request_id,stage,next_at,next_action)
     VALUES ($1,$2,$3,$4) ON CONFLICT (request_id) DO NOTHING RETURNING request_id`, [request.id, stage, next, next ? "Первый контакт" : ""])).rows;
@@ -102,7 +114,7 @@ export async function syncNewSalesDeals() {
   for (const { id } of pending) {
     await withTransaction(async db => {
       const [request] = (await db.query<LockedRequest>(
-        "SELECT id,stage,channel,created_at,contract_date::text,deal_amount,assignee FROM requests WHERE id=$1 FOR UPDATE", [id],
+        "SELECT id,stage,stage_before_no_answer,status,channel,created_at,contract_date::text,deal_amount,assignee FROM requests WHERE id=$1 FOR UPDATE", [id],
       )).rows;
       if (request?.stage === "request") await insertDeal(db, request, "system", calendar);
     });
@@ -190,10 +202,7 @@ export async function saveSalesDeal(id: string, actor: SalesAccount, input: Deal
         const [row] = (await db.query<{ id: number }>("SELECT id FROM loss_reasons WHERE title=$1", [title])).rows;
         reason = row?.id ?? null;
       }
-      await db.query(`UPDATE requests SET stage=$2, stage_changed_at=CASE WHEN stage<>$2 THEN now() ELSE stage_changed_at END,
-        loss_reason_id=$3, loss_comment=$4, updated_at=now() WHERE id=$1`,
-      [id, legacyStage[input.stage], reason, reason ? input.lossComment : null]);
-      await recordChanges(db, id, [{ field: "stage", oldValue: request.stage, newValue: legacyStage[input.stage] }]);
+      await advanceRequest(db, request, legacyStage[input.stage], reason, reason ? input.lossComment : null);
       await logSalesEvent(db, id, actor, "stage", `${deal.stage} → ${input.stage}${reason ? ": " + input.lossReason + " · " + input.lossComment : ""}`);
     }
     if (input.responsible !== deal.responsible) {
@@ -271,7 +280,7 @@ export async function scheduleQuote(id: string, actor: SalesAccount, complex: bo
 
 export async function registerContact(id: string, actor: SalesAccount, outcome: "reached" | "no_answer", note: string) {
   await withTransaction(async db => {
-    const { deal } = await lockDeal(db, id);
+    const { request, deal } = await lockDeal(db, id);
     if (isClosedSale(deal.stage) || deal.no_contact || deal.relation === "duplicate" && deal.related_request) throw new SalesError("Сделка не принимает новые касания.");
     const { count } = (await db.query<{ count: number }>(`SELECT count(*)::int AS count FROM sales_events
       WHERE request_id=$1 AND kind IN ('reached','no_answer') AND id > coalesce(
@@ -279,6 +288,16 @@ export async function registerContact(id: string, actor: SalesAccount, outcome: 
     await db.query("UPDATE sales_deals SET first_contact_at=coalesce(first_contact_at,now()),revision=revision+1 WHERE request_id=$1", [id]);
     await db.query("UPDATE sales_tasks SET completed_at=now() WHERE request_id=$1 AND kind='first' AND completed_at IS NULL AND cancelled_at IS NULL", [id]);
     await logSalesEvent(db, id, actor, outcome, note);
+    if (outcome === "no_answer" && request.stage !== "no_answer" && !isFinishedRequest(request.stage)) {
+      await db.query(`UPDATE requests SET status='no_answer',stage='no_answer',stage_before_no_answer=stage,
+        stage_changed_at=now(),updated_at=now() WHERE id=$1`, [id]);
+      await recordChanges(db, id, [
+        { field: "status", oldValue: request.status, newValue: "no_answer" },
+        { field: "stage", oldValue: request.stage, newValue: "no_answer" },
+      ]);
+    } else if (outcome === "reached" && request.stage === "no_answer") {
+      await advanceRequest(db, request, request.stage_before_no_answer ?? legacyStage[deal.stage]);
+    }
     const calendar = await getSalesCalendar(db);
     if (outcome === "reached") {
       await db.query("UPDATE sales_tasks SET cancelled_at=now() WHERE request_id=$1 AND kind='callback' AND completed_at IS NULL AND cancelled_at IS NULL", [id]);
@@ -359,9 +378,7 @@ export async function markProposalSent(id: string, actor: SalesAccount, version:
     }
     await db.query(`UPDATE sales_deals SET stage='proposal_sent', next_at=$2, next_action='Связаться после КП',
        revision=revision+1 WHERE request_id=$1`, [id, next]);
-    await db.query(`UPDATE requests SET stage='negotiation',stage_changed_at=CASE WHEN stage<>'negotiation' THEN now() ELSE stage_changed_at END,
-      updated_at=now() WHERE id=$1`, [id]);
-    await recordChanges(db, id, [{ field: "stage", oldValue: request.stage, newValue: "negotiation" }]);
+    await advanceRequest(db, request, "negotiation");
     await logSalesEvent(db, id, actor, "sent", `Зафиксирована отправка КП № ${version} · ${channel}.`);
   });
 }

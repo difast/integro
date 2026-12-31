@@ -5,7 +5,7 @@ import { query, withTransaction } from "@/lib/db";
 import { recordMailingOptIn } from "@/lib/mailing/repository";
 import { recordChanges } from "./history";
 import type { Attribution } from "./attribution";
-import { isManualRequestContext, type PaymentStatus, type RequestChannel, type RequestStage } from "./funnel";
+import { isFinishedRequest, isManualRequestContext, type OpenRequestStage, type PaymentStatus, type RequestChannel, type RequestStage } from "./funnel";
 import { buildWhere, PAGE_SIZE, searchDigits, type RequestFilters } from "./filters";
 import { hasContactOnlyDescription, type ReviewReason } from "./screening";
 import type { RequestStatus } from "./statuses";
@@ -31,6 +31,7 @@ export type RequestRecord = {
   sourceNote: string | null;
   attribution: Attribution | null;
   stage: RequestStage;
+  stageBeforeNoAnswer: OpenRequestStage | null;
   stageChangedAt: Date | null;
   lossReasonId: number | null;
   lossComment: string | null;
@@ -70,6 +71,7 @@ type Row = {
   source_note: string | null;
   attribution: Attribution | null;
   stage: RequestStage;
+  stage_before_no_answer: OpenRequestStage | null;
   stage_changed_at: Date | null;
   loss_reason_id: number | null;
   loss_comment: string | null;
@@ -86,7 +88,7 @@ type Row = {
 };
 
 const FULL_COLUMNS = `id, created_at, updated_at, name, phone, email, email_unavailable, service, service_title, message, status, notes, source_page, context, consent_revision, channel, chat_client_id,
-  source_note, attribution, stage, stage_changed_at, loss_reason_id, loss_comment, assignee, deal_amount, currency,
+  source_note, attribution, stage, stage_before_no_answer, stage_changed_at, loss_reason_id, loss_comment, assignee, deal_amount, currency,
   to_char(contract_date, 'YYYY-MM-DD') AS contract_date, payment_status, paid_amount, to_char(paid_at, 'YYYY-MM-DD') AS paid_at, direction_id, review_reasons, review_completed_at`;
 
 function toRecord(row: Row): RequestRecord {
@@ -113,6 +115,7 @@ function toRecord(row: Row): RequestRecord {
       ? { ...row.attribution, landing: currentServiceUrl(row.attribution.landing) }
       : row.attribution,
     stage: row.stage,
+    stageBeforeNoAnswer: row.stage_before_no_answer,
     stageChangedAt: row.stage_changed_at,
     lossReasonId: row.loss_reason_id,
     lossComment: row.loss_comment,
@@ -292,8 +295,14 @@ export async function getRequest(id: string): Promise<RequestRecord | null> {
 
 export async function updateRequest(id: string, changes: { status: RequestStatus; notes: string }): Promise<boolean> {
   const rows = await query<{ id: string }>(
-    "UPDATE requests SET status = $2, notes = $3, updated_at = now() WHERE id = $1 RETURNING id",
-    [id, changes.status, changes.notes],
+    `WITH change AS (
+       SELECT id,CASE WHEN $2='no_answer' THEN 'no_answer' ELSE coalesce(stage_before_no_answer,stage) END AS next_stage
+       FROM requests WHERE id=$1 AND ($2<>'no_answer' OR stage NOT IN ('won','lost')) FOR UPDATE
+     )
+     UPDATE requests r SET status=$2, notes=$3, stage=change.next_stage,
+       stage_before_no_answer=CASE WHEN $2='no_answer' THEN coalesce(r.stage_before_no_answer,r.stage) ELSE NULL END,
+       stage_changed_at=CASE WHEN r.stage<>change.next_stage THEN now() ELSE r.stage_changed_at END, updated_at=now()
+     FROM change WHERE r.id=change.id RETURNING r.id`, [id, changes.status, changes.notes],
   );
   return rows.length > 0;
 }
@@ -345,6 +354,15 @@ export async function updateRequestWork(id: string, changes: RequestWorkChanges)
     const { rows } = await db.query<Row>(`SELECT ${FULL_COLUMNS} FROM requests WHERE id = $1 FOR UPDATE`, [id]);
     const before = rows[0];
     if (!before) return false;
+    const missed = changes.status === "no_answer";
+    if (missed && isFinishedRequest(before.stage)) {
+      throw new SalesWorkflowManagedError("Для завершённой сделки отметка «Не дозвонились» недоступна.");
+    }
+    const previousStage = before.stage_before_no_answer;
+    const baseStage = previousStage ?? before.stage;
+    const chosenStage = changes.stage === "no_answer" ? baseStage : changes.stage;
+    const stage = missed ? "no_answer" : chosenStage;
+    const stageBeforeNoAnswer = missed ? baseStage : null;
     const serviceChanged = Boolean(changes.serviceSelection && changes.serviceSelection.slug !== before.service);
     const service = changes.serviceSelection?.slug ?? before.service;
     let directionId = changes.directionId === undefined ? before.direction_id : changes.directionId;
@@ -362,8 +380,11 @@ export async function updateRequestWork(id: string, changes: RequestWorkChanges)
     let paymentStatus = changes.paymentStatus;
     const managed = await db.query("SELECT responsible FROM sales_deals WHERE request_id=$1", [id]);
     if (managed.rowCount) {
-      if (changes.stage !== before.stage || (changes.stage === "lost" &&
-          (changes.lossReasonId !== before.loss_reason_id || changes.lossComment !== before.loss_comment))) {
+      const restoringStage = before.stage === "no_answer" && chosenStage === baseStage;
+      const changingStage = stage !== before.stage;
+      const changingLoss = stage === "lost" &&
+        (changes.lossReasonId !== before.loss_reason_id || changes.lossComment !== before.loss_comment);
+      if (!missed && !restoringStage && (changingStage || changingLoss)) {
         throw new SalesWorkflowManagedError("Измените этап и причину отказа в отделе продаж.");
       }
       if (managed.rows[0]?.responsible && changes.assignee !== before.assignee) {
@@ -384,15 +405,16 @@ export async function updateRequestWork(id: string, changes: RequestWorkChanges)
          loss_reason_id = $5, loss_comment = $6, assignee = $7, channel = $8, source_note = $9,
          deal_amount = $10, currency = $11, contract_date = $12, payment_status = $13, paid_amount = $14, paid_at = $15,
          direction_id = $16, service = $17, service_title = $18,
-         name = $19, phone = $20, phone_digits = $21, email = $22, email_unavailable = $23, message = $24, updated_at = now()
+         name = $19, phone = $20, phone_digits = $21, email = $22, email_unavailable = $23, message = $24,
+         stage_before_no_answer = $25, updated_at = now()
        WHERE id = $1`,
       [
         id,
         changes.status,
         changes.notes,
-        changes.stage,
-        changes.stage === "lost" ? changes.lossReasonId : null,
-        changes.stage === "lost" ? changes.lossComment : null,
+        stage,
+        stage === "lost" ? changes.lossReasonId : null,
+        stage === "lost" ? changes.lossComment : null,
         changes.assignee,
         changes.channel,
         changes.sourceNote,
@@ -411,12 +433,13 @@ export async function updateRequestWork(id: string, changes: RequestWorkChanges)
         contact.email,
         contact.emailUnavailable || null,
         message,
+        stageBeforeNoAnswer,
       ],
     );
     await recordChanges(db, id, [
       { field: "status", oldValue: before.status, newValue: changes.status },
-      { field: "stage", oldValue: before.stage, newValue: changes.stage },
-      { field: "loss_reason", oldValue: before.loss_reason_id?.toString() ?? null, newValue: changes.stage === "lost" ? (changes.lossReasonId?.toString() ?? null) : null },
+      { field: "stage", oldValue: before.stage, newValue: stage },
+      { field: "loss_reason", oldValue: before.loss_reason_id?.toString() ?? null, newValue: stage === "lost" ? (changes.lossReasonId?.toString() ?? null) : null },
       { field: "assignee", oldValue: before.assignee, newValue: changes.assignee },
       { field: "channel", oldValue: before.channel, newValue: changes.channel },
       { field: "source_note", oldValue: before.source_note, newValue: changes.sourceNote },

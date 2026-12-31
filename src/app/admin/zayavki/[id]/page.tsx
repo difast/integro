@@ -116,36 +116,42 @@ export default async function AdminRequestPage({ params, searchParams }: Props) 
         Все заявки
       </Link>
 
-      <header className="crm-panel mt-4 p-4 sm:p-6">
-        <p className="text-sm text-muted">Заявка № {requestNumberOf(request.id)}</p>
-        <h1 className="crm-page-title mt-1 wrap-anywhere">{request.name}</h1>
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <StatusBadge status={request.status} />
-          <span className="rounded-full border border-line px-2.5 py-1 text-xs font-medium text-muted">{stageLabel(request.stage)}</span>
-          {owner && <Link href={salesPath + "/" + request.id} className="text-link text-sm">Отдел продаж</Link>}
-        </div>
-        {request.phone || request.email || request.emailUnavailable || request.chatClientId ? (
-          <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-line pt-3 text-sm">
-            {request.phone ? (
-              <a href={`tel:${request.phone.replace(/[^\d+]/g, "")}`} className="inline-flex min-h-8 items-center gap-2 text-link">
-                <Phone aria-hidden="true" className="h-4 w-4 shrink-0" />
-                {request.phone}
-              </a>
-            ) : null}
-            {request.email ? (
-              <a href={`mailto:${request.email}`} className="inline-flex min-h-8 min-w-0 items-center gap-2 text-link">
-                <Mail aria-hidden="true" className="h-4 w-4 shrink-0" />
-                <span className="min-w-0 wrap-anywhere">{request.email}</span>
-              </a>
-            ) : request.emailUnavailable ? <span className="text-muted">У клиента нет почты</span> : null}
-            {request.chatClientId ? (
-              <Link href={`/admin/obrashcheniya/${request.chatClientId}`} className="inline-flex min-h-8 items-center gap-2 text-link">
-                <MessageSquare aria-hidden="true" className="h-4 w-4 shrink-0" />
-                Открыть диалог
-              </Link>
-            ) : null}
+      <header className="crm-panel mt-4 grid items-start gap-4 p-4 sm:p-6 lg:grid-cols-2 lg:gap-6">
+        <div className="min-w-0">
+          <p className="text-sm text-muted">Заявка № {requestNumberOf(request.id)}</p>
+          <h1 className="crm-page-title mt-1 wrap-anywhere">{request.name}</h1>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <StatusBadge status={request.status} />
+            <span className="rounded-full border border-line px-2.5 py-1 text-xs font-medium text-muted">{stageLabel(request.stage)}</span>
+            {owner && <Link href={salesPath + "/" + request.id} className="text-link text-sm">Отдел продаж</Link>}
           </div>
-        ) : null}
+          {request.phone || request.email || request.emailUnavailable || request.chatClientId ? (
+            <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-line pt-3 text-sm">
+              {request.phone ? (
+                <a href={`tel:${request.phone.replace(/[^\d+]/g, "")}`} className="inline-flex min-h-8 items-center gap-2 text-link">
+                  <Phone aria-hidden="true" className="h-4 w-4 shrink-0" />
+                  {request.phone}
+                </a>
+              ) : null}
+              {request.email ? (
+                <a href={`mailto:${request.email}`} className="inline-flex min-h-8 min-w-0 items-center gap-2 text-link">
+                  <Mail aria-hidden="true" className="h-4 w-4 shrink-0" />
+                  <span className="min-w-0 wrap-anywhere">{request.email}</span>
+                </a>
+              ) : request.emailUnavailable ? <span className="text-muted">У клиента нет почты</span> : null}
+              {request.chatClientId ? (
+                <Link href={`/admin/obrashcheniya/${request.chatClientId}`} className="inline-flex min-h-8 items-center gap-2 text-link">
+                  <MessageSquare aria-hidden="true" className="h-4 w-4 shrink-0" />
+                  Открыть диалог
+                </Link>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+        <section aria-labelledby="request-message" className="min-w-0 border-t border-line pt-3 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6">
+          <h2 id="request-message" className="crm-panel-heading">Текст обращения</h2>
+          <p className="mt-2 max-h-40 overflow-y-auto whitespace-pre-wrap wrap-anywhere text-ink">{request.message || "Описание не указано."}</p>
+        </section>
       </header>
       {request.reviewReasons.length > 0 && <section className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-950" aria-labelledby="review-title">
         <h2 id="review-title" className="font-semibold">{request.reviewCompletedAt ? "Заявка проверена" : "Заявка на проверке"}</h2>
@@ -160,12 +166,19 @@ export default async function AdminRequestPage({ params, searchParams }: Props) 
         </p>
       ) : null}
 
-      <div className="mt-5 grid items-start gap-4 xl:grid-cols-12">
-        <div className="min-w-0 space-y-4 xl:col-span-6">
-          <section aria-labelledby="request-message" className="crm-panel p-4 sm:p-6">
-            <h2 id="request-message" className="crm-panel-heading">Текст обращения</h2>
-            <p className="mt-3 whitespace-pre-wrap wrap-anywhere text-ink">{request.message || "Описание не указано."}</p>
-          </section>
+      <section aria-labelledby="request-work" className="crm-panel mt-5 p-4 sm:p-6">
+        <h2 id="request-work" className="crm-panel-heading">
+          Работа с заявкой
+        </h2>
+        <div className="mt-4">
+          <RequestWorkForm request={request} lossReasons={reasons.filter((r) => r.active || r.id === request.lossReasonId)}
+            assignees={assignees} salesManaged={Boolean(salesDeal)} salesAssigned={Boolean(salesDeal?.responsible)}
+            salesPayments={salesPayments.length > 0} salesAccess={owner} />
+        </div>
+      </section>
+
+      <div className="mt-5 grid items-start gap-4 lg:grid-cols-2">
+        <div className="min-w-0 space-y-4">
           {hasVisit ? (
             <RequestVisit attribution={request.attribution} sourcePage={request.sourcePage} />
           ) : null}
@@ -182,17 +195,7 @@ export default async function AdminRequestPage({ params, searchParams }: Props) 
           </section>
         </div>
 
-        <div className="min-w-0 space-y-4 xl:col-span-6">
-          <section aria-labelledby="request-work" className="crm-panel p-4 sm:p-6">
-            <h2 id="request-work" className="crm-panel-heading">
-              Работа с заявкой
-            </h2>
-            <div className="mt-4">
-              <RequestWorkForm request={request} lossReasons={reasons.filter((r) => r.active || r.id === request.lossReasonId)}
-                assignees={assignees} salesManaged={Boolean(salesDeal)} salesAssigned={Boolean(salesDeal?.responsible)}
-                salesPayments={salesPayments.length > 0} salesAccess={owner} />
-            </div>
-          </section>
+        <div className="min-w-0 space-y-4">
           {advertising && (advertising[0].length > 0 || advertising[1]?.selected === "exclude") && (
             <section aria-labelledby="request-ad-source" className="crm-panel p-4 sm:p-6">
               <h2 id="request-ad-source" className="crm-panel-heading">Рекламная кампания</h2>
@@ -206,10 +209,8 @@ export default async function AdminRequestPage({ params, searchParams }: Props) 
                 selected={advertising[1]?.selected ?? "auto"} contact={advertising[1]?.contact_type ?? null} />
             </section>
           )}
-          <section aria-labelledby="request-history" className="crm-panel p-4 sm:p-6">
-            <h2 id="request-history" className="crm-panel-heading">
-              История изменений
-            </h2>
+          <details className="crm-panel p-4 sm:p-6">
+            <summary className="crm-panel-heading cursor-pointer">История изменений</summary>
             {history.length === 0 ? (
               <p className="mt-3 text-[0.9375rem] text-muted">Изменений пока нет.</p>
             ) : (
@@ -226,7 +227,7 @@ export default async function AdminRequestPage({ params, searchParams }: Props) 
                 ))}
               </ol>
             )}
-          </section>
+          </details>
           <section aria-labelledby="request-delete" className="crm-panel p-4 sm:p-6">
             <h2 id="request-delete" className="crm-panel-heading">
               Удаление

@@ -68,7 +68,12 @@ suite("Регламент отдела продаж", () => {
     await sales.openSalesDeal(id,"manager");
     await expect(update(id,"contact")).rejects.toThrow(/попытка/);
     await sales.registerContact(id,"manager","no_answer","Клиент не ответил.");
+    expect(await requests.getRequest(id)).toMatchObject({ stage: "no_answer", status: "no_answer", stageBeforeNoAnswer: "request", lossReasonId: null });
     await update(id,"contact");
+    expect(await requests.getRequest(id)).toMatchObject({ stage: "request", status: "in_progress", stageBeforeNoAnswer: null });
+    await sales.registerContact(id,"manager","no_answer","Не ответил на повторный звонок.");
+    await sales.registerContact(id,"manager","reached","Ответил.");
+    expect(await requests.getRequest(id)).toMatchObject({ stage: "request", status: "in_progress", stageBeforeNoAnswer: null });
     await expect(update(id,"qualification")).rejects.toThrow(/потребность/);
     await update(id,"qualification",{detail:{needed:"Определить дефекты",region:"Москва",goal:"Для претензии",timing:"В течение месяца"}});
     await expect(update(id,"documents")).rejects.toThrow(/материалов/);

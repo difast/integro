@@ -23,7 +23,7 @@ export const legacyStage: Record<SalesStage, RequestStage> = {
   contract: "priced", payment: "priced", won: "won", lost: "lost", deferred: "request",
 };
 export const salesFromLegacy: Record<RequestStage, SalesStage> = {
-  request: "new", negotiation: "negotiation", priced: "contract", won: "won", lost: "lost",
+  request: "new", no_answer: "new", negotiation: "negotiation", priced: "contract", won: "won", lost: "lost",
 };
 
 export const salesFields = {

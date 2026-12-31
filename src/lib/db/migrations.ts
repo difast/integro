@@ -840,4 +840,19 @@ export const migrations: Migration[] = [
       ALTER TABLE requests ADD COLUMN email_unavailable boolean;
     `,
   },
+  {
+    id: "028_request_no_answer",
+    sql: `
+      ALTER TABLE requests DROP CONSTRAINT requests_status_check, DROP CONSTRAINT requests_stage_check;
+      ALTER TABLE requests ADD COLUMN stage_before_no_answer text;
+      ALTER TABLE requests ADD CONSTRAINT requests_status_check
+        CHECK (status IN ('new','in_progress','waiting_client','done','rejected','no_answer')),
+        ADD CONSTRAINT requests_stage_check CHECK (stage IN ('request','negotiation','priced','won','lost','no_answer')),
+        ADD CONSTRAINT requests_no_answer_check CHECK (
+          (status='no_answer') = (stage='no_answer') AND
+          (stage='no_answer') = (stage_before_no_answer IS NOT NULL) AND
+          (stage_before_no_answer IS NULL OR stage_before_no_answer IN ('request','negotiation','priced'))
+        );
+    `,
+  },
 ];

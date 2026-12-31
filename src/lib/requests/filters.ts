@@ -16,6 +16,7 @@ export type RequestFilters = {
 export const requestProgress = {
   new: { label: "Новые", stages: ["request"] },
   work: { label: "В работе", stages: ["negotiation", "priced"] },
+  no_answer: { label: "Не дозвонились", stages: ["no_answer"] },
   completed: { label: "Завершены", stages: ["won", "lost"] },
 } satisfies Record<string, { label: string; stages: RequestStage[] }>;
 export type RequestProgress = keyof typeof requestProgress;

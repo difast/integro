@@ -11,10 +11,14 @@ export const requestStages = [
   { value: "request", label: "Заявка", order: 3 },
   { value: "negotiation", label: "Переговоры, согласование условий", order: 4 },
   { value: "priced", label: "Стоимость согласована / счёт выставлен", order: 5 },
+  { value: "no_answer", label: "Не дозвонились", order: 5 },
   { value: "won", label: "Сделка выиграна", order: 6 },
   { value: "lost", label: "Сделка проиграна", order: 7 },
 ] as const;
 export type RequestStage = (typeof requestStages)[number]["value"];
+
+export type OpenRequestStage = Exclude<RequestStage, "won" | "lost" | "no_answer">;
+export const isFinishedRequest = (stage: RequestStage): stage is "won" | "lost" => stage === "won" || stage === "lost";
 
 export function isRequestStage(value: unknown): value is RequestStage {
   return requestStages.some((s) => s.value === value);

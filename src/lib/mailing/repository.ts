@@ -29,26 +29,29 @@ export const contactsPageSize = 40;
 
 export async function listMailingContacts(search: string, offset: number) {
   const params = [search.toLowerCase(), searchDigits(search), contactsPageSize, offset, callbackLabel, unnamedRequest];
-  const rows = await query<{ id: string; name: string; email: string; phone: string; total: number }>(`
+  const rows = await query<{ id: string; name: string; email: string; phone: string; email_unavailable: boolean | null; no_answer: boolean; total: number }>(`
     WITH keyed AS (
       SELECT id,CASE WHEN name=$6 OR (name=$5 AND strpos(coalesce(context,''),$5)=1) THEN '' ELSE name END AS name,
-        email,phone,phone_digits,created_at, CASE
+        email,phone,phone_digits,email_unavailable,status,updated_at,created_at, CASE
         WHEN trim(email)<>'' THEN 'email:' || lower(trim(email))
         WHEN phone_digits<>'' THEN 'phone:' || phone_digits ELSE 'id:' || id::text END AS contact_key
       FROM requests
       WHERE (trim(name)<>'' AND name<>$6) OR trim(email)<>'' OR trim(phone)<>''
     ), latest AS (
-      SELECT DISTINCT ON (contact_key) id,email,phone,phone_digits,created_at,
-        first_value(name) OVER (PARTITION BY contact_key ORDER BY (name=''),created_at DESC,id) AS name
-      FROM keyed ORDER BY contact_key,created_at DESC,id
+      SELECT DISTINCT ON (contact_key) id,email,phone,phone_digits,email_unavailable,updated_at,
+        status='no_answer' AS no_answer,
+        first_value(name) OVER (PARTITION BY contact_key ORDER BY (name=''),updated_at DESC,created_at DESC,id) AS name
+      FROM keyed ORDER BY contact_key,updated_at DESC,created_at DESC,id
     )
-    SELECT id,name,email,phone,count(*) OVER ()::int AS total FROM latest
+    SELECT id,name,email,phone,email_unavailable,no_answer,count(*) OVER ()::int AS total FROM latest
     WHERE $1='' OR strpos(lower(name),$1)>0 OR strpos(lower(email),$1)>0
       OR ($2<>'' AND strpos(phone_digits,$2)>0)
-    ORDER BY created_at DESC,id LIMIT $3 OFFSET $4
+    ORDER BY updated_at DESC,id LIMIT $3 OFFSET $4
   `, params);
   return {
-    contacts: rows.map(({ id, name, email, phone }) => ({ id, name, email, phone })),
+    contacts: rows.map(({ id, name, email, phone, email_unavailable, no_answer }) => ({
+      id, name, email, phone, emailUnavailable: Boolean(email_unavailable), noAnswer: no_answer,
+    })),
     total: rows[0]?.total ?? 0,
   };
 }

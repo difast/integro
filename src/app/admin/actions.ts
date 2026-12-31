@@ -168,10 +168,10 @@ export async function saveRequest(_prev: ActionState, formData: FormData): Promi
   } : undefined;
   const lossRaw = formData.get("lossReasonId");
   const lossReasonId = typeof lossRaw === "string" && /^\d{1,9}$/.test(lossRaw) ? Number(lossRaw) : null;
-  if (stage === "lost" && lossReasonId === null) return { status: "error", message: "Для проигранной сделки выберите причину потери." };
+  if (status !== "no_answer" && stage === "lost" && lossReasonId === null) return { status: "error", message: "Для проигранной сделки выберите причину потери." };
 
   try {
-    if (lossReasonId !== null && !(await listLossReasons(true)).some((r) => r.id === lossReasonId)) {
+    if (status !== "no_answer" && lossReasonId !== null && !(await listLossReasons(true)).some((r) => r.id === lossReasonId)) {
       return { status: "error", message: "Причина потери не найдена." };
     }
     const updated = await updateRequestWork(id, {
@@ -202,6 +202,7 @@ export async function saveRequest(_prev: ActionState, formData: FormData): Promi
   revalidatePath(`/admin/zayavki/${id}`);
   revalidatePath("/admin");
   revalidatePath("/admin/marketing");
+  revalidatePath("/admin/rassylki");
   return { status: "success", message: "Изменения сохранены." };
 }
 
@@ -268,6 +269,7 @@ export async function createManualRequest(_prev: ActionState, formData: FormData
   }
   revalidatePath("/admin");
   if (campaign) revalidatePath("/admin/marketing");
+  revalidatePath("/admin/rassylki");
   redirect(`/admin/zayavki/${id}?created=1`);
 }
 
@@ -308,6 +310,7 @@ export async function removeRequest(_prev: ActionState, formData: FormData): Pro
     return { status: "error", message: GENERIC_ERROR };
   }
   revalidatePath("/admin/marketing");
+  revalidatePath("/admin/rassylki");
   redirect("/admin?deleted=1");
 }
 

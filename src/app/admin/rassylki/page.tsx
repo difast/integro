@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ContactRound, Mail, Search } from "lucide-react";
+import { StatusBadge } from "@/components/admin/StatusBadge";
 import { buttonClass } from "@/components/ui/Button";
 import { requireAdminPage } from "@/lib/admin/auth";
 import { isMailConfigured } from "@/lib/mail";
@@ -60,9 +61,12 @@ async function ContactsPage({ params }: { params: Awaited<Props["searchParams"]>
         <th scope="col" className="w-[30%] py-2">Телефон</th>
       </tr></thead>
       <tbody className="divide-y divide-line">
-        {data.contacts.map(({ id, name, email, phone }) => <tr key={id}>
-          <td className="break-words py-3 pr-2">{name || "—"}</td>
-          <td className="break-all py-3 pr-2">{email ? <a className="text-link" href={`mailto:${email}`}>{email}</a> : "—"}</td>
+        {data.contacts.map(({ id, name, email, phone, emailUnavailable, noAnswer }) => <tr key={id}>
+          <td className="break-words py-3 pr-2">
+            <Link className="text-link" href={`/admin/zayavki/${id}`}>{name || "Открыть заявку"}</Link>
+            {noAnswer && <span className="mt-1 block"><StatusBadge status="no_answer" /></span>}
+          </td>
+          <td className="break-all py-3 pr-2">{email ? <a className="text-link" href={`mailto:${email}`}>{email}</a> : emailUnavailable ? "Нет почты" : "—"}</td>
           <td className="break-words py-3">{phone ? <a className="text-link" href={phoneHref(phone)}>{phone}</a> : "—"}</td>
         </tr>)}
       </tbody>
