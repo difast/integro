@@ -1,7 +1,7 @@
 import "server-only";
 import { query } from "@/lib/db";
 import { computeMetrics, computeTotals, emptyPlanInput } from "@/lib/sales-plan/calc";
-import { getPlans, listDirections } from "@/lib/sales-plan/repository";
+import { getMonthlyRevenuePlan, getPlans, listDirections } from "@/lib/sales-plan/repository";
 import { receiptEntries } from "@/lib/sales-plan/receipts";
 import { expenseEntries } from "@/lib/sales-plan/expenses";
 import { ratio } from "./filters";
@@ -99,7 +99,7 @@ export async function weeklyReport(range: WeekRange, cutoff?: Date) {
 
 export async function weeklyPlan(to: string) {
   const period = to.slice(0, 7);
-  const [plans, directions, payments] = await Promise.all([
+  const [plans, directions, payments, monthlyPlan] = await Promise.all([
     getPlans(period), listDirections(),
     query<{ amount: string }>(
       `SELECT coalesce(sum(receipts.amount), 0) AS amount
@@ -107,8 +107,9 @@ export async function weeklyPlan(to: string) {
         WHERE ${date("receipts.paid_on")} AND receipts.currency = 'RUB' AND r.direction_id IS NOT NULL`,
       [`${period}-01`, to],
     ),
+    getMonthlyRevenuePlan(period),
   ]);
-  const plan = computeTotals(directions.map(({ id }) => computeMetrics(plans[id]?.input ?? emptyPlanInput(), null))).revenue.plan;
+  const plan = monthlyPlan?.amount ?? computeTotals(directions.map(({ id }) => computeMetrics(plans[id]?.input ?? emptyPlanInput(), null))).revenue.plan;
   return { period, plan, progress: plan === null ? null : ratio(Number(payments[0]?.amount ?? 0), plan).value };
 }
 

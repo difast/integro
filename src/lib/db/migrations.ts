@@ -872,4 +872,14 @@ export const migrations: Migration[] = [
     id: "029_retire_appraisal_direction",
     sql: retireAppraisalDataSql,
   },
+  {
+    id: "030_monthly_revenue_plan",
+    sql: `
+      CREATE TABLE monthly_revenue_plans (
+        period date PRIMARY KEY CHECK (extract(day FROM period) = 1),
+        amount numeric(14, 2) CHECK (amount >= 0),
+        version integer NOT NULL DEFAULT 1 CHECK (version > 0)
+      );
+    `,
+  },
 ];

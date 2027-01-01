@@ -108,6 +108,10 @@ function row(plan: number | null, fact: number | null): MetricRow {
   return { plan, fact, deviation: diff(fact, plan), completion: completion === null ? null : completion * 100 };
 }
 
+export function revenueWithMonthlyPlan(revenue: MetricRow, monthlyPlan: number | null): MetricRow {
+  return monthlyPlan === null ? revenue : row(monthlyPlan, revenue.fact);
+}
+
 /** Фактическое значение: автоматическое (из CRM) или введённое вручную. */
 export function effectiveFact(input: PlanInput, auto: AutoFacts | null, metric: FactMetric): number | null {
   const source = input[`${metric}Source`];

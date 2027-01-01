@@ -44,6 +44,7 @@ export const BACKUP_TABLES = [
   "system_events",
   "backup_runs",
   "sales_plans",
+  "monthly_revenue_plans",
   "finance_expenses",
   "tax_obligations",
   "tax_documents",

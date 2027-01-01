@@ -60,7 +60,7 @@ suite("план продаж и база", () => {
   });
 
   beforeEach(async () => {
-    await db.query("TRUNCATE sales_plans, request_history, requests, chat_clients RESTART IDENTITY CASCADE");
+    await db.query("TRUNCATE sales_plans, monthly_revenue_plans, request_history, requests, chat_clients RESTART IDENTITY CASCADE");
     await db.query(`UPDATE sales_directions SET title = CASE id WHEN 'sud_zaklyuchenie' THEN 'Экспертные исследования' WHEN 'sud_ekspertiza' THEN 'Судебная экспертиза' ELSE title END`);
   });
 
@@ -115,6 +115,18 @@ suite("план продаж и база", () => {
     // Ноль сохраняется как ноль, пустое — как «не заполнено».
     await repo.savePlans("2026-12", [{ directionId: "sud_zaklyuchenie", version: null, values: values({ salesFact: 0, salesSource: "manual" }) }]);
     expect((await repo.getPlans("2026-12")).sud_zaklyuchenie!.input).toMatchObject({ salesFact: "0", revenueFact: null });
+  });
+
+  it("хранит общий план отдельно и защищает сохранение от устаревшей версии", async () => {
+    expect(await repo.saveMonthlyRevenuePlan("2026-10", 150000.5, 0)).toBe(1);
+    expect(await repo.saveMonthlyRevenuePlan("2026-10", 180000, 0)).toBeNull();
+    expect(await repo.saveMonthlyRevenuePlan("2026-10", 0, 1)).toBe(2);
+    expect(await repo.getMonthlyRevenuePlan("2026-10")).toEqual({ amount: 0, version: 2 });
+    expect((await repo.getHistory("2026-11", 2)).map(month => month.monthlyPlan))
+      .toEqual([{ amount: 0, version: 2 }, null]);
+    expect(await repo.saveMonthlyRevenuePlan("2026-10", null, 2)).toBe(3);
+    expect(await repo.saveMonthlyRevenuePlan("2026-10", 180000, 2)).toBeNull();
+    expect(await repo.getMonthlyRevenuePlan("2026-10")).toEqual({ amount: null, version: 3 });
   });
 
   it("устаревшая версия: конфликт, ничего не сохраняется (в том числе другие направления)", async () => {

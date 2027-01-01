@@ -3,13 +3,15 @@
 import { ownerActionMessage } from "@/lib/admin/access";
 import { revalidatePath } from "next/cache";
 import { isOwner } from "@/lib/admin/auth";
+import type { ActionState } from "@/app/admin/actions";
 import { describeDbError } from "@/lib/db";
-import { NUMBER_FIELDS, parsers, type FactSource, type NumberField, type PlanInput } from "@/lib/sales-plan/calc";
+import { NUMBER_FIELDS, parseMoneyValue, parsers, type FactSource, type NumberField, type PlanInput } from "@/lib/sales-plan/calc";
 import { isPeriod } from "@/lib/sales-plan/period";
 import {
   deletePlan,
   listDirections,
   savePlans,
+  saveMonthlyRevenuePlan,
   type PlanChange,
   type PlanRecord,
   type PlanValues,
@@ -88,5 +90,28 @@ export async function resetPlanAction(payload: { period: string; directionId: st
   } catch (error) {
     console.error("[admin] sales plan reset failed:", describeDbError(error));
     return { status: "error", message: "Не удалось сбросить значения. Повторите попытку." };
+  }
+}
+
+
+export async function saveOverallRevenuePlan(period: string, data: FormData): Promise<ActionState> {
+  if (!(await isOwner())) return { status: "error", message: ownerActionMessage };
+  const amount = data.get("monthlyRevenue");
+  const revision = data.get("autoSaveRevision");
+  if (!isPeriod(period) || typeof amount !== "string" || typeof revision !== "string" ||
+      !/^\d+$/.test(revision) || !Number.isSafeInteger(Number(revision))) {
+    return { status: "error", message: "Проверьте месяц и обновите страницу." };
+  }
+  const parsed = parseMoneyValue(amount);
+  if (!parsed.ok) return { status: "error", message: parsed.error };
+  try {
+    const nextVersion = await saveMonthlyRevenuePlan(period, parsed.value, Number(revision));
+    if (nextVersion === null) return { status: "error", message: "План изменился в другом окне. Обновите страницу." };
+    revalidatePath("/admin/plan-prodazh");
+    revalidatePath("/admin/analitika");
+    return { status: "success", revision: String(nextVersion), message: "План выручки сохранён." };
+  } catch (error) {
+    console.error("[admin] monthly revenue plan save failed:", describeDbError(error));
+    return { status: "error", message: "Не удалось сохранить план. Повторите попытку." };
   }
 }

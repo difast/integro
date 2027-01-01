@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, CheckCircle2, Loader2, RotateCcw, Save } from "lucide-react";
-import { resetPlanAction, savePlanAction, type PlanSnapshot } from "@/app/admin/plan-prodazh/actions";
+import { resetPlanAction, saveOverallRevenuePlan, savePlanAction, type PlanSnapshot } from "@/app/admin/plan-prodazh/actions";
 import {
   computeMetrics,
   computeTotals,
@@ -14,12 +14,16 @@ import {
   formatPercent,
   formatRub,
   parsers,
+  revenueWithMonthlyPlan,
+  toInputValue,
   type AutoFacts,
   type DirectionMetrics,
   type FactMetric,
   type NumberField,
   type PlanInput,
 } from "@/lib/sales-plan/calc";
+import { AutoSaveForm } from "@/components/admin/AutoSaveForm";
+import type { MonthlyRevenuePlan } from "@/lib/sales-plan/repository";
 import { HorizontalChartBar } from "@/components/admin/ChartBar";
 import { periodLabel } from "@/lib/sales-plan/period";
 
@@ -131,6 +135,7 @@ export function SalesPlanBoard({
   period,
   directions,
   records,
+  monthlyPlan,
   auto,
   unclassified,
   previous,
@@ -139,6 +144,7 @@ export function SalesPlanBoard({
   period: string;
   directions: BoardDirection[];
   records: Record<string, PlanSnapshot>;
+  monthlyPlan: MonthlyRevenuePlan | null;
   auto: Record<string, BoardAuto>;
   unclassified: { leads: number; paid: number };
   previous: { period: string; metrics: Record<string, DirectionMetrics> };
@@ -177,6 +183,8 @@ export function SalesPlanBoard({
     [draft, auto, directions],
   );
   const totals = useMemo(() => computeTotals(directions.map((d) => metrics[d.id]!)), [metrics, directions]);
+
+  const revenue = revenueWithMonthlyPlan(totals.revenue, monthlyPlan?.amount ?? null);
 
   const dirtyRef = useRef(dirty);
   useEffect(() => {
@@ -309,6 +317,21 @@ export function SalesPlanBoard({
 
   return (
     <div className="space-y-2 sm:space-y-2.5">
+      <div hidden={view !== "overview"}>
+        <AutoSaveForm revision={String(monthlyPlan?.version ?? 0)} save={data => saveOverallRevenuePlan(period, data)}
+          className="crm-panel grid gap-2 p-3 sm:grid-cols-[minmax(0,16rem)_1fr] sm:items-end" statusClassName="sm:col-start-2">
+          <label className="block text-sm font-semibold text-ink">
+            Общий план выручки, ₽
+            <input name="monthlyRevenue" inputMode="decimal" autoComplete="off" maxLength={32}
+              defaultValue={toInputValue(monthlyPlan?.amount ?? null)} placeholder="Например, 350 000"
+              aria-describedby="monthly-revenue-help"
+              className="mt-1 block min-h-10 w-full rounded-[var(--radius-control)] border border-line-strong bg-white px-2.5 text-sm font-normal tabular-nums text-ink focus:border-dark focus:outline-none" />
+          </label>
+          <p id="monthly-revenue-help" className="text-xs text-muted">
+            Цель на {periodLabel(period).toLowerCase()}. Оставьте поле пустым, чтобы использовать сумму планов по направлениям.
+          </p>
+        </AutoSaveForm>
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         <label htmlFor="finance-direction" className="text-sm font-medium text-ink">Направление</label>
         <select
@@ -412,9 +435,9 @@ export function SalesPlanBoard({
       ) : (
         <>
           <dl aria-label="Итоги по всем направлениям" className="grid grid-cols-2 gap-2 sm:grid-cols-4" data-testid="plan-kpi">
-            <Kpi title="Плановая выручка" value={formatRub(totals.revenue.plan, true)} testId="kpi-revenue-plan" />
+            <Kpi title="Плановая выручка" value={formatRub(revenue.plan, true)} testId="kpi-revenue-plan" />
             <Kpi title="Фактическая выручка" value={formatRub(totals.revenue.fact, true)} testId="kpi-revenue-fact" />
-            <Kpi title="Выполнение по выручке" value={formatPercent(totals.revenue.completion)} testId="kpi-revenue-completion" />
+            <Kpi title="Выполнение по выручке" value={formatPercent(revenue.completion)} testId="kpi-revenue-completion" />
             <Kpi title="Средний чек" value={formatRub(totals.averageCheck.fact)} testId="kpi-check" />
             <Kpi title="Продажи · план" value={formatCount(totals.sales.plan)} testId="kpi-sales-plan" />
             <Kpi title="Продажи · факт" value={formatCount(totals.sales.fact)} testId="kpi-sales-fact" />
@@ -423,8 +446,8 @@ export function SalesPlanBoard({
           </dl>
           <fieldset disabled={pending} className="crm-panel min-w-0 p-3">
             <legend className="sr-only">Ручной ввод плана выручки</legend>
-            <h2 className="mb-1 text-sm font-semibold text-ink">Введите план выручки на месяц</h2>
-            <p className="mb-2 text-xs text-muted">Общий план — сумма введённых значений. Для продаж, лидов и источника факта выберите направление выше.</p>
+            <h2 className="mb-1 text-sm font-semibold text-ink">План выручки по направлениям</h2>
+            <p className="mb-2 text-xs text-muted">Для продаж, лидов и источника факта выберите направление выше.</p>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {directions.map(({ id, title }) => (
                 <label key={id} className="min-w-0 space-y-1 text-xs font-medium text-muted">
@@ -435,7 +458,7 @@ export function SalesPlanBoard({
               ))}
             </div>
           </fieldset>
-          <HorizontalChartBar percent={totals.revenue.completion ?? 0} className="bg-dark" />
+          <HorizontalChartBar percent={revenue.completion ?? 0} className="bg-dark" />
         </>
       )}
 

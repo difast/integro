@@ -232,13 +232,42 @@ export const emptyAuto = (): AutoDetails => ({ revenue: 0, sales: 0, leads: 0, l
 
 // --- История ---
 
-export type HistoryMonth = { period: string; plans: Record<string, PlanInput>; auto: Record<string, AutoFacts> };
+export type MonthlyRevenuePlan = { amount: number | null; version: number };
+
+async function monthlyRevenuePlans(from: string, to: string) {
+  const rows = await query<{ period: string; amount: string | null; version: number }>(
+    "SELECT to_char(period, 'YYYY-MM') AS period, amount, version FROM monthly_revenue_plans WHERE period BETWEEN $1 AND $2",
+    [from, to],
+  );
+  return new Map(rows.map(row => [row.period, {
+    amount: row.amount === null ? null : Number(row.amount),
+    version: row.version,
+  }]));
+}
+
+export async function getMonthlyRevenuePlan(period: string) {
+  const date = periodToDate(period);
+  return (await monthlyRevenuePlans(date, date)).get(period) ?? null;
+}
+
+export async function saveMonthlyRevenuePlan(period: string, amount: number | null, version: number) {
+  const date = periodToDate(period);
+  // Keep the revision even when clearing the amount, so an old editor cannot recreate an obsolete value.
+  const [saved] = version === 0
+    ? await query<{ version: number }>(`INSERT INTO monthly_revenue_plans (period, amount) VALUES ($1, $2)
+        ON CONFLICT (period) DO NOTHING RETURNING version`, [date, amount])
+    : await query<{ version: number }>(`UPDATE monthly_revenue_plans SET amount = $2, version = version + 1
+        WHERE period = $1 AND version = $3 RETURNING version`, [date, amount, version]);
+  return saved?.version ?? null;
+}
+
+export type HistoryMonth = { period: string; plans: Record<string, PlanInput>; auto: Record<string, AutoFacts>; monthlyPlan: MonthlyRevenuePlan | null };
 
 /** Сохранённые планы и автоматические факты за months месяцев по period включительно (от старых к новым). */
 export async function getHistory(period: string, months = 12): Promise<HistoryMonth[]> {
   const from = periodToDate(shiftPeriod(period, -(months - 1)));
   const to = periodToDate(period);
-  const [plans, paid, leads] = await Promise.all([
+  const [plans, paid, leads, monthly] = await Promise.all([
     query<PlanRow & { period: string }>(`SELECT to_char(period, 'YYYY-MM') AS period, ${PLAN_COLUMNS} FROM sales_plans WHERE period BETWEEN $1 AND $2`, [from, to]),
     query<{ period: string; direction_id: string; revenue: string; sales: string }>(
       `SELECT to_char(date_trunc('month', receipts.paid_on), 'YYYY-MM') AS period, r.direction_id,
@@ -258,9 +287,13 @@ export async function getHistory(period: string, months = 12): Promise<HistoryMo
         GROUP BY 1, 2`,
       [from, to],
     ),
+    monthlyRevenuePlans(from, to),
   ]);
   const result: HistoryMonth[] = [];
-  for (let i = months - 1; i >= 0; i--) result.push({ period: shiftPeriod(period, -i), plans: {}, auto: {} });
+  for (let i = months - 1; i >= 0; i--) {
+    const key = shiftPeriod(period, -i);
+    result.push({ period: key, plans: {}, auto: {}, monthlyPlan: monthly.get(key) ?? null });
+  }
   const month = (p: string) => result.find((m) => m.period === p);
   for (const r of plans) {
     const m = month(r.period);

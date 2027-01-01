@@ -3,7 +3,7 @@ import Link from "next/link";
 import { requireOwnerPage } from "@/lib/admin/auth";
 import { describeDbError } from "@/lib/db";
 import { requestChannels } from "@/lib/requests/funnel";
-import { computeMetrics, computeTotals, emptyPlanInput, formatPercent, formatRub } from "@/lib/sales-plan/calc";
+import { computeMetrics, computeTotals, emptyPlanInput, formatPercent, formatRub, revenueWithMonthlyPlan } from "@/lib/sales-plan/calc";
 import { EXPENSES_PER_PAGE, getExpenseMonths, listExpenses } from "@/lib/sales-plan/expenses";
 import { financeSections, financeUrl, margin } from "@/lib/sales-plan/finance";
 import { currentPeriod, isPeriod, shiftPeriod } from "@/lib/sales-plan/period";
@@ -72,11 +72,16 @@ export default async function FinancePage({ searchParams }: Props) {
   const previousMetrics = Object.fromEntries(directions.map(({ id }) => [
     id, computeMetrics(previous.plans[id] ?? emptyPlanInput(), previous.auto[id] ?? emptyAuto()),
   ]));
-  const currentRevenue = computeTotals(directions.map(({ id }) => computeMetrics(plans[id]?.input ?? emptyPlanInput(), auto.byDirection[id] ?? emptyAuto()))).revenue;
-  const trend = history.map((month) => {
-    const revenue = month.period === period ? currentRevenue : computeTotals(directions.map(({ id }) => (
-      computeMetrics(month.plans[id] ?? emptyPlanInput(), month.auto[id] ?? emptyAuto())
-    ))).revenue;
+  const monthlyPlan = history.at(-1)?.monthlyPlan ?? null;
+  const currentRevenue = revenueWithMonthlyPlan(
+    computeTotals(directions.map(({ id }) => computeMetrics(plans[id]?.input ?? emptyPlanInput(), auto.byDirection[id] ?? emptyAuto()))).revenue,
+    monthlyPlan?.amount ?? null,
+  );
+  const trend = history.map(month => {
+    const revenue = month.period === period ? currentRevenue : revenueWithMonthlyPlan(
+      computeTotals(directions.map(({ id }) => computeMetrics(month.plans[id] ?? emptyPlanInput(), month.auto[id] ?? emptyAuto()))).revenue,
+      month.monthlyPlan?.amount ?? null,
+    );
     return { period: month.period, plan: revenue.plan, revenue: revenue.fact, expenses: expensesByMonth[month.period]?.total ?? 0 };
   });
   const currentMargin = margin(currentRevenue.fact, expenseMonth.total);
@@ -126,6 +131,7 @@ export default async function FinancePage({ searchParams }: Props) {
             period={period}
             directions={directions}
             records={records}
+            monthlyPlan={monthlyPlan}
             auto={Object.fromEntries(directions.map(({ id }) => [id, auto.byDirection[id] ?? emptyAuto()]))}
             unclassified={auto.unclassified}
             previous={{ period: previous.period, metrics: previousMetrics }}

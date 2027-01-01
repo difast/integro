@@ -19,7 +19,7 @@ test.beforeAll(async () => {
     if (rows[0].t) break;
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
-  await db.query("TRUNCATE finance_expenses, sales_plans, admin_sessions, admin_login_attempts CASCADE");
+  await db.query("TRUNCATE finance_expenses, sales_plans, monthly_revenue_plans, admin_sessions, admin_login_attempts CASCADE");
   await db.query("DELETE FROM requests WHERE created_at >= '2031-01-01'");
 });
 
@@ -129,6 +129,33 @@ test("план и факт: живые расчёты, сохранение, в�
   await page.getByRole("link", { name: "Предыдущий месяц" }).click();
   await direction.selectOption("sud_zaklyuchenie");
   await expect(page.getByLabel("Экспертные исследования: Выручка, ₽ — план")).toHaveValue("1000000");
+});
+
+test("общий план выручки вводится одной суммой и обновляет отчёты", async ({ page }) => {
+  const period = "2026-08";
+  await db.query(`INSERT INTO sales_plans (period, direction_id, revenue_plan)
+    VALUES ('2026-08-01', 'sud_ekspertiza', 50000)`);
+  await login(page);
+  await page.goto(`/admin/plan-prodazh?period=${period}`);
+  await expect(page.getByTestId("finance-plan")).toHaveText("50 000 ₽");
+  await page.getByRole("link", { name: "Внести план выручки" }).click();
+  const field = page.getByLabel("Общий план выручки, ₽");
+  await field.fill("125 000,50");
+  await expect(page.getByText("План выручки сохранён.", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("kpi-revenue-plan")).toHaveText("125 000,5 ₽");
+
+  await page.getByRole("link", { name: "Обзор", exact: true }).click();
+  await expect(page.getByTestId("finance-plan")).toHaveText("125 000,5 ₽");
+  await page.getByRole("link", { name: "Динамика", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Динамика по месяцам" })).toContainText("125 000,5 ₽");
+  await page.goto("/admin/analitika?week=2026-08-10&detail=payments");
+  await expect(page.getByText(/План месяца 125\s+000,5\s+₽/)).toBeVisible();
+
+  await page.goto(`/admin/plan-prodazh?period=${period}&view=plan`);
+  await expect(field).toHaveValue("125000,5");
+  await field.fill("");
+  await expect(page.getByText("План выручки сохранён.", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("kpi-revenue-plan")).toHaveText("50 000 ₽");
 });
 
 test("ошибка сети: значения не теряются, повтор сохраняет", async ({ page }) => {
