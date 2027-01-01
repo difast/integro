@@ -7,7 +7,7 @@ export type TrendSeries = { key: string; label: string; color: string; dashed?: 
 const W = 720;
 const H = 160;
 
-export function TrendPlot({ series, ticks, active, onSelect, format, bounds, compact = false }: {
+export function TrendPlot({ series, ticks, active, onSelect, format, bounds, compact = false, showZero = false }: {
   series: TrendSeries[];
   ticks: { key: string; short: string; label: string }[];
   active: number;
@@ -15,6 +15,7 @@ export function TrendPlot({ series, ticks, active, onSelect, format, bounds, com
   format: (value: number) => string;
   bounds?: [number, number];
   compact?: boolean;
+  showZero?: boolean;
 }) {
   const id = useId();
   const values = series.flatMap(line => line.values.filter((value): value is number => value !== null));
@@ -22,7 +23,7 @@ export function TrendPlot({ series, ticks, active, onSelect, format, bounds, com
   const y = (value: number) => H - (value - min) / (max - min) * H;
   const x = (index: number) => (index + 0.5) / ticks.length * W;
   const step = Math.max(1, Math.ceil((ticks.length - 1) / 4));
-  const empty = !values.some(Boolean);
+  const empty = showZero ? values.length === 0 : !values.some(Boolean);
   const height = empty && compact ? "h-9 sm:h-28" : compact ? "h-20 sm:h-36" : "h-36 sm:h-52";
 
   return (

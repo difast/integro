@@ -2,12 +2,14 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ChevronDown, Download, ListChecks } from "lucide-react";
+import { MonthPicker } from "@/components/admin/MonthPicker";
 import { ConversionOverview, SalesFunnel } from "@/components/admin/analytics/ConversionOverview";
 import { SalesTrendChart } from "@/components/admin/analytics/SalesTrendChart";
 import { WeeklyAnalytics } from "@/components/admin/analytics/WeeklyAnalytics";
 import { requireOwnerPage } from "@/lib/admin/auth";
 import { describeDbError } from "@/lib/db";
 import {
+  analyticsMonthRange,
   filtersToSearch,
   formatDuration,
   formatMoney,
@@ -26,7 +28,7 @@ import { listAssignees, listLossReasons } from "@/lib/requests/repository";
 import { requestDirections } from "@/lib/requests/directions";
 import { requestStatuses } from "@/lib/requests/statuses";
 import { expenseMonthsBetween } from "@/lib/sales-plan/expenses";
-import { periodLabel } from "@/lib/sales-plan/period";
+import { currentPeriod, isPeriod, periodLabel } from "@/lib/sales-plan/period";
 import { financeUrl } from "@/lib/sales-plan/finance";
 
 export const metadata: Metadata = { title: "Аналитика" };
@@ -45,12 +47,14 @@ const control =
   "mt-1 block w-full min-w-0 rounded-[var(--radius-control)] border border-line-strong bg-white px-3 py-2 text-[0.875rem] text-ink focus:border-dark focus:outline-none";
 const labelClass = "block min-w-0 text-[0.8125rem] font-medium text-muted";
 
-async function load(filters: AnalyticsFilters, section: ReportSection) {
+async function load(filters: AnalyticsFilters, section: ReportSection, today: string) {
+  const thisMonth = analyticsMonthRange(today.slice(0, 7));
+  const chartFilters = filters.from === thisMonth.from && filters.to === thisMonth.to ? { ...filters, to: today } : filters;
   try {
     const [report, reasons, assignees, expenses, trend] = await Promise.all([
       getAnalyticsReport(filters), listLossReasons(true), listAssignees(),
       section === "overview" ? expenseMonthsBetween(filters.from, shiftDays(filters.to, 1)) : [],
-      section === "overview" ? getSalesTrend(filters) : null,
+      section === "overview" ? getSalesTrend(chartFilters) : null,
     ]);
     return { report, reasons, assignees, expenses, trend };
   } catch (error) {
@@ -85,23 +89,23 @@ function Section({ id, title, children, note }: { id: string; title: string; chi
   );
 }
 
-function FiltersForm({ f, reasons, assignees, section }: { f: AnalyticsFilters; section: ReportSection; reasons: { id: number; title: string }[]; assignees: string[] }) {
-  const today = moscowToday();
+function FiltersForm({ f, reasons, assignees, section, today }: { f: AnalyticsFilters; section: ReportSection; reasons: { id: number; title: string }[]; assignees: string[]; today: string }) {
   return (
     <form method="get" className="mt-3 crm-panel p-3 sm:p-4">
       <input type="hidden" name="view" value="period" />
       <input type="hidden" name="section" value={section} />
-      <div className="mb-2 flex flex-wrap items-center gap-1.5">
-        <span className="mr-1 text-sm font-medium text-ink">Период, МСК</span>
-        {[7, 30, 90].map(days => {
-          const from = shiftDays(today, 1 - days);
-          const active = f.from === from && f.to === today;
-          return <Link key={days} href={`/admin/analitika?view=period&section=${section}&${filtersToSearch({ ...f, from, to: today })}`}
-            aria-current={active ? "true" : undefined}
-            className="rounded-full border border-line px-2.5 py-1 text-xs font-medium text-ink hover:bg-mist aria-[current=true]:border-dark aria-[current=true]:bg-dark aria-[current=true]:text-white">
-            {days} дней
-          </Link>;
-        })}
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5">
+        <p className="text-sm font-medium text-ink">Даты и канал · МСК</p>
+        <nav aria-label="Быстрый диапазон" className="flex flex-wrap gap-1">
+          {[7, 30, 90].map(days => {
+            const from = shiftDays(today, 1 - days);
+            return <Link key={days} href={`/admin/analitika?view=period&section=${section}&${filtersToSearch({ ...f, from, to: today })}`}
+              aria-current={f.from === from && f.to === today ? "true" : undefined}
+              className="rounded-full border border-line px-2.5 py-1 text-xs text-ink hover:bg-mist aria-[current=true]:bg-dark aria-[current=true]:text-white">
+              {days} дней
+            </Link>;
+          })}
+        </nav>
       </div>
       <div className="grid grid-cols-2 items-end gap-3 md:grid-cols-4">
         <label className={labelClass}>
@@ -131,7 +135,7 @@ function FiltersForm({ f, reasons, assignees, section }: { f: AnalyticsFilters; 
             Показать
           </button>
           <Link
-            href={`/admin/analitika?view=period&section=${section}`}
+            href={`/admin/analitika?view=period&section=${section}&from=${f.from}&to=${f.to}`}
             className="inline-flex min-h-10 items-center justify-center rounded-[var(--radius-control)] border border-line-strong px-3 text-[0.875rem] font-medium text-ink hover:border-dark"
           >
             Сбросить
@@ -400,8 +404,14 @@ export default async function AnalyticsPage({ searchParams }: Props) {
   const params = await searchParams;
   const periodView = params.view !== "weekly" && !(params.view === undefined && params.week !== undefined);
   const section = reportSections.find(({ id }) => id === params.section)?.id ?? "overview";
-  const f = parseAnalyticsFilters(params);
-  const data = periodView ? await load(f, section) : null;
+  const now = new Date();
+  const current = currentPeriod(now);
+  const today = moscowToday(now);
+  const f = parseAnalyticsFilters(params, now);
+  const candidate = f.from.slice(0, 7);
+  const selectedMonth = isPeriod(candidate) ? candidate : current;
+  const month = analyticsMonthRange(selectedMonth);
+  const data = periodView ? await load(f, section, today) : null;
   let weekly: ReactNode = null;
   if (!periodView) {
     try {
@@ -412,6 +422,11 @@ export default async function AnalyticsPage({ searchParams }: Props) {
     }
   }
   const search = filtersToSearch(f);
+  const monthParams = new URLSearchParams(search);
+  monthParams.delete("from");
+  monthParams.delete("to");
+  monthParams.set("view", "period");
+  monthParams.set("section", section);
   const tab = "inline-flex min-h-9 items-center rounded-[var(--radius-control)] px-3 py-1.5 text-sm font-medium text-ink hover:bg-mist aria-[current=page]:bg-dark aria-[current=page]:text-white";
   const secondary = "inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-[var(--radius-control)] border border-line-strong bg-white px-3 py-1.5 text-sm font-medium text-ink hover:border-dark";
 
@@ -440,8 +455,10 @@ export default async function AnalyticsPage({ searchParams }: Props) {
 
       {periodView ? data ? (
         <>
+          <MonthPicker period={selectedMonth} current={current} href={`/admin/analitika?${monthParams}`}
+            showCurrent={f.from !== month.from || f.to !== month.to} />
           {section === "overview" && <ConversionOverview conversions={data.report.conversions} filters={f} />}
-          <FiltersForm key={search} f={f} reasons={data.reasons} assignees={data.assignees} section={section} />
+          <FiltersForm key={search} f={f} reasons={data.reasons} assignees={data.assignees} section={section} today={today} />
           <nav aria-label="Разделы отчёта за период" className="mt-3 flex flex-wrap gap-1.5">
             {reportSections.map(({ id, label }) => (
               <Link key={id} href={`/admin/analitika?view=period&section=${id}&${search}`} aria-current={id === section ? "page" : undefined} className={tab}>{label}</Link>

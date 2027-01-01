@@ -1,3 +1,4 @@
+import { currentPeriod, isPeriod, periodToDate, shiftPeriod } from "@/lib/sales-plan/period";
 import { requestDirections } from "@/lib/requests/directions";
 import { isPaymentStatus, isRequestChannel, isRequestStage, type PaymentStatus, type RequestChannel, type RequestStage } from "@/lib/requests/funnel";
 import { isRequestStatus, type RequestStatus } from "@/lib/requests/statuses";
@@ -19,7 +20,6 @@ export type AnalyticsFilters = {
   payment: PaymentStatus | null;
 };
 
-export const DEFAULT_PERIOD_DAYS = 30;
 const MAX_PERIOD_DAYS = 3 * 366;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -42,10 +42,18 @@ function validDay(value: unknown): string | null {
 
 const one = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
 
+export function analyticsMonthRange(period: string): Pick<AnalyticsFilters, "from" | "to"> {
+  return { from: periodToDate(period), to: shiftDays(periodToDate(shiftPeriod(period, 1)), -1) };
+}
+
 export function parseAnalyticsFilters(params: Record<string, string | string[] | undefined>, now = new Date()): AnalyticsFilters {
-  const today = moscowToday(now);
-  let to = validDay(one(params.to)) ?? today;
-  let from = validDay(one(params.from)) ?? shiftDays(to, -(DEFAULT_PERIOD_DAYS - 1));
+  const period = one(params.period);
+  const explicitFrom = validDay(one(params.from));
+  const explicitTo = validDay(one(params.to));
+  const anchor = (explicitFrom ?? explicitTo)?.slice(0, 7);
+  const month = analyticsMonthRange(isPeriod(anchor) ? anchor : isPeriod(period) ? period : currentPeriod(now));
+  let from = explicitFrom ?? month.from;
+  let to = explicitTo ?? month.to;
   if (from > to) [from, to] = [to, from];
   if (shiftDays(from, MAX_PERIOD_DAYS) < to) from = shiftDays(to, -MAX_PERIOD_DAYS);
   const service = one(params.service);

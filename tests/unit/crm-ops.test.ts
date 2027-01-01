@@ -133,14 +133,22 @@ describe("резервные копии", () => {
 
 describe("фильтры аналитики", () => {
   const now = new Date("2026-10-20T12:00:00Z");
-  it("по умолчанию — последние 30 дней по Москве", () => {
+  it("по умолчанию выбирает календарный месяц по Москве", () => {
     const f = parseAnalyticsFilters({}, now);
-    expect(f).toMatchObject({ from: "2026-09-21", to: "2026-10-20", channel: null, stage: null });
+    expect(f).toMatchObject({ from: "2026-10-01", to: "2026-10-31", channel: null, stage: null });
+  });
+  it("учитывает московскую границу месяца и длину выбранного февраля", () => {
+    expect(parseAnalyticsFilters({}, new Date("2026-12-31T22:00:00Z")))
+      .toMatchObject({ from: "2027-01-01", to: "2027-01-31" });
+    expect(parseAnalyticsFilters({ period: "2028-02", channel: "site" }, now))
+      .toMatchObject({ from: "2028-02-01", to: "2028-02-29", channel: "site" });
+    expect(parseAnalyticsFilters({ period: "2028-02", from: "2026-11-04", to: "2026-11-12" }, now))
+      .toMatchObject({ from: "2026-11-04", to: "2026-11-12" });
   });
   it("неверные значения игнорируются, границы меняются местами", () => {
     const f = parseAnalyticsFilters({ from: "2026-10-10", to: "2026-10-01", channel: "fax", stage: "won", lossReason: "1;drop", payment: "paid" }, now);
     expect(f).toMatchObject({ from: "2026-10-01", to: "2026-10-10", channel: null, stage: "won", lossReason: null, payment: "paid" });
-    expect(parseAnalyticsFilters({ from: "2026-02-31" }, now).from).toBe("2026-09-21");
+    expect(parseAnalyticsFilters({ from: "2026-02-31" }, now).from).toBe("2026-10-01");
     expect(filtersToSearch(f)).toBe("from=2026-10-01&to=2026-10-10&stage=won&payment=paid");
   });
   it("доля при нулевом знаменателе не равна 0 %", () => {
