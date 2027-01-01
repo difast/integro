@@ -20,6 +20,7 @@ import {
   type NumberField,
   type PlanInput,
 } from "@/lib/sales-plan/calc";
+import { HorizontalChartBar } from "@/components/admin/ChartBar";
 import { periodLabel } from "@/lib/sales-plan/period";
 
 export type BoardDirection = { id: string; title: string };
@@ -49,8 +50,8 @@ const editableMetrics = ["revenue", "sales", "leads"] as const;
 
 const autoRules: Record<FactMetric, string> = {
   revenue:
-    "Сумма поля «Получено» по заявкам этого направления со статусом оплаты «частично» или «полностью», датой поступления в выбранном месяце и валютой RUB.",
-  sales: "Число таких оплаченных заявок: одна заявка — один заказ. Заявки и сообщения без оплаты продажами не считаются.",
+    "Поступления в рублях за выбранный месяц по заявкам этого направления. Платежи берутся из журнала сделки или из заявки, если журнала нет.",
+  sales: "Число таких оплаченных заявок: одна заявка — один заказ за месяц. Заявки и сообщения без оплаты продажами не считаются.",
   leads:
     "Уникальные клиенты, оставившие заявку по направлению в выбранном месяце (по дате создания): карточка мессенджера с учётом связанных, иначе телефон, иначе сама заявка. Несколько сообщений одного клиента — один лид.",
 };
@@ -338,7 +339,7 @@ export function SalesPlanBoard({
                 const record = selected[key];
                 const prev = previous.metrics[direction.id]?.[key].fact ?? null;
                 return (
-                  <div key={key} className={`crm-panel min-w-0 space-y-2 p-3 ${mobileMetric === key ? "" : "hidden sm:block"}`}>
+                  <div key={key} className={`crm-panel min-w-0 space-y-1.5 p-2.5 sm:space-y-2 sm:p-3 ${mobileMetric === key ? "" : "hidden sm:block"}`}>
                     <h2 className="text-sm font-semibold text-ink">{info.label}</h2>
                     <div className="grid grid-cols-2 gap-2 text-xs text-muted">
                       <div className="min-w-0">
@@ -367,6 +368,7 @@ export function SalesPlanBoard({
                       <span className={toneClass(record.deviation)} title="Факт минус план">{formatDeviation(record.deviation, info.kind)}</span>
                       <span className="text-muted">Выполнение {formatPercent(record.completion)}</span>
                     </div>
+                    <HorizontalChartBar percent={record.completion ?? 0} className="bg-dark" animateKey={direction.id} />
                     <details className="border-t border-line pt-1.5 text-xs text-muted">
                       <summary className="cursor-pointer text-ink">Источники и сравнение</summary>
                       <p className="mt-1">Из CRM {formatValue(key, selectedAuto?.[key] ?? null)}. {autoRules[key]}</p>
@@ -412,7 +414,21 @@ export function SalesPlanBoard({
             <Kpi title="Лиды · факт" value={formatCount(totals.leads.fact)} testId="kpi-leads-fact" />
             <Kpi title="Конверсия · факт" value={formatPercent(totals.conversion.fact)} testId="kpi-conversion" />
           </dl>
-          <p className="text-xs text-muted">Выберите направление, чтобы задать план или изменить источник факта.</p>
+          <fieldset disabled={pending} className="crm-panel min-w-0 p-3">
+            <legend className="sr-only">Ручной ввод плана выручки</legend>
+            <h2 className="mb-1 text-sm font-semibold text-ink">Введите план выручки на месяц</h2>
+            <p className="mb-2 text-xs text-muted">Общий план — сумма введённых значений. Для продаж, лидов и источника факта выберите направление выше.</p>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {directions.map(({ id, title }) => (
+                <label key={id} className="min-w-0 space-y-1 text-xs font-medium text-muted">
+                  <span>{title}</span>
+                  <NumberInput value={draft[id]!.revenuePlan} onChange={value => setField(id, "revenuePlan", value)}
+                    label={`${title}: Выручка, ₽ — план`} mode="decimal" error={errors[id]?.revenuePlan} hint="План на выбранный месяц" />
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <HorizontalChartBar percent={totals.revenue.completion ?? 0} className="bg-dark" />
         </>
       )}
 

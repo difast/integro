@@ -362,3 +362,33 @@
     }
   }
 }
+
+@layer components {
+  @keyframes crm-chart-open-x {
+    from { transform: scaleX(0); }
+  }
+
+  @keyframes crm-chart-open-y {
+    from { transform: scaleY(0); }
+  }
+
+  .crm-chart-fill-x {
+    transform: scaleX(var(--chart-ratio, 1));
+    transform-origin: left;
+    transition: transform 380ms cubic-bezier(.22, 1, .36, 1);
+    animation: crm-chart-open-x 520ms cubic-bezier(.22, 1, .36, 1) var(--chart-delay, 0ms) backwards;
+  }
+
+  .crm-chart-fill-y {
+    transform-origin: bottom;
+    transition: height 380ms cubic-bezier(.22, 1, .36, 1);
+    animation: crm-chart-open-y 520ms cubic-bezier(.22, 1, .36, 1) var(--chart-delay, 0ms) backwards;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .crm-chart-fill-x, .crm-chart-fill-y {
+      animation: none;
+      transition: none;
+    }
+  }
+}

@@ -3,7 +3,6 @@ export const financeSections = [
   { id: "plan", label: "План выручки" },
   { id: "expenses", label: "Расходы" },
   { id: "history", label: "Динамика" },
-  { id: "directions", label: "Направления" },
 ] as const;
 
 export type FinanceSection = (typeof financeSections)[number]["id"];

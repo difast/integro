@@ -3,14 +3,12 @@
 import { ownerActionMessage } from "@/lib/admin/access";
 import { revalidatePath } from "next/cache";
 import { isOwner } from "@/lib/admin/auth";
-import type { ActionState } from "@/app/admin/actions";
 import { describeDbError } from "@/lib/db";
 import { NUMBER_FIELDS, parsers, type FactSource, type NumberField, type PlanInput } from "@/lib/sales-plan/calc";
 import { isPeriod } from "@/lib/sales-plan/period";
 import {
   deletePlan,
   listDirections,
-  saveDirectionTitles,
   savePlans,
   type PlanChange,
   type PlanRecord,
@@ -65,6 +63,7 @@ export async function savePlanAction(payload: {
 
     const result = await savePlans(payload.period, changes);
     revalidatePath("/admin/plan-prodazh");
+    revalidatePath("/admin/analitika");
     if (!result.ok) {
       return { status: "conflict", conflicts: Object.fromEntries(Object.entries(result.conflicts).map(([id, r]) => [id, r ? toSnapshot(r) : null])) };
     }
@@ -84,33 +83,10 @@ export async function resetPlanAction(payload: { period: string; directionId: st
   try {
     const ok = await deletePlan(payload.period, payload.directionId, payload.version);
     revalidatePath("/admin/plan-prodazh");
+    revalidatePath("/admin/analitika");
     return ok ? { status: "deleted" } : { status: "conflict" };
   } catch (error) {
     console.error("[admin] sales plan reset failed:", describeDbError(error));
     return { status: "error", message: "Не удалось сбросить значения. Повторите попытку." };
   }
-}
-
-/** Названия направлений (идентификаторы и логика расчётов не меняются). */
-export async function saveDirectionsAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  if (!(await isOwner())) return { status: "error", message: ownerActionMessage };
-  try {
-    const directions = await listDirections();
-    const titles: Record<string, string> = {};
-    for (const d of directions) {
-      const raw = formData.get(`title_${d.id}`);
-      const title = typeof raw === "string" ? raw.replace(/\s+/g, " ").trim() : "";
-      if (!title || title.length > 100) return { status: "error", message: "Название направления — от 1 до 100 символов." };
-      titles[d.id] = title;
-    }
-    if (new Set(Object.values(titles).map((t) => t.toLowerCase())).size !== directions.length) {
-      return { status: "error", message: "Названия направлений не должны совпадать." };
-    }
-    await saveDirectionTitles(titles);
-  } catch (error) {
-    console.error("[admin] sales directions save failed:", describeDbError(error));
-    return { status: "error", message: "Не удалось сохранить названия. Повторите попытку." };
-  }
-  revalidatePath("/admin/plan-prodazh");
-  return { status: "success", message: "Названия сохранены." };
 }

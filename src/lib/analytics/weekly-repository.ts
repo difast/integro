@@ -2,6 +2,7 @@ import "server-only";
 import { query } from "@/lib/db";
 import { computeMetrics, computeTotals, emptyPlanInput } from "@/lib/sales-plan/calc";
 import { getPlans, listDirections } from "@/lib/sales-plan/repository";
+import { receiptEntries } from "@/lib/sales-plan/receipts";
 import { expenseEntries } from "@/lib/sales-plan/expenses";
 import { ratio } from "./filters";
 import type { WeekRange, WeeklyDetail } from "./week";
@@ -12,7 +13,6 @@ const date = (column: string) => `${column} BETWEEN $1::date AND $2::date`;
 const chatKey = "coalesce('person:' || c.person_id, 'phone:' || nullif(c.phone_digits, ''), 'chat:' || c.id)";
 const directKey = "coalesce('phone:' || nullif(r.phone_digits, ''), 'request:' || r.id)";
 const hasContract = "(r.contract_date IS NOT NULL OR r.stage = 'won')";
-const hasPayment = "r.payment_status <> 'none' AND r.paid_amount IS NOT NULL";
 
 const cohort = (cutoff = false) => `
   WITH events AS (
@@ -73,8 +73,8 @@ export async function weeklyReport(range: WeekRange, cutoff?: Date) {
       `SELECT r.currency, count(*) AS count, coalesce(sum(r.deal_amount), 0) AS amount
          FROM requests r WHERE ${date("r.contract_date")} GROUP BY r.currency ORDER BY r.currency`, params),
     query<{ currency: string; count: string; amount: string }>(
-      `SELECT r.currency, count(*) AS count, coalesce(sum(r.paid_amount), 0) AS amount
-         FROM requests r WHERE ${date("r.paid_at")} AND ${hasPayment} GROUP BY r.currency ORDER BY r.currency`, params),
+      `SELECT currency, count(DISTINCT request_id) AS count, coalesce(sum(amount), 0) AS amount
+         FROM ${receiptEntries} WHERE ${date("paid_on")} GROUP BY currency ORDER BY currency`, params),
     query<{ amount: string }>(`SELECT coalesce(sum(amount), 0) AS amount FROM ${expenseEntries} WHERE ${date("paid_on")}`, params),
     query<{ label: string; count: number }>(
       `SELECT coalesce(lr.title, 'Причина не указана') AS label, count(*)::int AS count
@@ -102,8 +102,9 @@ export async function weeklyPlan(to: string) {
   const [plans, directions, payments] = await Promise.all([
     getPlans(period), listDirections(),
     query<{ amount: string }>(
-      `SELECT coalesce(sum(r.paid_amount), 0) AS amount FROM requests r
-        WHERE ${date("r.paid_at")} AND ${hasPayment} AND r.currency = 'RUB' AND r.direction_id IS NOT NULL`,
+      `SELECT coalesce(sum(receipts.amount), 0) AS amount
+         FROM ${receiptEntries} JOIN requests r ON r.id = receipts.request_id
+        WHERE ${date("receipts.paid_on")} AND receipts.currency = 'RUB' AND r.direction_id IS NOT NULL`,
       [`${period}-01`, to],
     ),
   ]);
@@ -128,20 +129,25 @@ export async function weeklyRows(range: WeekRange, detail: WeeklyDetail, offset:
       FROM events e JOIN people p USING (person)
      WHERE ${detail in eventsWhere ? eventsWhere[detail as keyof typeof eventsWhere] : "false"}
      ORDER BY e.seen DESC, e.id`;
-  const contracts = detail === "contracts";
-  const reqDate = contracts ? "r.contract_date" : "r.paid_at";
-  const requestSql = `SELECT r.id::text, r.name AS title, r.channel, false AS chat,
-      to_char(${reqDate}, 'DD.MM.YYYY') AS day, null::text AS note, null::boolean AS converted,
-      null::numeric AS seconds, r.currency, ${contracts ? "r.deal_amount" : "r.paid_amount"} AS amount
-    FROM requests r WHERE ${date(reqDate)} ${contracts ? "" : `AND ${hasPayment}`}
-    ORDER BY ${reqDate} DESC, r.id`;
+  const contractSql = `SELECT r.id::text, r.name AS title, r.channel, false AS chat,
+      to_char(r.contract_date, 'DD.MM.YYYY') AS day, null::text AS note, null::boolean AS converted,
+      null::numeric AS seconds, r.currency, r.deal_amount AS amount
+    FROM requests r WHERE ${date("r.contract_date")}
+    ORDER BY r.contract_date DESC, r.id`;
+  const paymentSql = `SELECT r.id::text, r.name AS title, r.channel, false AS chat,
+      to_char(receipts.paid_on, 'DD.MM.YYYY') AS day, null::text AS note, null::boolean AS converted,
+      null::numeric AS seconds, receipts.currency, sum(receipts.amount) AS amount
+    FROM ${receiptEntries} JOIN requests r ON r.id = receipts.request_id
+    WHERE ${date("receipts.paid_on")}
+    GROUP BY r.id, receipts.paid_on, receipts.currency
+    ORDER BY receipts.paid_on DESC, r.id, receipts.currency`;
   const expenseSql = `SELECT CASE WHEN campaign_id IS NULL THEN id::text ELSE 'marketing:' || id::text END AS id,
           title, null::text AS channel, false AS chat, to_char(paid_on, 'DD.MM.YYYY') AS day,
           CASE WHEN campaign_id IS NOT NULL THEN 'Маркетинг' END AS note,
           null::boolean AS converted, null::numeric AS seconds, 'RUB' AS currency, amount
       FROM ${expenseEntries} WHERE ${date("paid_on")} ORDER BY paid_on DESC, entries.id, campaign_id NULLS FIRST`;
   return query<{ id: string; title: string; channel: string | null; chat: boolean; day: string; note: string | null; converted: boolean | null; seconds: string | null; currency: string | null; amount: string | null }>(
-    `${detail === "expenses" ? expenseSql : detail === "contracts" || detail === "payments" ? requestSql : eventSql} LIMIT $3 OFFSET $4`,
+    `${detail === "expenses" ? expenseSql : detail === "contracts" ? contractSql : detail === "payments" ? paymentSql : eventSql} LIMIT $3 OFFSET $4`,
     [range.from, range.to, WEEKLY_PAGE_SIZE + 1, offset],
   );
 }

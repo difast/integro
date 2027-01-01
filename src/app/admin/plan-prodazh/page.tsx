@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getService } from "@/config/services";
 import { requireOwnerPage } from "@/lib/admin/auth";
 import { describeDbError } from "@/lib/db";
 import { requestChannels } from "@/lib/requests/funnel";
@@ -9,7 +8,6 @@ import { EXPENSES_PER_PAGE, getExpenseMonths, listExpenses } from "@/lib/sales-p
 import { financeSections, financeUrl, margin } from "@/lib/sales-plan/finance";
 import { currentPeriod, isPeriod, shiftPeriod } from "@/lib/sales-plan/period";
 import { emptyAuto, getAutoFacts, getHistory, getPlans, listDirections } from "@/lib/sales-plan/repository";
-import { DirectionsForm } from "@/components/admin/sales-plan/DirectionsForm";
 import { ExpenseLedger } from "@/components/admin/sales-plan/ExpenseLedger";
 import { FinanceWorkspace } from "@/components/admin/sales-plan/FinanceWorkspace";
 import { RevenueHistory } from "@/components/admin/sales-plan/RevenueHistory";
@@ -104,7 +102,9 @@ export default async function FinancePage({ searchParams }: Props) {
             <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Итоги месяца">
               {cards.map(({ label, value, note, id }) => (
                 <div key={id} className="crm-panel min-w-0 px-2.5 py-2 sm:px-3">
-                  <dt className="text-xs font-medium text-muted">{label}</dt>
+                  <dt className="text-xs font-medium text-muted">{id === "finance-plan"
+                    ? <Link href={financeUrl(period, "plan")} className="text-link underline underline-offset-2" aria-label="Внести план выручки">{label}</Link>
+                    : label}</dt>
                   <dd data-testid={id} className={`mt-0.5 break-words text-base font-semibold leading-tight tabular-nums sm:text-lg ${id === "finance-margin" && (currentMargin.amount ?? 0) < 0 ? "text-danger" : "text-ink"}`}>{value}</dd>
                   <dd className="mt-0.5 text-[0.6875rem] text-muted">{note}</dd>
                 </div>
@@ -113,10 +113,10 @@ export default async function FinancePage({ searchParams }: Props) {
             {auto.unclassified.paid ? <p className="text-xs text-muted">Оплат без направления · {auto.unclassified.paid}. <Link className="font-medium text-bronze-deep underline underline-offset-2" href={financeUrl(period, "plan")}>Проверить в плане</Link></p> : null}
             {tax && <div className="crm-panel flex flex-wrap items-baseline gap-x-4 gap-y-1 px-3 py-2 text-xs text-muted" aria-label="Налоги за месяц">
               <Link className="font-medium text-bronze-deep underline underline-offset-2" href={`${taxPath}?month=${period}`}>Налоги и отчётность за месяц</Link>
-              <span>План по срокам {rubles(tax.plan)}{tax.unknown > 0 ? ` · без суммы ${tax.unknown}` : ""}</span>
-              <span>Факт по дате оплаты {rubles(tax.fact)}</span>
-              {tax.review > 0 && <span>Требуют проверки {tax.review}</span>}
-              <span>Маржа учитывает расходы из журнала</span>
+              <span className="hidden sm:inline">План по срокам {rubles(tax.plan)}{tax.unknown > 0 ? ` · без суммы ${tax.unknown}` : ""}</span>
+              <span className="hidden sm:inline">Факт по дате оплаты {rubles(tax.fact)}</span>
+              {tax.review > 0 && <span className="hidden sm:inline">Требуют проверки {tax.review}</span>}
+              <span className="hidden sm:inline">Маржа учитывает расходы из журнала</span>
             </div>}
             {view === "overview" ? <RevenueHistory history={trend} /> : null}
           </div>
@@ -134,15 +134,6 @@ export default async function FinancePage({ searchParams }: Props) {
         ),
         expenses: <ExpenseLedger period={period} today={today} expenses={expenses} total={expenseMonth.total} marketing={expenseMonth.marketing} count={expenseMonth.count} page={page} pages={pages} />,
         history: view === "history" ? <RevenueHistory history={trend} extended /> : null,
-        directions: (
-          <div className="crm-panel p-3 sm:p-4">
-            <h2 className="mb-2 text-base font-semibold text-ink">Названия направлений</h2>
-            <DirectionsForm directions={directions.map((direction) => ({
-              id: direction.id, title: direction.title,
-              services: direction.serviceSlugs.map((slug) => getService(slug)?.title ?? slug).join(", "),
-            }))} />
-          </div>
-        ),
       }}
     />
   );

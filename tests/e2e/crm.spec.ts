@@ -82,6 +82,11 @@ test("ручная заявка из WhatsApp → этап и сумма → а�
   await expect(page.getByTestId("conversion-request_won")).toHaveText("100 %");
   await expect(page.locator('[data-testid^="conversion-"]')).toHaveCount(6);
   await expect(page.getByRole("heading", { name: "Воронка продаж" })).toBeVisible();
+  const funnelBar = page.getByTestId("funnel-won").locator(".crm-chart-fill-x");
+  await expect(funnelBar).toHaveCSS("animation-name", "crm-chart-open-x");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(funnelBar).toHaveCSS("animation-name", "none");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   const trend = page.getByRole("region", { name: "Динамика продаж" });
   await trend.getByRole("button", { name: "Количество", exact: true }).click();
   await expect(trend.getByRole("button", { name: "Количество", exact: true })).toHaveAttribute("aria-pressed", "true");

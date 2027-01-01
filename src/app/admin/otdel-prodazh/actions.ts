@@ -50,6 +50,8 @@ async function perform(id: string | null, run: (actor: SalesAccount) => Promise<
       revalidatePath(salesPath + "/" + id);
       revalidatePath("/admin/zayavki/" + id);
       revalidatePath("/admin/rassylki");
+      revalidatePath("/admin/plan-prodazh");
+      revalidatePath("/admin/analitika");
       revalidatePath("/admin");
     }
     return result ?? { success: "Сохранено." };

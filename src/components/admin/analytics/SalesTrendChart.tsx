@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { formatPercent, ratio } from "@/lib/analytics/filters";
 import type { SalesTrend, SalesTrendPoint } from "@/lib/analytics/repository";
 
@@ -48,17 +48,17 @@ export function SalesTrendChart({ trend }: { trend: SalesTrend }) {
           <div className="relative border-y border-line">
             <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-1/2 border-t border-dashed border-line" />
             <div className="relative flex h-32 items-end gap-px sm:gap-0.5">
-              {points.map(point => {
+              {points.map((point, index) => {
                 const percent = ratio(point.won, point.requests);
                 const active = selected?.from === point.from;
-                return <button key={point.from} type="button" aria-pressed={active} onClick={() => setSelectedDay(point.from)}
+                return <button key={point.from} type="button" style={{ "--chart-delay": `${Math.min(index, 14) * 24}ms` } as CSSProperties} aria-pressed={active} onClick={() => setSelectedDay(point.from)} onPointerEnter={event => { if (event.pointerType === "mouse") setSelectedDay(point.from); }}
                   aria-label={`${period(point)}: заявок ${point.requests}, выиграно ${point.won}, конверсия ${formatPercent(percent)}`}
                   className="relative flex h-full min-w-0 flex-1 items-end justify-center rounded-t-sm hover:bg-mist focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-bronze-deep aria-pressed:bg-mist">
                   {mode === "conversion" ? (
-                    <span aria-hidden="true" className={`w-4/5 rounded-t-sm transition-[height] duration-200 motion-reduce:transition-none ${active ? "bg-dark" : "bg-bronze"}`}
+                    <span aria-hidden="true" className={`crm-chart-fill-y w-4/5 rounded-t-sm ${active ? "bg-dark" : "bg-bronze"}`}
                       style={{ height: `${(percent.value ?? 0) * 100}%`, minHeight: percent.value === null ? 0 : 2 }} />
                   ) : (
-                    <span aria-hidden="true" className="relative w-4/5 rounded-t-sm bg-bronze/40" style={{ height: `${point.requests / max * 100}%` }}>
+                    <span aria-hidden="true" className="crm-chart-fill-y relative w-4/5 rounded-t-sm bg-bronze/40" style={{ height: `${point.requests / max * 100}%` }}>
                       <span className="absolute inset-x-0 bottom-0 rounded-t-sm bg-dark" style={{ height: `${(percent.value ?? 0) * 100}%` }} />
                     </span>
                   )}

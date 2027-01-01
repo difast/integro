@@ -2,15 +2,16 @@ import "server-only";
 import { query, withTransaction } from "@/lib/db";
 import type { RequestChannel } from "@/lib/requests/funnel";
 import { emptyPlanInput, toInputValue, type AutoFacts, type FactSource, type PlanInput } from "./calc";
+import { receiptEntries } from "./receipts";
 import { periodToDate, shiftPeriod } from "./period";
 
 /**
  * План продаж: записи sales_plans (месяц × направление) и автоматические факты из заявок CRM.
  *
  * Правила автоматического подсчёта (месяц — по московскому времени):
- * — выручка: сумма «Оплачено» (paid_amount) по заявкам направления со статусом оплаты «частично» или
- *   «полностью», датой оплаты (paid_at) в месяце и валютой RUB;
- * — продажи: число таких заявок (одна заявка — один заказ);
+ * — выручка: сумма поступлений по заявкам направления по датам платежей в рублях;
+ *   при отсутствии журнала платежей берётся оплата из заявки;
+ * — продажи: число заявок с оплатой в месяце (несколько платежей по одной заявке считаются как один заказ);
  * — лиды: число уникальных клиентов, оставивших заявку по направлению в месяце (по дате создания):
  *   клиент мессенджера (с учётом связанных карточек), иначе телефон, иначе сама заявка.
  * Заявки без направления, оплаты без даты и оплаты не в рублях в автоматический факт не входят — их число
@@ -171,7 +172,7 @@ export async function deletePlan(period: string, directionId: string, version: n
 
 // --- Автоматические факты ---
 
-const MONTH_PAID = "r.paid_at >= $1::date AND r.paid_at < ($1::date + interval '1 month')";
+const MONTH_PAID = "receipts.paid_on >= $1::date AND receipts.paid_on < ($1::date + interval '1 month')";
 const MONTH_CREATED = `r.created_at >= ($1::date)::timestamp AT TIME ZONE 'Europe/Moscow'
   AND r.created_at < (($1::date + interval '1 month')::date)::timestamp AT TIME ZONE 'Europe/Moscow'`;
 const LEAD_KEY = "coalesce(c.person_id::text, r.chat_client_id::text, nullif(r.phone_digits, ''), r.id::text)";
@@ -181,12 +182,12 @@ export async function getAutoFacts(period: string): Promise<MonthAuto> {
   const [paid, leads, byChannel, unclassified] = await Promise.all([
     query<{ direction_id: string; revenue: string | null; sales: string; without_date: string; non_rub: string }>(
       `SELECT r.direction_id,
-              sum(r.paid_amount) FILTER (WHERE r.currency = 'RUB' AND ${MONTH_PAID}) AS revenue,
-              count(*) FILTER (WHERE r.currency = 'RUB' AND ${MONTH_PAID}) AS sales,
-              count(*) FILTER (WHERE r.paid_at IS NULL AND ${MONTH_CREATED}) AS without_date,
-              count(*) FILTER (WHERE r.currency <> 'RUB' AND ${MONTH_PAID}) AS non_rub
-         FROM requests r
-        WHERE r.direction_id IS NOT NULL AND r.payment_status <> 'none'
+              sum(receipts.amount) FILTER (WHERE receipts.currency = 'RUB' AND ${MONTH_PAID}) AS revenue,
+              count(DISTINCT r.id) FILTER (WHERE receipts.currency = 'RUB' AND ${MONTH_PAID}) AS sales,
+              count(DISTINCT r.id) FILTER (WHERE receipts.paid_on IS NULL AND ${MONTH_CREATED}) AS without_date,
+              count(DISTINCT r.id) FILTER (WHERE receipts.currency <> 'RUB' AND ${MONTH_PAID}) AS non_rub
+         FROM ${receiptEntries} JOIN requests r ON r.id = receipts.request_id
+        WHERE r.direction_id IS NOT NULL
         GROUP BY r.direction_id`,
       [date],
     ),
@@ -206,7 +207,9 @@ export async function getAutoFacts(period: string): Promise<MonthAuto> {
     ),
     query<{ leads: string; paid: string }>(
       `SELECT count(*) FILTER (WHERE ${MONTH_CREATED}) AS leads,
-              count(*) FILTER (WHERE r.payment_status <> 'none' AND ${MONTH_PAID}) AS paid
+              (SELECT count(DISTINCT receipts.request_id)
+                 FROM ${receiptEntries} JOIN requests u ON u.id = receipts.request_id
+                 WHERE u.direction_id IS NULL AND ${MONTH_PAID}) AS paid
          FROM requests r WHERE r.direction_id IS NULL`,
       [date],
     ),
@@ -238,10 +241,11 @@ export async function getHistory(period: string, months = 12): Promise<HistoryMo
   const [plans, paid, leads] = await Promise.all([
     query<PlanRow & { period: string }>(`SELECT to_char(period, 'YYYY-MM') AS period, ${PLAN_COLUMNS} FROM sales_plans WHERE period BETWEEN $1 AND $2`, [from, to]),
     query<{ period: string; direction_id: string; revenue: string; sales: string }>(
-      `SELECT to_char(date_trunc('month', r.paid_at), 'YYYY-MM') AS period, r.direction_id, sum(r.paid_amount) AS revenue, count(*) AS sales
-         FROM requests r
-        WHERE r.direction_id IS NOT NULL AND r.payment_status <> 'none' AND r.currency = 'RUB'
-          AND r.paid_at >= $1::date AND r.paid_at < ($2::date + interval '1 month')
+      `SELECT to_char(date_trunc('month', receipts.paid_on), 'YYYY-MM') AS period, r.direction_id,
+              sum(receipts.amount) AS revenue, count(DISTINCT r.id) AS sales
+         FROM ${receiptEntries} JOIN requests r ON r.id = receipts.request_id
+        WHERE r.direction_id IS NOT NULL AND receipts.currency = 'RUB'
+          AND receipts.paid_on >= $1::date AND receipts.paid_on < ($2::date + interval '1 month')
         GROUP BY 1, 2`,
       [from, to],
     ),

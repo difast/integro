@@ -7,6 +7,7 @@ import { deleteExpenseAction, saveExpenseAction } from "@/app/admin/plan-prodazh
 import { formatRub } from "@/lib/sales-plan/calc";
 import type { Expense } from "@/lib/sales-plan/expenses";
 import { financeUrl } from "@/lib/sales-plan/finance";
+import { HorizontalChartBar } from "@/components/admin/ChartBar";
 import { shiftPeriod } from "@/lib/sales-plan/period";
 
 const primary = "inline-flex min-h-9 items-center gap-1.5 rounded-[var(--radius-control)] bg-dark px-3 text-sm font-medium text-white hover:bg-dark-800 disabled:opacity-50";
@@ -81,7 +82,12 @@ export function ExpenseLedger({ period, today, expenses, total, marketing, count
         <div>
           <h2 className="text-base font-semibold text-ink">{form ? form.version === 0 ? "Новый расход" : "Изменить расход" : "Журнал расходов"}</h2>
           <p className="mt-0.5 text-sm text-muted">За месяц <strong className="text-ink">{formatRub(total, true)}</strong><span className="mx-2" aria-hidden="true">·</span>Записей {count}</p>
-          <p className="mt-1 text-sm text-muted">Из них маркетинг <strong className="text-ink">{formatRub(marketing, true)}</strong></p>
+          <p className="mt-1 text-sm text-muted">Из них маркетинг <strong className="text-ink">{formatRub(marketing, true)}</strong>
+            {total > 0 && <span className="ml-1 tabular-nums">· {Math.round(marketing / total * 100)} %</span>}
+          </p>
+          {total > 0 && <div className="mt-1.5 max-w-52" aria-label="Доля маркетинга в расходах">
+            <HorizontalChartBar percent={marketing / total * 100} className="bg-steel" />
+          </div>}
         </div>
         {!form ? (
           <button type="button" className={primary} disabled={pending} onClick={() => open({ id: crypto.randomUUID(), date: today.startsWith(period) ? today : monthStart, title: "", amount: "", version: 0 })}>

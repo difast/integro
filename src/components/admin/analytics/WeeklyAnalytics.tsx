@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { HorizontalChartBar } from "@/components/admin/ChartBar";
 import { ArrowUpRight, ChevronLeft, ChevronRight } from "lucide-react";
 import { buttonClass } from "@/components/ui/Button";
 import { formatDuration, formatMoney, formatPercent } from "@/lib/analytics/filters";
@@ -100,7 +101,7 @@ export async function WeeklyAnalytics({ params }: { params: Record<string, strin
               {rows.slice(0, WEEKLY_PAGE_SIZE).map((row) => {
                 const record = row.chat ? `/admin/obrashcheniya/${row.id}` : `/admin/zayavki/${row.id}`;
                 return (
-                  <li key={row.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2 text-sm">
+                  <li key={`${row.id}:${row.day}:${row.currency}`} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2 text-sm">
                     <div className="min-w-0">
                       {detail === "expenses" ? <p className="break-words font-medium text-ink">{row.title}</p> : <Link href={record} className="break-words font-medium text-bronze-deep underline underline-offset-2">{row.title}</Link>}
                       <p className="text-xs text-muted">{row.day}{isRequestChannel(row.channel) ? ` · ${channelLabel(row.channel)}` : ""}{row.note ? ` · ${row.note}` : ""}</p>
@@ -131,6 +132,10 @@ export async function WeeklyAnalytics({ params }: { params: Record<string, strin
                   <span data-testid={`weekly-${id}`} className="mt-1 block break-words text-lg font-semibold text-ink tabular-nums sm:text-2xl">{value}</span>
                   <span className="mt-1 block text-xs font-medium text-ink">{delta}</span>
                   <span className="mt-1 block text-xs text-muted">{note}</span>
+                  {(id === "conversion" || id === "payments") && <div className="mt-2">
+                    <HorizontalChartBar animateKey={week.range.from}
+                      percent={(id === "conversion" ? data.conversion.value ?? 0 : plan.progress ?? 0) * 100} className="bg-dark" />
+                  </div>}
                 </Link>
               </li>
             ))}
@@ -154,7 +159,7 @@ export async function WeeklyAnalytics({ params }: { params: Record<string, strin
           <details className="text-xs text-muted">
             <summary className="cursor-pointer font-medium text-ink">Как считаются показатели</summary>
             <p className="mt-2">Клиенты объединяются по связям в CRM или номеру телефона, когда он известен. Канал берётся по первому обращению клиента за неделю. Квалификация и конверсия уточняются по мере обработки обращений. Время ответа считается календарное, от первого сообщения до первого доставленного ответа сотрудника.</p>
-            <p className="mt-1">Договоры учитываются по дате договора. По заявке берутся внесённые в CRM сумма и дата оплаты, по расходу — запись журнала. Маржа рассчитывается в рублях по записанным поступлениям и расходам. Для выполнения плана месяца учитываются поступления с назначенным направлением. Ручные итоги месяца остаются в «Финансах».</p>
+            <p className="mt-1">Договоры учитываются по дате договора. Поступления считаются по датам отдельных платежей, а если журнала нет — по оплате из заявки. Расходы берутся из журнала расходов. Маржа рассчитывается в рублях по записанным поступлениям и расходам. Для выполнения плана месяца учитываются поступления с назначенным направлением. Ручные итоги месяца остаются в «Финансах».</p>
           </details>
         </>
       )}

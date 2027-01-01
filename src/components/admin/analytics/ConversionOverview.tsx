@@ -1,3 +1,4 @@
+import { HorizontalChartBar } from "@/components/admin/ChartBar";
 import { ArrowDown, ArrowUpRight } from "lucide-react";
 import { formatPercent, type AnalyticsFilters } from "@/lib/analytics/filters";
 import type { AnalyticsReport } from "@/lib/analytics/repository";
@@ -71,9 +72,9 @@ export function SalesFunnel({ funnel }: { funnel: AnalyticsReport["funnel"] }) {
               <span className="text-sm font-medium text-ink">{step.label}</span>
               <span className="shrink-0 text-base font-semibold tabular-nums">{step.count ?? "—"}</span>
             </div>
-            <div aria-hidden="true" className="mt-1 h-2.5 overflow-hidden rounded-full bg-mist">
-              <div className={`h-full rounded-full ${step.key === "won" ? "bg-dark" : "bg-bronze"}`}
-                style={{ width: `${((step.count ?? 0) / max) * 100}%` }} />
+            <div className="mt-1.5">
+              <HorizontalChartBar percent={(step.count ?? 0) / max * 100} order={index}
+                className={step.key === "won" ? "bg-dark" : "bg-bronze"} />
             </div>
             {index > 0 && step.fromPrevious && (
               <p className="mt-1 flex items-center gap-1 text-xs text-muted">

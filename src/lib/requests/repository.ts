@@ -369,7 +369,7 @@ export async function updateRequestWork(id: string, changes: RequestWorkChanges,
     const serviceChanged = Boolean(changes.serviceSelection && changes.serviceSelection.slug !== before.service);
     const service = changes.serviceSelection?.slug ?? before.service;
     let directionId = changes.directionId === undefined ? before.direction_id : changes.directionId;
-    if (serviceChanged) {
+    if (serviceChanged || (directionId === null && changes.serviceSelection?.slug)) {
       const { rows: [direction] } = await db.query<{ id: string }>(
         "SELECT id FROM sales_directions WHERE $1 <> '' AND $1 = ANY(service_slugs) ORDER BY sort,id LIMIT 1", [service],
       );

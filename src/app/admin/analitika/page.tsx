@@ -448,7 +448,7 @@ export default async function AnalyticsPage({ searchParams }: Props) {
             ))}
           </nav>
           {data.trend && <div className="mt-3 grid items-start gap-3 xl:grid-cols-2">
-            <SalesFunnel funnel={data.report.funnel} />
+            <SalesFunnel key={search} funnel={data.report.funnel} />
             <SalesTrendChart key={search} trend={data.trend} />
           </div>}
           <Report report={data.report} f={f} section={section} />

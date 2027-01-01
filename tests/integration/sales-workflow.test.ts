@@ -150,6 +150,19 @@ suite("Регламент отдела продаж", () => {
     await db.query("INSERT INTO sales_revenue(reference,recognized_on,amount,currency) VALUES ('REV-1','2026-02-10',50000,'RUB')");
     expect((await overview.salesKpi("2026-01",30)).totals[0]).toMatchObject({contracts:"160000.00",payments:"10000.00",revenue:null});
     expect((await overview.salesKpi("2026-02",30)).totals[0]).toMatchObject({contracts:"0",payments:"150000.00",revenue:"50000.00"});
+
+    const finance = await import("@/lib/sales-plan/repository");
+    const weekly = await import("@/lib/analytics/weekly-repository");
+    expect((await finance.getAutoFacts("2026-01")).byDirection.sud_zaklyuchenie).toMatchObject({ revenue: 10000, sales: 1 });
+    expect((await finance.getAutoFacts("2026-02")).byDirection.sud_zaklyuchenie).toMatchObject({ revenue: 150000, sales: 1 });
+    expect((await finance.getHistory("2026-02", 2)).map(month => month.auto.sud_zaklyuchenie?.revenue)).toEqual([10000, 150000]);
+    const january = { from: "2026-01-19", to: "2026-01-25" };
+    const february = { from: "2026-02-02", to: "2026-02-08" };
+    expect((await weekly.weeklyReport(january)).revenue).toBe(10000);
+    expect((await weekly.weeklyReport(february)).revenue).toBe(150000);
+    expect(await weekly.weeklyRows(january, "payments", 0)).toMatchObject([{ id, amount: "10000.00" }]);
+    await db.query("INSERT INTO sales_plans(period,direction_id,revenue_plan) VALUES ('2026-02-01','sud_zaklyuchenie',200000)");
+    expect(await weekly.weeklyPlan("2026-02-08")).toMatchObject({ plan: 200000, progress: 0.75 });
   });
 
 });

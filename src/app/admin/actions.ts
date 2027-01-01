@@ -208,6 +208,8 @@ export async function saveRequest(_prev: ActionState, formData: FormData): Promi
   revalidatePath("/admin");
   revalidatePath("/admin/marketing");
   revalidatePath("/admin/rassylki");
+  revalidatePath("/admin/plan-prodazh");
+  revalidatePath("/admin/analitika");
   return { status: "success", message: "Изменения сохранены.", revision: updated.toISOString() };
 }
 
@@ -276,6 +278,8 @@ export async function createManualRequest(_prev: ActionState, formData: FormData
   revalidatePath(salesPath);
   if (campaign) revalidatePath("/admin/marketing");
   revalidatePath("/admin/rassylki");
+  revalidatePath("/admin/plan-prodazh");
+  revalidatePath("/admin/analitika");
   redirect(`/admin/zayavki/${id}?created=1`);
 }
 
@@ -317,6 +321,8 @@ export async function removeRequest(_prev: ActionState, formData: FormData): Pro
   }
   revalidatePath("/admin/marketing");
   revalidatePath("/admin/rassylki");
+  revalidatePath("/admin/plan-prodazh");
+  revalidatePath("/admin/analitika");
   revalidatePath(salesPath);
   revalidatePath(`${salesPath}/${id}`);
   redirect("/admin?deleted=1");
