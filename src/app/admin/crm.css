@@ -392,3 +392,23 @@
     }
   }
 }
+
+@layer components {
+  @keyframes crm-plot-reveal {
+    from { clip-path: inset(0 100% 0 0); opacity: .35; }
+    to { clip-path: inset(0); opacity: 1; }
+  }
+
+  .crm-plot-reveal { animation: crm-plot-reveal 640ms cubic-bezier(.22, 1, .36, 1) both; }
+}
+
+@layer components {
+  @keyframes crm-expense-ring { from { stroke-dasharray: 0 100; } }
+
+  .crm-expense-ring { animation: crm-expense-ring 560ms ease-out both; transition: stroke-dasharray 320ms ease; }
+
+  @keyframes crm-funnel-reveal {
+    from { opacity: .1; transform: scaleX(.55); }
+    to { opacity: 1; transform: scaleX(1); }
+  }
+}

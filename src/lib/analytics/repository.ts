@@ -82,6 +82,9 @@ export type AnalyticsReport = {
     priced: number;
     won: number;
     lost: number;
+    noAnswer: number;
+    paid: number;
+    wonPaid: number;
     contactToRequest: Duration;
   };
   money: MoneyRow[];
@@ -154,7 +157,7 @@ async function loadDialogs(f: AnalyticsFilters) {
 async function loadRequests(f: AnalyticsFilters) {
   const where = requestWhere(f);
   const [summary, timing, money, reasons, byChannel] = await Promise.all([
-    query<Record<"total" | "without_dialog" | "phones" | "without_phone" | "negotiation" | "priced" | "won" | "lost", string>>(
+    query<Record<"total" | "without_dialog" | "phones" | "without_phone" | "negotiation" | "priced" | "won" | "lost" | "no_answer" | "paid" | "won_paid", string>>(
       `SELECT count(*) AS total,
               count(*) FILTER (WHERE r.chat_client_id IS NULL) AS without_dialog,
               count(DISTINCT nullif(r.phone_digits, '')) AS phones,
@@ -162,7 +165,10 @@ async function loadRequests(f: AnalyticsFilters) {
               count(*) FILTER (WHERE ${REACHED(["negotiation", "priced", "won"])}) AS negotiation,
               count(*) FILTER (WHERE ${REACHED(["priced", "won"])}) AS priced,
               count(*) FILTER (WHERE r.stage = 'won') AS won,
-              count(*) FILTER (WHERE r.stage = 'lost') AS lost
+              count(*) FILTER (WHERE r.stage = 'lost') AS lost,
+              count(*) FILTER (WHERE r.stage = 'no_answer') AS no_answer,
+              count(*) FILTER (WHERE r.payment_status <> 'none' AND r.paid_amount > 0) AS paid,
+              count(*) FILTER (WHERE r.stage = 'won' AND r.payment_status <> 'none' AND r.paid_amount > 0) AS won_paid
          FROM requests r WHERE ${where.sql}`,
       where.params,
     ),
@@ -209,6 +215,9 @@ async function loadRequests(f: AnalyticsFilters) {
       priced: n("priced"),
       won: n("won"),
       lost: n("lost"),
+      noAnswer: n("no_answer"),
+      paid: n("paid"),
+      wonPaid: n("won_paid"),
       contactToRequest: toDuration(timing[0]),
     },
     money: money.map((m): MoneyRow => {
@@ -279,6 +288,10 @@ export async function getAnalyticsReport(f: AnalyticsFilters): Promise<Analytics
     { key: "contact_request", label: "Обращение → заявка", ratio: contacts === null ? ratio(0, 0) : ratio(contactsWithRequest, contacts), formula: "первичные обращения с заявкой выбранного периода / все первичные обращения" },
     { key: "qualified_request", label: "Квалифицированный лид → заявка", ratio: qualified === null ? ratio(0, 0) : ratio(contactsWithRequest, qualified), formula: "квалифицированные лиды с заявкой выбранного периода / все квалифицированные лиды" },
     { key: "request_won", label: "Заявка → выигранная сделка", ratio: ratio(r.won, r.total), formula: "выигранные / все заявки периода" },
+    { key: "request_negotiation", label: "Заявка → переговоры", ratio: ratio(r.negotiation, r.total), formula: "дошли до переговоров / все заявки периода" },
+    { key: "request_priced", label: "Заявка → согласование стоимости", ratio: ratio(r.priced, r.total), formula: "дошли до согласования стоимости или счёта / все заявки периода" },
+    { key: "request_paid", label: "Заявка → первая оплата", ratio: ratio(r.paid, r.total), formula: "заявки с подтверждённой ненулевой оплатой / все заявки периода" },
+    { key: "won_paid", label: "Выигранная сделка → оплата", ratio: ratio(r.wonPaid, r.won), formula: "выигранные с ненулевой оплатой / все выигранные заявки периода" },
     { key: "win_rate", label: "Доля выигранных среди закрытых", ratio: ratio(r.won, r.won + r.lost), formula: "выигранные / (выигранные + проигранные)" },
   ];
 

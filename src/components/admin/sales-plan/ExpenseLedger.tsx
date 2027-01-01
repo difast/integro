@@ -7,7 +7,6 @@ import { deleteExpenseAction, saveExpenseAction } from "@/app/admin/plan-prodazh
 import { formatRub } from "@/lib/sales-plan/calc";
 import type { Expense } from "@/lib/sales-plan/expenses";
 import { financeUrl } from "@/lib/sales-plan/finance";
-import { HorizontalChartBar } from "@/components/admin/ChartBar";
 import { shiftPeriod } from "@/lib/sales-plan/period";
 
 const primary = "inline-flex min-h-9 items-center gap-1.5 rounded-[var(--radius-control)] bg-dark px-3 text-sm font-medium text-white hover:bg-dark-800 disabled:opacity-50";
@@ -79,15 +78,19 @@ export function ExpenseLedger({ period, today, expenses, total, marketing, count
   return (
     <div className="crm-panel p-3 sm:p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="text-base font-semibold text-ink">{form ? form.version === 0 ? "Новый расход" : "Изменить расход" : "Журнал расходов"}</h2>
-          <p className="mt-0.5 text-sm text-muted">За месяц <strong className="text-ink">{formatRub(total, true)}</strong><span className="mx-2" aria-hidden="true">·</span>Записей {count}</p>
-          <p className="mt-1 text-sm text-muted">Из них маркетинг <strong className="text-ink">{formatRub(marketing, true)}</strong>
-            {total > 0 && <span className="ml-1 tabular-nums">· {Math.round(marketing / total * 100)} %</span>}
-          </p>
-          {total > 0 && <div className="mt-1.5 max-w-52" aria-label="Доля маркетинга в расходах">
-            <HorizontalChartBar percent={marketing / total * 100} className="bg-steel" />
-          </div>}
+        <div className="flex items-center gap-2.5">
+          {total > 0 && <svg viewBox="0 0 36 36" aria-hidden="true" className="h-10 w-10 shrink-0 -rotate-90">
+            <circle cx="18" cy="18" r="14" fill="none" stroke="var(--color-mist-deep)" strokeWidth="5" />
+            <circle cx="18" cy="18" r="14" fill="none" stroke="var(--color-dark)" strokeWidth="5" strokeLinecap="round"
+              pathLength="100" strokeDasharray={`${marketing / total * 100} 100`} opacity={marketing > 0 ? 1 : 0} className="crm-expense-ring" />
+          </svg>}
+          <div>
+            <h2 className="text-base font-semibold text-ink">{form ? form.version === 0 ? "Новый расход" : "Изменить расход" : "Журнал расходов"}</h2>
+            <p className="mt-0.5 text-sm text-muted">За месяц <strong className="text-ink">{formatRub(total, true)}</strong><span className="mx-2" aria-hidden="true">·</span>Записей {count}</p>
+            <p className="mt-1 text-sm text-muted">Из них маркетинг <strong className="text-ink">{formatRub(marketing, true)}</strong>
+              {total > 0 && <span className="ml-1 tabular-nums">· {Math.round(marketing / total * 100)} %</span>}
+            </p>
+          </div>
         </div>
         {!form ? (
           <button type="button" className={primary} disabled={pending} onClick={() => open({ id: crypto.randomUUID(), date: today.startsWith(period) ? today : monthStart, title: "", amount: "", version: 0 })}>

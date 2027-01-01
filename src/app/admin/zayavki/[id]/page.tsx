@@ -1,3 +1,4 @@
+import { isRetiredService } from "@/config/legacy-service-urls";
 import { confirmRequestReviewAction } from "../../actions";
 import { reviewLabels } from "@/lib/requests/screening";
 import type { Metadata } from "next";
@@ -54,6 +55,7 @@ function historyValue(field: string, value: string | null, reasons: LossReason[]
   if (field === "channel" || field === "created") return channelLabel(value);
   if (field === "payment_status") return paymentLabel(value);
   if (field === "loss_reason") return reasons.find((r) => String(r.id) === value)?.title ?? value;
+  if ((field === "direction" || field === "service") && isRetiredService(value)) return "Архивное направление";
   if (field === "direction") return directions.find((d) => d.id === value)?.title ?? value;
   return value;
 }

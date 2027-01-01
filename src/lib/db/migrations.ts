@@ -10,6 +10,19 @@
  */
 export type Migration = { id: string; sql: string };
 
+// Also reapplied after loading older backup data into the current schema.
+export const retireAppraisalDataSql = `
+      -- Keep the old plan rows and their foreign key for accounting history.
+      UPDATE sales_directions SET title = 'Архивное направление', service_slugs = '{}' WHERE id = 'ocenka';
+      UPDATE sales_directions SET title = 'Экспертные исследования'
+        WHERE id = 'sud_zaklyuchenie' AND title = 'Судебное заключение';
+
+      UPDATE requests SET service = 'other', service_title = 'Другое',
+        direction_id = CASE WHEN direction_id = 'ocenka' THEN NULL ELSE direction_id END
+      WHERE service ~* '^ocenka(-|$)' OR lower(btrim(service_title)) IN ('оценка', 'оценочная деятельность');
+      UPDATE requests SET direction_id = NULL WHERE direction_id = 'ocenka';
+`;
+
 export const migrations: Migration[] = [
   {
     id: "001_requests_and_admin",
@@ -854,5 +867,9 @@ export const migrations: Migration[] = [
           (stage_before_no_answer IS NULL OR stage_before_no_answer IN ('request','negotiation','priced'))
         );
     `,
+  },
+  {
+    id: "029_retire_appraisal_direction",
+    sql: retireAppraisalDataSql,
   },
 ];

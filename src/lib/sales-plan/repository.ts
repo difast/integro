@@ -28,7 +28,7 @@ export type MonthAuto = {
 
 export async function listDirections(): Promise<SalesDirection[]> {
   const rows = await query<{ id: string; title: string; service_slugs: string[]; sort: number }>(
-    "SELECT id, title, service_slugs, sort FROM sales_directions ORDER BY sort, id",
+    "SELECT id, title, service_slugs, sort FROM sales_directions WHERE id <> 'ocenka' ORDER BY sort, id",
   );
   return rows.map((r) => ({ id: r.id, title: r.title, serviceSlugs: r.service_slugs, sort: r.sort }));
 }

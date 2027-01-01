@@ -375,6 +375,9 @@ suite("CRM: уведомления, мониторинг, копии, анали
     expect(report.money).toEqual([{ currency: "RUB", paid: 50000, paidCount: 1, contract: 100000, contractCount: 1, averageCheck: 100000 }]);
     expect(report.lossReasons).toEqual([{ title: "Цена", count: 1 }]);
     expect(report.conversions.find((x) => x.key === "win_rate")!.ratio).toEqual({ numerator: 1, denominator: 2, value: 0.5 });
+    expect(report.conversions.find(x => x.key === "request_paid")?.ratio).toEqual(filters.ratio(1, 4));
+    expect(report.conversions.find(x => x.key === "won_paid")?.ratio).toEqual(filters.ratio(1, 1));
+    expect(report.conversions.find(x => x.key === "request_priced")?.ratio).toEqual(filters.ratio(1, 4));
     expect(report.channels.map((ch) => [ch.channel, ch.dialogs, ch.requests])).toEqual([
       ["site", null, 2],
       ["max", 1, 1],

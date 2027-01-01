@@ -18,7 +18,7 @@ describe("parseFilters", () => {
       direction: null,
     });
     expect(parseFilters({ direction: "none" }).direction).toBe("none");
-    expect(parseFilters({ direction: "ocenka" }).direction).toBe("ocenka");
+    expect(parseFilters({ direction: "ocenka" }).direction).toBeNull();
     expect(parseFilters({ direction: "'; drop" }).direction).toBeNull();
   });
 

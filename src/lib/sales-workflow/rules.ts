@@ -5,7 +5,7 @@ export const salesStages = {
   contact: "Контакт",
   qualification: "Квалификация",
   documents: "Ожидание документов",
-  expert: "Оценка экспертом",
+  expert: "Проверка экспертом",
   proposal_ready: "КП подготовлено",
   proposal_sent: "КП отправлено",
   negotiation: "Переговоры",

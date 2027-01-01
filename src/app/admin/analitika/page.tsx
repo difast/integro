@@ -50,7 +50,7 @@ async function load(filters: AnalyticsFilters, section: ReportSection) {
     const [report, reasons, assignees, expenses, trend] = await Promise.all([
       getAnalyticsReport(filters), listLossReasons(true), listAssignees(),
       section === "overview" ? expenseMonthsBetween(filters.from, shiftDays(filters.to, 1)) : [],
-      section === "sources" ? null : getSalesTrend(filters),
+      section === "overview" ? getSalesTrend(filters) : null,
     ]);
     return { report, reasons, assignees, expenses, trend };
   } catch (error) {
@@ -440,17 +440,15 @@ export default async function AnalyticsPage({ searchParams }: Props) {
 
       {periodView ? data ? (
         <>
-          <ConversionOverview conversions={data.report.conversions} filters={f} />
+          {section === "overview" && <ConversionOverview conversions={data.report.conversions} filters={f} />}
           <FiltersForm key={search} f={f} reasons={data.reasons} assignees={data.assignees} section={section} />
           <nav aria-label="Разделы отчёта за период" className="mt-3 flex flex-wrap gap-1.5">
             {reportSections.map(({ id, label }) => (
               <Link key={id} href={`/admin/analitika?view=period&section=${id}&${search}`} aria-current={id === section ? "page" : undefined} className={tab}>{label}</Link>
             ))}
           </nav>
-          {data.trend && <div className="mt-3 grid items-start gap-3 xl:grid-cols-2">
-            <SalesFunnel key={search} funnel={data.report.funnel} />
-            <SalesTrendChart key={search} trend={data.trend} />
-          </div>}
+          {data.trend && <div className="mt-3"><SalesTrendChart key={search} trend={data.trend} /></div>}
+          {section === "funnel" && <SalesFunnel key={search} report={data.report} />}
           <Report report={data.report} f={f} section={section} />
           {section === "overview" ? <MonthlyExpenses months={data.expenses} /> : null}
         </>

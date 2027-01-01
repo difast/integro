@@ -1,5 +1,5 @@
 import "server-only";
-import { currentServiceUrl } from "@/config/legacy-service-urls";
+import { currentServiceUrl, isRetiredService } from "@/config/legacy-service-urls";
 import type { PoolClient } from "pg";
 import { query, withTransaction } from "@/lib/db";
 import { recordMailingOptIn } from "@/lib/mailing/repository";
@@ -204,6 +204,7 @@ export async function createRequest(input: NewRequest, db?: Executor): Promise<{
 
   const run = async <T extends { id: string }>(sql: string, params: unknown[]): Promise<T[]> =>
     db ? (await db.query<T>(sql, params)).rows : query<T>(sql, params);
+  const retiredService = isRetiredService(input.service) || ["оценка", "оценочная деятельность"].includes(input.serviceTitle.trim().toLowerCase());
   const inserted = await run<{ id: string }>(
     // Направление плана продаж — по услуге, которую выбрал клиент (sales_directions.service_slugs); без услуги — не задано.
     `INSERT INTO requests (submission_key, name, phone, phone_digits, email, service, service_title, message, source_page, consent_revision, context, channel, chat_client_id, attribution, source_note, stage_changed_at, direction_id, review_reasons, email_unavailable)
@@ -217,8 +218,8 @@ export async function createRequest(input: NewRequest, db?: Executor): Promise<{
       input.phone,
       searchDigits(input.phone),
       input.email,
-      input.service,
-      input.serviceTitle,
+      retiredService ? "other" : input.service,
+      retiredService ? "Другое" : input.serviceTitle,
       input.message,
       input.sourcePage ? currentServiceUrl(input.sourcePage).slice(0, 300) : input.sourcePage,
       input.consentRevision,

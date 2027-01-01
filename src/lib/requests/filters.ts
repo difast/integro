@@ -32,6 +32,7 @@ function first(value: string | string[] | undefined): string {
 export function parseFilters(params: RawParams): RequestFilters {
   const status = first(params.status);
   const progress = first(params.progress);
+  const direction = first(params.direction);
   const page = Number.parseInt(first(params.page), 10);
   return {
     q: first(params.q).slice(0, 100),
@@ -40,7 +41,7 @@ export function parseFilters(params: RawParams): RequestFilters {
     page: Number.isFinite(page) && page > 1 ? Math.min(page, 10_000) : 1,
     ...(Object.hasOwn(requestProgress, progress) ? { progress: progress as RequestProgress } : {}),
     ...(first(params.review) === "1" ? { review: true } : {}),
-    direction: /^[a-z_]{1,30}$/.test(first(params.direction)) ? first(params.direction) : null,
+    direction: direction !== "ocenka" && /^[a-z_]{1,30}$/.test(direction) ? direction : null,
   };
 }
 

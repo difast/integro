@@ -8,8 +8,10 @@ export const legacyServicePaths = {
   "/stati/ocenka-imushchestva-dlya-suda": "/uslugi/sudebnaya-ekspertiza",
 } as const;
 
+export const isRetiredService = (value: string) => /^ocenka(?:-|$)/i.test(value.trim());
+
 export function removeLegacyServiceQuery(params: URLSearchParams): boolean {
-  const retired = params.getAll("usluga").filter((value) => /^ocenka(?:-|$)/i.test(value.trim()));
+  const retired = params.getAll("usluga").filter(isRetiredService);
   for (const value of retired) params.delete("usluga", value);
   return retired.length > 0;
 }

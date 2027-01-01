@@ -80,13 +80,9 @@ test("ручная заявка из WhatsApp → этап и сумма → а�
 
   await page.goto("/admin/analitika");
   await expect(page.getByTestId("conversion-request_won")).toHaveText("100 %");
-  await expect(page.locator('[data-testid^="conversion-"]')).toHaveCount(6);
-  await expect(page.getByRole("heading", { name: "Воронка продаж" })).toBeVisible();
-  const funnelBar = page.getByTestId("funnel-won").locator(".crm-chart-fill-x");
-  await expect(funnelBar).toHaveCSS("animation-name", "crm-chart-open-x");
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await expect(funnelBar).toHaveCSS("animation-name", "none");
-  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await expect(page.locator('[data-testid^="conversion-"]')).toHaveCount(4);
+  await expect(page.getByRole("heading", { name: "Воронка продаж" })).toHaveCount(0);
+  await expect(page.getByTestId("conversion-request_paid")).toHaveText("0 %");
   const trend = page.getByRole("region", { name: "Динамика продаж" });
   await trend.getByRole("button", { name: "Количество", exact: true }).click();
   await expect(trend.getByRole("button", { name: "Количество", exact: true })).toHaveAttribute("aria-pressed", "true");
@@ -103,7 +99,15 @@ test("ручная заявка из WhatsApp → этап и сумма → а�
   await expect(page.getByTestId("metric-won")).toHaveText("1");
   await expect(page.getByTestId("money-RUB")).toContainText("45");
   await page.getByRole("link", { name: "Воронка и конверсии" }).click();
-  await expect(page.getByTestId("conversion-win_rate")).toContainText("100 %");
+  await expect(page.getByRole("heading", { name: "Воронка продаж" })).toBeVisible();
+  await expect(page.getByTestId("funnel-won")).toContainText("100 %");
+  await expect(page.getByRole("heading", { name: "Динамика продаж" })).toHaveCount(0);
+  await expect(page.getByTestId("conversion-win_rate")).toHaveCount(0);
+  const funnel = page.getByTestId("funnel-won").locator(".crm-plot-reveal");
+  await expect(funnel).toHaveCSS("animation-name", "crm-funnel-reveal");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(funnel).toHaveCSS("animation-duration", "0s");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
 
   await page.getByRole("combobox", { name: "Канал", exact: true }).selectOption("site");
   await page.getByRole("button", { name: "Показать" }).click();

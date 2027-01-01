@@ -294,6 +294,18 @@ export function SalesPlanBoard({
   const selectedAuto = direction ? auto[direction.id] : undefined;
   const selected = direction ? metrics[direction.id] : undefined;
   const selectedDraft = direction ? draft[direction.id] : undefined;
+  const comparison = selected && (
+    <div className="min-w-0 divide-y divide-line px-3 text-xs text-muted">
+      {(["averageCheck", "conversion"] as const).map((key) => (
+        <dl key={key} aria-label={metricInfo[key].label} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+          <dt className="min-w-20 font-medium text-ink">{metricInfo[key].label}</dt>
+          <dd>План {formatValue(key, selected[key].plan)}</dd>
+          <dd>Факт {formatValue(key, selected[key].fact)}</dd>
+          <dd className={toneClass(selected[key].deviation)}>{formatDeviation(selected[key].deviation, metricInfo[key].kind)}</dd>
+        </dl>
+      ))}
+    </div>
+  );
 
   return (
     <div className="space-y-2 sm:space-y-2.5">
@@ -385,19 +397,14 @@ export function SalesPlanBoard({
               })}
             </div>
 
-            <div className="crm-panel min-w-0 divide-y divide-line px-3 text-xs text-muted">
-              {(["averageCheck", "conversion"] as const).map((key) => (
-                <dl key={key} aria-label={metricInfo[key].label} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
-                  <dt className="min-w-20 font-medium text-ink">{metricInfo[key].label}</dt>
-                  <dd>План {formatValue(key, selected[key].plan)}</dd>
-                  <dd>Факт {formatValue(key, selected[key].fact)}</dd>
-                  <dd className={toneClass(selected[key].deviation)}>{formatDeviation(selected[key].deviation, metricInfo[key].kind)}</dd>
-                </dl>
-              ))}
-            </div>
+            <div className="crm-panel hidden sm:block">{comparison}</div>
+            <details className="crm-panel sm:hidden">
+              <summary className="cursor-pointer px-3 py-1.5 text-xs text-muted">Средний чек и конверсия</summary>
+              {comparison}
+            </details>
 
             <div className="flex flex-wrap justify-between gap-1.5 text-xs text-muted">
-              <span>{base[direction.id]?.updatedAt ? `Сохранено ${new Date(base[direction.id]!.updatedAt!).toLocaleString("ru-RU", { timeZone: "Europe/Moscow" })}` : "План ещё не сохранялся"}</span>
+              <span className="hidden sm:inline">{base[direction.id]?.updatedAt ? `Сохранено ${new Date(base[direction.id]!.updatedAt!).toLocaleString("ru-RU", { timeZone: "Europe/Moscow" })}` : "План ещё не сохранялся"}</span>
               <button type="button" onClick={() => reset(direction.id)} disabled={pending} className="font-medium text-danger underline underline-offset-2">Очистить план направления</button>
             </div>
           </section>

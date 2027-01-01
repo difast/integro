@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { gunzipSync, gzipSync } from "node:zlib";
 import type { ClientBase } from "pg";
-import { migrations } from "@/lib/db/migrations";
+import { migrations, retireAppraisalDataSql } from "@/lib/db/migrations";
 
 /**
  * Формат резервной копии базы сайта (без зависимостей от Next.js — используется и сервером, и скриптом
@@ -189,6 +189,7 @@ export async function restoreTables(client: ClientBase, gz: Buffer): Promise<Res
       if (batch.length >= 500) await flush();
     }
     await flush();
+    await client.query(retireAppraisalDataSql);
     // После восстановления состояние SMTP в момент копирования неизвестно. Повторно ничего не отправляем.
     await client.query("DELETE FROM mailing_subscriptions WHERE confirmed_at IS NULL AND unsubscribed_at IS NULL");
     await client.query("UPDATE mailing_recipients SET status=CASE WHEN status='sending' THEN 'unknown' ELSE 'skipped' END WHERE status IN ('pending','sending')");
